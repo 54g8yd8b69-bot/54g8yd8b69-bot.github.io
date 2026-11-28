@@ -211,6 +211,32 @@ scan's file name is never shown, stored or logged (it usually carries the patien
 of the mesh and its motion, not the scan, and puts the same scan back where it was when it is opened again on the same
 CBCT — the Scans tab's by itself.
 
+**The ID canal.** The CBCT tab's "ID canal" step outlines the inferior dental canal on each side: a pink tube cut by
+every slice and cross-section for its outline, a band along the panoramic, a tube in 3D, a switch in the bar above the
+slices, and the distance from the cross-hair to its outline in the read-out. It is found in `dicom.js`
+(`mandibleLine`, `idcPrepare`, `idcSolve`):
+- *The jaw's own line.* Below the crowns (12 to 34 mm under the level where the teeth are brightest) the middle of the
+  bone is traced along rays from the middle of the mouth, rami included as far as the scan has them. Each side is then
+  straightened: cuts across the jaw every ½ mm, 24 mm wide on a 0.3 mm grid.
+- *The ring in each cut.* In a CBCT the canal is a soft tube with a thin bright wall, often lying in marrow as dark as
+  itself; so each cell inside the jaw is scored as the middle of a ring — eight sectors of a thin ring at 1.2 to 2.4 mm,
+  each brighter than the middle (up to a ceiling, so thick cortex counts no more than a canal's own wall) and brighter
+  than what lies outside it, the two weakest sectors left out. "Inside the jaw" asks for bone to both sides and the
+  jaw's lower border below, inside the scan: a scan that ends above the lower border has no candidates, and says so.
+- *The line.* The best line through the cuts — paid each cell's score less a fee, charged for moving, free to begin and
+  end where the score carries it — is cut back to its smooth run (a canal does not kink; a line hopping between marrow
+  spaces does) and ended at the mental foramen, found as a pit in the jaw's cheek-side surface near the line. A row of
+  rings that leads to no such opening, or that wanders, is **not offered**: marrow spaces in spongy bone line up in the
+  same way, and the made-up trabecular jaw without a canal showed it.
+- *Guiding it.* "Canal point" taps (in any slice or cross-section) are points the line must pass, settling on the best
+  ring within 0.6 mm of each; "Canal end" taps end it, in front or behind, whichever half of the line they lie in;
+  "Straight" draws a smooth line through the taps whatever the scan shows. A side is told from where a tap lies. With no
+  row of teeth to find the jaw by (an edentulous jaw), nothing is found by itself, but the canal can still be drawn.
+
+It is a proposal to check against the slices, and the step says so: canals with no wall of their own, a second (bifid)
+canal, a loop in front of the foramen and whatever lies outside the scan are not drawn. It has been tried on very few
+real scans. The case keeps each line as drawn, the taps, the width and whether it shows; the tubes download as an STL.
+
 **Models with a base are stood on their base.** When a scan has a large flat base (a printed or plaster model, solid or
 hollow), orientation stands it on that base. If the base is tilted from the biting surfaces by more than about 9°
 the cusp tips decide instead, and beyond 25° it warns. Raw scans are oriented exactly as before.
@@ -236,7 +262,7 @@ scan-card/
     solid.js         scan to watertight solid, booleans, hollowing, lettering (Manifold, WebAssembly)
     dicom.js         CBCT/DICOM reading (technical tags only), volume tools, the synthetic test phantom, and everything
                      round the trained tooth model (the cube given to it, the teeth made from its answer); lining a
-                     surface scan up with the CBCT
+                     surface scan up with the CBCT; the ID canal finder
     toothseg-worker.js   the worker that runs the tooth model (bundled with ONNX Runtime Web into cbct/toothseg/worker.js)
   cbct/toothseg/   the tooth model's pack: engine .wasm, weights in parts, manifest.json, NOTICE.txt (tools/toothseg/README.md)
   index.html  model/  analysis/  splint/  compare/  prep/  manifest.webmanifest     built for the site: do not edit

@@ -19,7 +19,7 @@ const fs = require('fs');
 
   // ── before a CBCT is open
   const order = await page.evaluate(() => APP.shell.steps.map((s) => s.id).join());
-  ok(order === 'load,view,d3,pano,scans,tooth,replica,canal', `“Intraoral scans” is a step of its own, after the panoramic (${order})`);
+  ok(/^load,view,d3,pano,scans,/.test(order) && /,tooth,replica,canal$/.test(order), `“Intraoral scans” is a step of its own, after the panoramic (${order})`);
   await page.evaluate(() => APP.shell.goto('scans')); await settle(); let s = await st();
   ok(/Open the CBCT first/.test(s.lead) && s.dis === 'sOpen,sAuto,sPts,sFine,sStl,sRemove' && s.barHidden && !s.demoBtn, 'with no CBCT open the step says to open it first, and nothing can be pressed');
 

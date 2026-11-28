@@ -87,6 +87,9 @@ html.embed #cbBar{padding-left:8px}
 //  • Intraoral scans: a surface scan of the upper or the lower teeth (STL, PLY or OBJ) is lined up with the CBCT — by itself,
 //    by matching points, and with a fine fit — and then shows as an outline in every slice and as a surface in 3D; each scan
 //    can be switched on and off from the bar above the slices. A scan's file name is never shown or kept.
+//  • ID canal: the inferior dental canal on each side, proposed by following the ring of its wall through the jaw to the mental
+//    foramen; taps on the canal pull the line through them and tapped ends end it; drawn as a tube in the slices, the
+//    cross-sections, the panoramic and 3D, switched on and off from the bar, with the distance from the cross-hair to it.
 // Positions are the scan's own patient coordinates (LPS, mm), and so are the exported STL files.
 import * as N from './core.js';
 import * as D from './dicom.js';
@@ -96,7 +99,7 @@ const SL = ['ax', 'co', 'sa'], SLICE = new Set(SL);
 // slice moves on scrolling. Straight, they are the scan's own axes; turned, they stay square to each other (see turnIn).
 const FR0 = { ax: { u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] }, co: { u: [1, 0, 0], v: [0, 0, -1], n: [0, 1, 0] }, sa: { u: [0, 1, 0], v: [0, 0, -1], n: [1, 0, 0] } };
 const frames0 = () => JSON.parse(JSON.stringify(FR0));
-const COL = { ax: '#f59e0b', co: '#22d3ee', sa: '#e879f9', pan: '#a3e635', xs: '#a3e635', tooth: '#2dd4bf', not: '#f87171', meas: '#fde047', roi: '#38bdf8', upper: '#ff9f6b', lower: '#4ade80' };
+const COL = { ax: '#f59e0b', co: '#22d3ee', sa: '#e879f9', pan: '#a3e635', xs: '#a3e635', tooth: '#2dd4bf', not: '#f87171', meas: '#fde047', roi: '#38bdf8', upper: '#ff9f6b', lower: '#4ade80', idc: '#ff4d8d' };
 const TITLE = { ax: 'Axial', co: 'Coronal', sa: 'Sagittal', pan: 'Panoramic', xs: 'Cross-section', r3: '3D' };
 const EMPTY = '<div><b>Open a CBCT scan</b>Drop the DICOM folder, files or a .zip here, or use “Open the scan”. It stays on this device.</div>';
 
@@ -114,6 +117,7 @@ const S = {
   rep: { pdl: 0, handle: false, hd: 3, hl: 8, fdi: '', mesh: null, info: null },
   canal: { T: null, faint: 3, seg: null, mesh: null, meshP: null, show: 'glass', pres: 'show', ver: 0 },
   io: { jaw: 'upper', upper: null, lower: null, ref: null, refLoads: -1, pick: null, saved: null },   // the intraoral scans: each { mesh, key, src, matrix (scan → CBCT), how, ok, fit, show, obj, ver, error }
+  idc: { ctx: null, right: null, left: null, taps: { right: [], left: [] }, ends: { right: { front: null, back: null }, left: { front: null, back: null } }, order: [], follow: true, width: null, show: true, ver: 0, mesh: { right: null, left: null }, obj: { right: null, left: null }, tried: false },   // the ID canals: each side { points, radius, … } (idcSolve's answer) or { error }
   pending: null, demo: null, busy: false, loads: 0,
 };
 
@@ -176,6 +180,17 @@ const shell = N.createShell({
       <p class="tip">By itself: the scan is stood up as an arch, its arch is laid on the arch of the CBCT’s teeth, and its crowns are then drawn onto the surface of the CBCT’s teeth. Only the crowns count — a CBCT does not show the gum — and the worst-fitting two fifths of the points are left out each round, so a tooth that glares or one that has moved since the CBCT does not drag the rest. Where that fails (few teeth, heavy scatter from metal, a part arch), use matching points: mark the same spot — a cusp tip, the corner of an incisor — on the scan in the 3D view and in a slice of the CBCT, three or more times, well spread round the arch; the fine fit follows by itself.</p>
       <p class="tip">Checking: the scan’s outline (upper orange, lower green) should lie on the edge of the crowns in all three slices, all round the arch — look at a molar on each side and at the incisors. The numbers say how far the scan’s crowns lie from the surface of the CBCT’s teeth; that surface is itself only good to about a voxel, so half the points within 0.2 mm or so is as close as it gets. Each scan can be switched off and on from the bar above the slices on every step.</p>
       <p class="tip">The scan’s file is read on this device and is not kept; its name is not shown or saved. A saved case keeps only where each scan was put: open the same file again on the same CBCT and it goes back there. The downloaded STL is the scan in the CBCT’s own patient coordinates (millimetres; +x the patient’s left, +y back, +z up). This is a way of looking at the scans together, not certified medical-device software: before planning anything on it, check the outline tooth by tooth.</p>` },
+    { id: 'idc', title: 'ID canal', optional: true, html: `
+      <p class="lead" id="nLead"></p>
+      <div class="btns"><button class="btn pri" id="nFind" type="button" title="Look for the inferior dental canal on both sides of the jaw">Find it for me</button><button class="btn" id="nUndo" type="button" title="Take back the last point tapped">Undo point</button><button class="btn" id="nClear" type="button" title="Remove both canals and every point tapped">Start again</button></div>
+      <div class="row"><label>Between taps</label><div class="seg" id="nFollow"><button data-v="on" type="button" title="The line follows the canal the scan shows, through your points">Follow the scan</button><button data-v="off" type="button" title="A smooth line straight through your points, whatever the scan shows">Straight</button></div></div>
+      <div class="row"><label>Width</label><input type="range" id="nWidth" min="1.5" max="6" step="0.1" value="3"><span class="val"></span></div>
+      <div class="row"><label>In the views</label><div class="seg" id="nShow"><button data-v="show" type="button" title="Its outline in the slices, cross-sections and panoramic, and the tube in 3D">Shown</button><button data-v="hide" type="button" title="Out of sight; it is kept">Hidden</button></div></div>
+      <div class="btns"><button class="btn" id="nStl" type="button" title="Download the canals as an STL file in the scan’s coordinates">Download STL</button><button class="btn" id="nDemo" type="button" title="Open a made-up jaw that has both canals, to try this step" hidden>Try the demo jaw with canals</button></div>
+      <div id="nDist"></div><div id="nOut"></div>
+      <p class="tip">How it is found: on each side the jaw is cut across every half millimetre along its own line, and in each cut the tool looks for the canal’s ring — a soft middle with a thin bright wall round it, 2½ to 5 mm across, inside the bone. A line is then run through the cuts where the rings follow one another smoothly, and it is ended where the bone opens to the cheek side: the mental foramen. A row of rings that leads to no such opening is not offered, because marrow spaces in spongy bone can line up in the same way. By itself the line begins no further back than about a centimetre behind the last tooth: up the ramus the canal shows no ring in these cuts, so mark it there with “Canal point” if you need it.</p>
+      <p class="tip">Guiding it: with “Canal point” in the bar above the slices, tap on the canal in any slice or cross-section — the line is run through your point, settling on the best ring within about half a millimetre of it. With “Canal end”, tap where it should stop: the mental foramen at the front, or as far back as you want it. “Straight” ignores the scan between your points and draws a smooth line through them: for a canal with no wall to be seen, or a scan the tool cannot read. A side is told from where you tap; nothing is typed.</p>
+      <p class="tip">Checking: the pink outline should sit on the canal’s wall in every slice and cross-section along it — walk the cross-hair along the jaw, or use the cross-sections on the Panoramic step. The width starts at what the scan shows and can be set. The read-out gives the distance from the cross-hair to the canal’s outline. This is a proposal for you to check, not a finding: canals with no wall of their own, a second (bifid) canal, a loop in front of the foramen and anything behind or below what was scanned are not shown, and it is not certified medical-device software.</p>` },
     { id: 'tooth', title: 'Pick a tooth', optional: true, html: `
       <p class="lead" id="dLead">Tap the donor tooth in a slice, near the middle of its crown.</p>
       <div class="row"><label>Outline by</label><div class="seg" id="dBy"><button data-v="rules" type="button" title="The outline is followed from the scan’s grey values by rules">Rules</button><button data-v="model" type="button" title="The outline is drawn by a trained network (ToothSeg) that runs on this device: a download of about 76 MB the first time">Model</button></div></div>
@@ -487,8 +502,9 @@ function overlays(v, g) {
     ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.font = '600 11px system-ui,sans-serif'; ctx.fillText('R', 6, H / 2); ctx.textAlign = 'right'; ctx.fillText('L', W - 6, H / 2); ctx.restore();
   }
   if (v.kind === 'xs') xsRulers(v, g);
-  // the intraoral scans' outlines, and the matching points
+  // the intraoral scans' and the ID canals' outlines, the matching points and the canal's taps
   if (SLICE.has(v.kind) || v.kind === 'xs') ioOutline(v, g);
+  if (v.kind === 'pan') idcOnPano(v);
   // the donor tooth: taps, eraser marks and the region
   if (['ax', 'co', 'sa'].includes(v.kind) && (shell.current === stepIx('tooth') || shell.current === stepIx('replica'))) toothOverlay(v);
   // measurements on this view
@@ -592,7 +608,7 @@ function crossChanged() {
   for (const k of SL) { const v = views[k], o = obl(v); if (o) { v.slider.max = String(Math.max(1, Math.round(o.Wn / o.s)) - 1); v.slider.value = String(Math.round((o.t + o.Wn / 2) / o.s - 0.5)); } else { const a = axisOf(k); v.slider.max = String(S.vol.dims[a] - 1); v.slider.value = String(Math.round(S.cur[a])); } }
   $('cbStraight').hidden = allStraight();
   const p = v2w(S.cur), q = S.cur.map(Math.round), val = S.vol.data[q[0] + S.vol.dims[0] * (q[1] + S.vol.dims[1] * q[2])] + (S.vol.shift || 0);
-  $('cbRead').textContent = `x ${p[0].toFixed(1)}  y ${p[1].toFixed(1)}  z ${p[2].toFixed(1)} mm · value ${val}`;
+  $('cbRead').textContent = `x ${p[0].toFixed(1)}  y ${p[1].toFixed(1)}  z ${p[2].toFixed(1)} mm · value ${val}${idcReadout(p)}`;
   invalidate(); planes3D();
 }
 /** the window as two plain sliders: brightness −100 … 100 (the level, from the top of the scan's values to the bottom) and
@@ -698,6 +714,7 @@ function hookView(v) {
     else if ((d0.mode === 'tooth' || d0.mode === 'not' || d0.mode === 'add') && !d0.moved) toothTap(v, a, b, d0.mode);
     else if (d0.mode === 'erase') eraseDone();
     else if (d0.mode === 'match') { if (!d0.moved && SLICE.has(v.kind)) ioSliceTap(v, a, b); }
+    else if (d0.mode === 'idc' || d0.mode === 'idcEnd') { if (!d0.moved && (SLICE.has(v.kind) || v.kind === 'xs')) idcTap(v, a, b, d0.mode === 'idcEnd'); else if (!d0.moved && v.kind === 'pan') setCursorFrom(v, a, b); }
     else if (d0.mode === 'pan' && !d0.moved && (v.kind === 'pan')) setCursorFrom(v, a, b);
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -726,9 +743,9 @@ function setCursorFrom(v, a, b) {
 
 // ───────────── the tool bar ─────────────
 const TOOLS = { browse: ['Point', 'Tap to move the cross-hair; drag a round handle on its lines to turn them'], pan: ['Move', 'Drag to pan the view'], window: ['Window', 'Drag across for width, up and down for level'], dist: ['Distance', 'Tap two points'], angle: ['Angle', 'Tap three points: the angle is at the middle one'],
-  arch: ['Arch', 'Tap along the arch on the axial slice; drag a point to move it'], tooth: ['Pick tooth', 'Tap the tooth'], add: ['Tooth', 'Tap a part that should be tooth'], not: ['Not tooth', 'Tap where the tooth leaked into bone or a neighbour'], erase: ['Eraser', 'Drag over a bridge to cut it'], match: ['Match point', 'Scroll to the spot that matches the point marked on the scan, and tap it'] };
+  arch: ['Arch', 'Tap along the arch on the axial slice; drag a point to move it'], tooth: ['Pick tooth', 'Tap the tooth'], add: ['Tooth', 'Tap a part that should be tooth'], not: ['Not tooth', 'Tap where the tooth leaked into bone or a neighbour'], erase: ['Eraser', 'Drag over a bridge to cut it'], match: ['Match point', 'Scroll to the spot that matches the point marked on the scan, and tap it'], idc: ['Canal point', 'Tap on the ID canal in a slice or cross-section: the line is run through your point'], idcEnd: ['Canal end', 'Tap where the canal should end: the mental foramen at the front, or as far back as you want it drawn'] };
 function setTools() {
-  const id = stepId(), extra = id === 'scans' && S.io.pick ? ['match'] : id === 'pano' ? ['arch'] : id === 'tooth' ? (S.tooth.seg && !S.tooth.seg.error ? ['add', 'not', 'erase', 'tooth'] : ['tooth']) : [];
+  const id = stepId(), extra = id === 'scans' && S.io.pick ? ['match'] : id === 'idc' ? ['idc', 'idcEnd'] : id === 'pano' ? ['arch'] : id === 'tooth' ? (S.tooth.seg && !S.tooth.seg.error ? ['add', 'not', 'erase', 'tooth'] : ['tooth']) : [];
   const list = ['browse', 'pan', 'window', 'dist', 'angle', ...extra]; if (!list.includes(S.tool)) S.tool = 'browse';
   $('cbTool').innerHTML = list.map((t) => `<button type="button" data-v="${t}" title="${TOOLS[t][1]}"${t === S.tool ? ' class="on"' : ''}>${TOOLS[t][0]}</button>`).join('');
   for (const v of Object.values(views)) v.cv.style.cursor = S.tool === 'pan' ? 'grab' : S.tool === 'window' ? 'ns-resize' : 'crosshair';
@@ -779,9 +796,9 @@ async function loadSeries(id) {
   catch (err) { return; } finally { progress(null); }
   S.demo = null; setVolume(v);
 }
-async function loadDemo() {
+async function loadDemo(o = {}) {                                 // o.idc: the deeper jaw that holds the two ID canals
   if (S.busy) return; S.busy = true;
-  try { const r = await shell.busy('Making the demo CBCT…', async () => { await N.sleep(30); return D.makePhantom({ voxel: 0.3 }); }); S.series = []; S.seriesId = null; S.skipped = 0; syncSeries(); S.demo = r.truth; setVolume(r.vol); shell.status('Demo CBCT: a made-up lower jaw'); }
+  try { const r = await shell.busy('Making the demo CBCT…', async () => { await N.sleep(30); return D.makePhantom({ voxel: 0.3, ...(o && o.idc ? { idc: true } : {}) }); }); S.series = []; S.seriesId = null; S.skipped = 0; syncSeries(); S.demo = r.truth; setVolume(r.vol); shell.status('Demo CBCT: a made-up lower jaw'); }
   finally { S.busy = false; }
 }
 function syncSeries() {
@@ -799,7 +816,7 @@ function setVolume(v) {
   S.arch = { ...S.arch, points: [], curve: null, ver: S.arch.ver + 1, s: 0 }; S.pano = null; S.xs = [];
   S.surf.mesh = null; S.surf.info = null; modelStop(); S.tooth = { ...S.tooth, seeds: [], not: [], erase: [], roi: null, T: null, seg: null, rules: null, model: null, hist: [], fitted: false }; S.rep.mesh = null; S.rep.info = null;
   for (const id of Object.keys(bufs)) delete bufs[id];
-  ioReset();
+  ioReset(); idcReset();
   const span = v.max - v.min;
   for (const [k, rb] of [['level', RB.level], ['width', RB.width]]) { const inp = $(k === 'level' ? 'vLevel' : 'vWidth'); inp.min = k === 'level' ? v.min : 1; inp.max = k === 'level' ? v.max : Math.max(2, span * 1.5); }
   $('tIso').min = v.min; $('tIso').max = v.max; $('dT').min = v.min; $('dT').max = v.max;
@@ -896,6 +913,7 @@ function show3D() {
   // the intraoral scans: where they were lined up; while matching points are marked, that scan alone
   const pk = S.io.pick; for (const jaw of JAWS) { const sc = S.io[jaw]; if (!sc) continue; const on = pk ? pk.jaw === jaw : !!sc.matrix && sc.show && !['tooth', 'replica', 'canal'].includes(id); sc.obj.visible = on; if (on) { sc.obj.matrix.copy(pk ? pk.M : sc.matrix); sc.obj.updateMatrixWorld(true); } }
   if (pk) { box3.visible = false; if (r3objs.surf) r3objs.surf.visible = false; }
+  for (const sd of SIDES) if (S.idc.obj[sd]) S.idc.obj[sd].visible = S.idc.show && !pk && !['tooth', 'replica', 'canal'].includes(id);
   planes3D(); viewer.invalidate();
 }
 const isoPreset = (k) => { const P = S.P; return k === 'bone' ? Math.round(P.bone.l - P.bone.w * 0.1) : Math.round(P.teeth.l - P.teeth.w * 0.05); };
@@ -1235,28 +1253,34 @@ const hubBtn = () => { const sc = S.io[S.io.jaw]; $('sHub').hidden = !(S.vol && 
 async function ioFromHub(jaw) { const h = hubScan(jaw); if (!h) return shell.status(`There is no ${jaw} scan on the Scans tab`, true); return ioLoad(jaw, { positions: new Float32Array(h.positions), indices: new Uint32Array(h.indices) }, 'hub'); }
 /** one switch per lined-up scan in the bar above the slices, on every step */
 function ioBar() {
-  const el = $('cbScans'), list = JAWS.filter((j) => S.io[j] && S.io[j].matrix); el.hidden = !list.length;
-  el.innerHTML = list.map((j) => `<button type="button" data-j="${j}" class="${S.io[j].show ? 'on' : ''}" aria-pressed="${S.io[j].show}" title="${S.io[j].show ? 'Hide' : 'Show'} the ${j} scan"><i style="background:${COL[j]}"></i>${JN[j]} scan</button>`).join('');
+  const el = $('cbScans'), list = JAWS.filter((j) => S.io[j] && S.io[j].matrix), canal = SIDES.some((sd) => S.idc.mesh[sd]); el.hidden = !list.length && !canal;
+  el.innerHTML = list.map((j) => `<button type="button" data-j="${j}" class="${S.io[j].show ? 'on' : ''}" aria-pressed="${S.io[j].show}" title="${S.io[j].show ? 'Hide' : 'Show'} the ${j} scan"><i style="background:${COL[j]}"></i>${JN[j]} scan</button>`).join('')
+    + (canal ? `<button type="button" data-j="idc" class="${S.idc.show ? 'on' : ''}" aria-pressed="${S.idc.show}" title="${S.idc.show ? 'Hide' : 'Show'} the ID canal"><i style="background:${COL.idc}"></i>ID canal</button>` : '');
 }
 function ioShow(jaw, on) { const sc = S.io[jaw]; if (!sc) return; sc.show = !!on; ioBar(); if (S.io.jaw === jaw) SEG.sshow(sc.show ? 'show' : 'hide'); show3D(); invalidate(); }
 /** a scan's outline in a slice or a cross-section: where the view's plane cuts it (kept until the slice or the scan moves) */
 function ioOutline(v, g) {
-  const io = S.io, pk = io.pick, ctx = v.ctx; if (!io.upper && !io.lower) return;
+  const io = S.io, pk = io.pick, ctx = v.ctx, items = [];
+  for (const jaw of JAWS) { const sc = io[jaw]; if (sc && sc.matrix && sc.show && !(pk && pk.jaw === jaw)) items.push({ id: jaw, mesh: sc.mesh, e: sc.matrix.elements, col: COL[jaw], ver: sc.ver, w: 1.6 }); }
+  if (S.idc.show) for (const sd of SIDES) if (S.idc.mesh[sd]) items.push({ id: 'idc' + sd, mesh: S.idc.mesh[sd], e: IDENT, col: COL.idc, ver: S.idc.ver, w: 2 });
+  const marks = SLICE.has(v.kind) && stepId() === 'idc'; if (!items.length && !pk && !marks) return;
   let P0, du, dv, lim = null;
   if (v.kind === 'xs') { const X = S.xs[v.m], V = S.vol; if (!X) return; const h = X.width / 2; P0 = [X.p[0] + (h - g.su / 2) * X.n[0], X.p[1] + (h - g.su / 2) * X.n[1], V.origin[2] + (V.dims[2] - 0.5) * V.spacing[2] - g.sv / 2]; du = [-X.n[0] * g.su, -X.n[1] * g.su, 0]; dv = [0, 0, -g.sv]; lim = g; }
   else { const F = pixelFrame(v, g); P0 = F.P0; du = F.du; dv = F.dv; }
   const n = cross3(du, dv), nl = Math.hypot(...n) || 1, nn = n.map((x) => x / nl), lu = dot3(du, du), lv = dot3(dv, dv);
   const at = (x, y, z) => { const d = [x - P0[0], y - P0[1], z - P0[2]]; return toScreen(v, (dot3(d, du) / lu + 0.5) * g.su, (dot3(d, dv) / lv + 0.5) * g.sv); };
   if (!v.cut) v.cut = {};
-  for (const jaw of JAWS) {
-    const sc = io[jaw]; if (!sc || !sc.matrix || !sc.show || (pk && pk.jaw === jaw)) continue;
-    const key = `${g.key}|${sc.ver}`; let c = v.cut[jaw]; if (!c || c.key !== key) c = v.cut[jaw] = { key, seg: D.meshCut(sc.mesh, sc.matrix.elements, P0, nn) };
+  for (const it of items) {
+    const key = `${g.key}|${it.ver}`; let c = v.cut[it.id]; if (!c || c.key !== key) c = v.cut[it.id] = { key, seg: D.meshCut(it.mesh, it.e, P0, nn) };
     const sg = c.seg; if (!sg.length) continue;
     ctx.save(); if (lim) { const [x0, y0] = toScreen(v, 0, 0), [x1, y1] = toScreen(v, lim.cols * lim.su, lim.rows * lim.sv); ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip(); }
-    ctx.strokeStyle = COL[jaw]; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath();
+    ctx.strokeStyle = it.col; ctx.lineWidth = it.w; ctx.lineCap = 'round'; ctx.beginPath();
     for (let q = 0; q < sg.length; q += 6) { const A = at(sg[q], sg[q + 1], sg[q + 2]), B = at(sg[q + 3], sg[q + 4], sg[q + 5]); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); }
     ctx.stroke(); ctx.restore();
   }
+  // the points tapped on the ID canal (on its step): solid in the slice they lie in, a ring elsewhere; ends are squares
+  if (marks) for (const sd of SIDES) { const list = S.idc.taps[sd].map((p) => [p, 0]).concat([S.idc.ends[sd].front, S.idc.ends[sd].back].filter(Boolean).map((p) => [p, 1]));
+    for (const [pt, end] of list) { const [a, b] = fromVox(v, ...w2v(pt)), p = toScreen(v, a, b), near = planeDist(v, pt) <= 1; ctx.save(); ctx.globalAlpha = near ? 1 : 0.5; ctx.fillStyle = COL.idc; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); if (end) ctx.rect(p[0] - 4.5, p[1] - 4.5, 9, 9); else ctx.arc(p[0], p[1], 4.5, 0, 7); if (near) ctx.fill(); ctx.stroke(); ctx.restore(); } }
   // the matching points marked in the CBCT: solid in the slice they lie in, a ring elsewhere
   if (pk && SLICE.has(v.kind)) pk.pairs.forEach((pr, i) => { if (!pr.b) return; const [a, b] = fromVox(v, ...w2v(pr.b)), p = toScreen(v, a, b), near = planeDist(v, pr.b) <= 1; ctx.save(); ctx.globalAlpha = near ? 1 : 0.55; if (near) dot(ctx, p, COL[pk.jaw], 5); else { ctx.strokeStyle = COL[pk.jaw]; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, 7); ctx.stroke(); } tag(ctx, String(i + 1), [p[0] + 13, p[1] - 11]); ctx.restore(); });
 }
@@ -1309,6 +1333,72 @@ function ioSync() {
     else if (x.matrix && !x.ok) out += '<p class="note warn">The fit is not close. Look at the outline in the slices: if it is off the teeth, line the scan up by matching points; if it sits well and only a few teeth differ (scatter from metal, a tooth lost or moved since), it may be as good as this pair allows.</p>'; }
   $('sOut').innerHTML = out; shell.markDone('scans', JAWS.some((j) => io[j] && io[j].matrix));
 }
+// ───────────── the ID canal ─────────────
+// The inferior dental canal on each side (dicom.js: idcPrepare, idcSolve): proposed by itself, guided by taps on the canal and
+// by tapped ends, or drawn straight through the taps. Each side's line becomes a tube (tubeMesh) that is cut by every slice
+// for its outline and shown in 3D. Which side a tap belongs to is told from where it lies; nothing is typed.
+const SIDES = ['right', 'left'], SN = { right: 'Right', left: 'Left' }, IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const idcHas = (sd) => !!(S.idc[sd] && S.idc[sd].points), idcAny = () => SIDES.some(idcHas), idcWidth = (sd) => (S.idc.width != null ? S.idc.width : idcHas(sd) ? Math.round(20 * S.idc[sd].radius) / 10 : 3);
+function idcReset() { const I = S.idc; for (const sd of SIDES) { if (I.obj[sd]) { viewer.remove(I.obj[sd]); I.obj[sd].material.dispose(); } I.obj[sd] = null; I.mesh[sd] = null; I[sd] = null; I.taps[sd] = []; I.ends[sd] = { front: null, back: null }; } I.ctx = null; I.order = []; I.width = null; I.tried = false; I.ver++; ioBar(); }
+/** a side's tube from its line and the width, into the slices' outlines and the 3D view */
+function idcBuild(sd) {
+  const I = S.idc; if (I.obj[sd]) { viewer.remove(I.obj[sd]); I.obj[sd].material.dispose(); I.obj[sd] = null; } I.mesh[sd] = null; I.ver++;
+  if (!idcHas(sd)) return; const m = D.tubeMesh(I[sd].points, idcWidth(sd) / 2); if (!m.indices.length) return; I.mesh[sd] = m;
+  const obj = meshObj(m, new THREE.Color(COL.idc).getHex()); obj.userData.noFit = true; obj.visible = false; viewer.add(obj); I.obj[sd] = obj;
+}
+function idcAfter() { ioBar(); show3D(); invalidate(); crossChanged(); syncUI(); }
+/** work a side out again from its taps and ends (o.sides: which; by default both) */
+async function idcRun(o = {}) {
+  if (!S.vol || S.busy) return; S.busy = true; const I = S.idc, sides = o.sides || SIDES;
+  try { await shell.busy(I.ctx ? 'Following the canal…' : 'Reading the jaw…', async () => { await N.sleep(30); if (!I.ctx) I.ctx = D.idcPrepare(S.vol);
+      for (const sd of sides) { shell.setBusyText(`Following the ${sd} canal…`); await N.sleep(10); I[sd] = D.idcSolve(I.ctx, sd, { taps: I.taps[sd], front: I.ends[sd].front, back: I.ends[sd].back, follow: I.follow }); idcBuild(sd); } });
+    I.tried = true; if (I.width == null && idcAny()) RB.nWidth.set(idcWidth(SIDES.find(idcHas)));
+    const got = sides.filter(idcHas), err = sides.filter((sd) => I[sd] && I[sd].error);
+    if (!o.quiet) shell.status(got.length ? `ID canal: ${got.map((sd) => `${sd} ${mm(I[sd].length, 0)}`).join(', ')}${err.length ? ` — none on the ${err.join(' or ')}` : ''}. Check it against the slices.` : (I[sides[0]] && I[sides[0]].error) || 'No canal was found', !got.length);
+  } catch (e) { /* (busy has said why) */ } finally { S.busy = false; idcAfter(); }
+}
+/** a tap on the canal in a slice or a cross-section: a point the line must pass, or (end) where it stops */
+function idcTap(v, a, b, end) {
+  const q = toVox(v, a, b); if (!q || !S.vol || S.busy) return; if (SLICE.has(v.kind) && !obl(v)) q[axisOf(v.kind)] = Math.round(q[axisOf(v.kind)]);
+  const I = S.idc, p = v2w(q); if (!I.ctx) I.ctx = D.idcPrepare(S.vol); const sd = D.idcSideOf(I.ctx, p);
+  if (!end) { I.taps[sd].push(p); I.order.push([sd, 'tap']); }
+  else { // the front end or the back end: whichever half of this side's line (or of the jaw) the tap lies in
+    const M = I.ctx.frame, far = (x) => (M ? Math.abs(M.near(x) - M.mid) : x[1]), ref = idcHas(sd) ? far(I[sd].points[I[sd].points.length >> 1]) : M ? 45 : v2w(S.vol.dims.map((n) => (n - 1) / 2))[1], which = far(p) <= ref ? 'front' : 'back';
+    I.order.push([sd, which, I.ends[sd][which]]); I.ends[sd][which] = p; }
+  invalidate(); idcRun({ sides: [sd] });
+}
+function idcUndo() { const I = S.idc, last = I.order.pop(); if (!last) return; const [sd, what, was] = last; if (what === 'tap') I.taps[sd].pop(); else I.ends[sd][what] = was || null; invalidate(); idcRun({ sides: [sd], quiet: true }); }
+function idcShow(on) { S.idc.show = !!on; SEG.nshow(on ? 'show' : 'hide'); ioBar(); show3D(); invalidate(); crossChanged(); }
+/** how far the cross-hair is from the nearest canal's outline, for the bar's read-out (and the step) */
+function idcReadout(p) {
+  const I = S.idc, el = $('nDist'); let best = null; for (const sd of SIDES) if (idcHas(sd)) { const d = D.lineDistance(I[sd].points, p).d - idcWidth(sd) / 2; if (!best || d < best.d) best = { d, sd }; }
+  const txt = !best ? '' : best.d <= 0 ? `inside the ${best.sd} ID canal’s outline` : `${mm(best.d)} to the ${best.sd} ID canal`;
+  if (el) el.innerHTML = best ? `<div class="sum"><h5>From the cross-hair</h5><div><span>${best.d <= 0 ? 'The cross-hair is' : 'To the canal’s outline'}</span><b>${best.d <= 0 ? 'inside the ' + best.sd + ' canal' : mm(best.d) + ' · ' + best.sd}</b></div></div>` : '';
+  return best && I.show ? ` · ${txt}` : '';
+}
+/** the canals on the panoramic: a band as wide as the canal along where it runs, as far as it lies along the arch that was drawn */
+function idcOnPano(v) {
+  const I = S.idc, c = S.arch.curve; if (!I.show || !c || !idcAny()) return; const V = S.vol, ctx = v.ctx, key = `${S.arch.ver}|${I.ver}`;
+  if (!v.idcPan || v.idcPan.key !== key) { const lines = []; for (const sd of SIDES) { if (!idcHas(sd)) continue; const L = []; for (const p of I[sd].points) { let bd = Infinity, bs = 0, bq = 0; for (let q = 0; q < c.pts.length; q += 2) { const d = (c.pts[q][0] - p[0]) ** 2 + (c.pts[q][1] - p[1]) ** 2; if (d < bd) { bd = d; bs = c.s[q]; bq = q; } } if ((bq < 2 || bq > c.pts.length - 3) && bd > 16) continue; L.push([bs, p[2]]); } lines.push({ sd, L }); } v.idcPan = { key, lines }; }
+  for (const { sd, L } of v.idcPan.lines) { if (L.length < 2) continue; const pts = L.map(([sv, z]) => toScreen(v, sv, (V.dims[2] - 1 - (z - V.origin[2]) / V.spacing[2] + 0.5) * V.spacing[2])); ctx.save(); ctx.lineJoin = ctx.lineCap = 'round'; ctx.strokeStyle = COL.idc; ctx.globalAlpha = 0.4; ctx.lineWidth = Math.max(2, idcWidth(sd) * v.z); ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore(); }
+}
+function idcFileMesh() { const ms = SIDES.map((sd) => S.idc.mesh[sd]).filter(Boolean); if (!ms.length) return null; const P = new Float32Array(ms.reduce((n, m) => n + m.positions.length, 0)), Ix = new Uint32Array(ms.reduce((n, m) => n + m.indices.length, 0)); let po = 0, io = 0; for (const m of ms) { P.set(m.positions, po); for (let q = 0; q < m.indices.length; q++) Ix[io + q] = m.indices[q] + po / 3; po += m.positions.length; io += m.indices.length; } return { positions: P, indices: Ix }; }
+const HOWN = { found: 'found by itself', guided: 'through your points', drawn: 'drawn through your points' }, ENDN = { foramen: 'the mental foramen (found)', tap: 'your point', open: 'where it could be followed to' };
+function idcSync() {
+  const I = S.idc, has = !!S.vol, any = idcAny(), nTaps = SIDES.reduce((n, sd) => n + I.taps[sd].length + (I.ends[sd].front ? 1 : 0) + (I.ends[sd].back ? 1 : 0), 0);
+  $('nFind').disabled = !has; $('nUndo').disabled = !I.order.length; $('nClear').disabled = !any && !nTaps && !I.tried; $('nStl').disabled = !any; $('nWidth').disabled = !any; $('nDemo').hidden = !(S.demo && !S.demo.idc);
+  for (const id of ['nFollow', 'nShow']) for (const x of $(id).querySelectorAll('button')) x.disabled = !has; SEG.nshow(I.show ? 'show' : 'hide'); SEG.nfollow(I.follow ? 'on' : 'off');
+  $('nLead').textContent = !has ? 'Open the CBCT first: the canal is looked for in it.' : !I.tried && !any ? 'The inferior dental canal on each side: “Find it for me” follows the ring of its wall through the jaw to the mental foramen. Or tap points along it yourself with “Canal point”, in the bar above the slices.' : any ? 'Check the pink outline against the canal in the slices, all the way along: it is a proposal. Where it is off, tap on the canal with “Canal point” and the line is run through your point; “Canal end” sets where it stops.' : 'No canal is offered. If you can see it in the slices, tap along it with “Canal point” (in the bar above the slices): the line is run through your points.';
+  let out = '';
+  for (const sd of SIDES) { const r = I[sd], n = I.taps[sd].length, e = (I.ends[sd].front ? 1 : 0) + (I.ends[sd].back ? 1 : 0); if (!r && !n && !e) continue;
+    if (r && r.points) { out += `<div class="sum"><h5><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${COL.idc}"></i>${SN[sd]} canal<span class="okb${r.how === 'found' ? '' : ' warn'}">${HOWN[r.how]}</span></h5><div><span>Length drawn</span><b>${mm(r.length, 0)}</b></div><div><span>Width</span><b>${mm(idcWidth(sd))}${I.width == null ? ' (as the scan shows)' : ' (set)'}</b></div><div><span>Ends in front at</span><b>${ENDN[r.front]}</b></div>${r.how !== 'drawn' ? `<div><span>Its ring shows along</span><b>${Math.round(100 * r.seen)} %</b></div>` : ''}<div><span>Your points · ends</span><b>${n} · ${e}</b></div></div>`;
+      if (r.note) out += `<p class="note warn">${N.esc(r.note)}</p>`; if (r.skipped) out += `<p class="note warn">${r.skipped} of your points on this side ${r.skipped === 1 ? 'lies' : 'lie'} outside the part of the jaw the canal is looked for in, and ${r.skipped === 1 ? 'was' : 'were'} passed over.</p>`;
+      if (r.front === 'open' && r.how !== 'drawn') out += '<p class="note warn">Where this canal ends in front was not found: mark the mental foramen with “Canal end”.</p>'; }
+    else if (r && r.error) out += `<div class="sum"><h5>${SN[sd]} canal<span class="okb bad">not found</span></h5><div><span>Your points · ends</span><b>${n} · ${e}</b></div></div><p class="note warn">${N.esc(r.error)}</p>`; }
+  if (any) out += '<p class="note">A proposal to check, not a finding. The outline is the canal’s wall as the tool read it; a second (bifid) canal, a loop in front of the mental foramen, and whatever lies outside the scan are not drawn.</p>';
+  if (has && I.tried && I.ctx && I.ctx.error) out += `<p class="note warn">${N.esc(I.ctx.error)}</p>`;
+  $('nOut').innerHTML = out; shell.markDone('idc', any);
+}
 async function download(name, mesh, header) { const r = await N.saveFile(name, N.stlBinary(mesh, null, header)); shell.status(r.message, !r.ok && r.code !== 'declined'); }
 
 // ───────────── controls ─────────────
@@ -1342,6 +1432,14 @@ const SEG = {
   pmode: N.segBind($('pMode'), (v) => { S.arch.mode = v; schedulePano(); }, 'mean'),
   pcount: N.segBind($('pCount'), (v) => { S.arch.count = +v; makeXs(); }, '3'),
 };
+SEG.nfollow = N.segBind($('nFollow'), (v) => { S.idc.follow = v === 'on'; const sides = SIDES.filter((sd) => S.idc.taps[sd].length || S.idc.ends[sd].front || S.idc.ends[sd].back); if (sides.length) idcRun({ sides, quiet: true }); else syncUI(); }, 'on');
+SEG.nshow = N.segBind($('nShow'), (v) => idcShow(v === 'show'), 'show');
+RB.nWidth = N.rangeBind('nWidth', (v, done) => { if (!idcAny()) return; S.idc.width = Math.round(v * 10) / 10; if (done) { for (const sd of SIDES) idcBuild(sd); idcAfter(); } }, { fmt: (v) => mm(v) });
+$('nFind').addEventListener('click', () => idcRun());
+$('nUndo').addEventListener('click', idcUndo);
+$('nClear').addEventListener('click', () => { const c = S.idc.ctx; idcReset(); S.idc.ctx = c; idcAfter(); });
+$('nDemo').addEventListener('click', async () => { await loadDemo({ idc: true }); if (stepId() !== 'idc') shell.goto('idc'); if (S.vol && !S.idc.tried && !S.busy) idcRun(); });
+$('nStl').addEventListener('click', async () => { const m = idcFileMesh(); if (!m) return shell.status('Find the canal first', true); const r = await N.saveFile('id-canal.stl', N.stlBinary(m, null, 'Notile CBCT ID canal, LPS mm')); shell.status(r.message, !r.ok && r.code !== 'declined'); });
 SEG.sjaw = N.segBind($('sJaw'), (v) => { S.io.jaw = v; syncUI(); }, 'upper');
 SEG.sshow = N.segBind($('sShow'), (v) => ioShow(S.io.jaw, v === 'show'), 'show');
 $('sOpen').addEventListener('click', () => $('sFile').click());
@@ -1355,7 +1453,7 @@ $('sPairs').addEventListener('click', (e) => { const b = e.target.closest('[data
 $('sRemove').addEventListener('click', () => { ioDrop(S.io.jaw); shell.status(`${JN[S.io.jaw]} scan removed`); });
 $('sStl').addEventListener('click', async () => { const jaw = S.io.jaw, sc = S.io[jaw]; if (!sc || !sc.matrix) return shell.status('Line the scan up first', true); const r = await N.saveFile(`${jaw}-scan-on-cbct.stl`, N.stlBinary(sc.mesh, sc.matrix, `Notile ${jaw} scan lined up with the CBCT, LPS mm`)); shell.status(r.message, !r.ok && r.code !== 'declined'); });
 if (N.EMBED) setInterval(() => { if (stepId() === 'scans') hubBtn(); }, 800);   // (the Scans tab may have a scan to lend by now: its frames stay laid out while another tab is in front, so nothing else tells this one)
-$('cbScans').addEventListener('click', (e) => { const b = e.target.closest('[data-j]'); if (b && S.io[b.dataset.j]) { ioShow(b.dataset.j, !S.io[b.dataset.j].show); syncUI(); } });
+$('cbScans').addEventListener('click', (e) => { const b = e.target.closest('[data-j]'); if (!b) return; if (b.dataset.j === 'idc') { idcShow(!S.idc.show); syncUI(); } else if (S.io[b.dataset.j]) { ioShow(b.dataset.j, !S.io[b.dataset.j].show); syncUI(); } });
 SEG.cshow = N.segBind($('cShow'), (v) => { S.canal.show = v; show3D(); }, 'glass');
 SEG.cpres = N.segBind($('cPres'), (v) => { S.canal.pres = v; S.canal.ver++; show3D(); invalidate(); viewer.invalidate(); syncUI(); }, 'show');
 try { const v = parseFloat(localStorage.getItem('notile.cbct.sharp')); if (Number.isFinite(v) && v) setSharp(v); } catch (_) { /* no storage here */ }
@@ -1432,16 +1530,17 @@ function syncUI() {
     if (cs.pieces > 1) co += '<p class="note">In more than one piece: a wide stretch of canal with nothing to be followed between it and the rest.</p>';
   }
   $('cOut').innerHTML = co; shell.markDone('canal', !!S.canal.mesh);
-  ioSync();
+  ioSync(); idcSync();
 }
 shell.onStepChange(() => {
   const id = stepId(); S.draft = null; if (S.io.pick && id !== 'scans') ioPickEnd(true);
   S.layout = id === 'pano' ? 'pano' : id === 'd3' ? 'big3d' : 'mpr'; S.max = null;
-  if (id === 'pano') { S.tool = 'arch'; } else if (id === 'tooth') { S.tool = T().seg && !T().seg.error ? 'browse' : 'tooth'; } else if (S.tool === 'arch' || ['tooth', 'add', 'not', 'erase', 'match'].includes(S.tool)) S.tool = 'browse';
+  if (id === 'pano') { S.tool = 'arch'; } else if (id === 'tooth') { S.tool = T().seg && !T().seg.error ? 'browse' : 'tooth'; } else if (S.tool === 'arch' || ['tooth', 'add', 'not', 'erase', 'match', 'idc', 'idcEnd'].includes(S.tool)) S.tool = 'browse';
   setTools(); applyLayout(); show3D(); syncUI();
   shell.hint(S.vol ? TOOLS[S.tool][1] : '');
   if (id === 'pano' && S.vol && !S.pano && S.arch.curve) makePano();
   if (id === 'canal' && S.vol && T().seg && !T().seg.error) { if (!S.canal.seg) findCanal().catch(() => {}); if (r3objs.tooth) fit3D(r3objs.tooth); }
+  if (id === 'idc' && S.vol && !S.idc.tried && !idcAny() && !S.busy) idcRun();   // (the first time on this step: looked for without being asked)
   if (id === 'tooth' && S.vol && MODEL.by === 'model' && MODEL.state === 'off') modelLoad(false);   // (is the model on this device? if not, the step asks)
 });
 
@@ -1457,7 +1556,7 @@ function extendCase(c) {
   const t = T();
   c.data.cbct = { version: 1, volume: fingerprint(), window: S.win, sharp: S.sharp, frames: allStraight() ? undefined : S.fr, arch: S.arch.points, slab: S.arch.slab, measures: S.measures.map((m) => ({ kind: m.kind, key: m.key, view: m.view, pts: m.pts, value: m.value })),
     tooth: t.seeds.length ? { seeds: t.seeds, not: t.not, erase: t.erase, roi: t.roi, T: t.T, smooth: t.smooth, outline: MODEL.by } : null, canal: S.canal.seg && !S.canal.seg.error ? { T: S.canal.T, auto: S.canal.seg.auto, presumed: S.canal.pres, faint: S.canal.faint } : null, replica: S.rep.mesh ? { pdl: S.rep.pdl, handle: S.rep.handle, hd: S.rep.hd, hl: S.rep.hl, fdi: S.rep.fdi, volume: S.rep.info.volume } : null,
-    scans: ioCase() };
+    scans: ioCase(), idc: idcCase() };
   if (S.rep.mesh) c.add({ role: 'cbct-replica', name: `tooth-replica${S.rep.fdi ? '-' + S.rep.fdi : ''}`, mesh: S.rep.mesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: fingerprint() } });
 }
 /** where each lined-up scan was put (not the scan, and not its name): a fingerprint of its mesh and the motion that puts it on the CBCT */
@@ -1469,6 +1568,16 @@ async function ioRestore() {
   for (const j of JAWS) { const x = sv[j]; if (!x || !x.key) continue; const sc = S.io[j];
     if (sc && !sc.matrix && sc.key === x.key) { const m = sc.mesh, src = sc.src; await ioLoad(j, m, src); }
     else if (!sc) { const h = hubScan(j); if (h && ioKey(h) === x.key) await ioFromHub(j); } }
+}
+/** the canals as drawn: each side's line, how it came about, the points tapped, the width and whether it shows */
+function idcCase() { const I = S.idc, r2 = (p) => p.map((v) => Math.round(v * 100) / 100), out = { follow: I.follow, width: I.width, show: I.show }; let any = false;
+  for (const sd of SIDES) { const r = I[sd], t = I.taps[sd], e = I.ends[sd]; if (!(r && r.points) && !t.length && !e.front && !e.back) continue; any = true; out[sd] = { taps: t.map(r2), front: e.front && r2(e.front), back: e.back && r2(e.back), line: r && r.points ? { points: r.points.map(r2), radius: r.radius, how: r.how, front: r.front, seen: r.seen, length: r.length } : null }; }
+  return any ? out : undefined; }
+function idcFromCase(d) {
+  const I = S.idc, ok3 = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite); idcReset(); I.follow = d.follow !== false; I.width = Number.isFinite(d.width) ? N.clamp(d.width, 1.5, 6) : null; I.show = d.show !== false;
+  for (const sd of SIDES) { const x = d[sd]; if (!x) continue; I.taps[sd] = (x.taps || []).filter(ok3); I.ends[sd] = { front: ok3(x.front) ? x.front : null, back: ok3(x.back) ? x.back : null };
+    const L = x.line; if (L && Array.isArray(L.points) && L.points.length >= 2 && L.points.every(ok3)) { I[sd] = { points: L.points, radius: Number.isFinite(L.radius) ? L.radius : 1.6, how: HOWN[L.how] ? L.how : 'drawn', front: ENDN[L.front] ? L.front : 'open', foramen: null, seen: +L.seen || 0, length: +L.length || 0, strength: 0, skipped: 0, note: null }; idcBuild(sd); } }
+  I.tried = true; if (idcAny()) RB.nWidth.set(idcWidth(SIDES.find(idcHas))); ioBar();
 }
 function readCase(c) {
   const d = c.data && c.data.cbct; if (!d) return;
@@ -1486,6 +1595,7 @@ function applyPending() {
   if (d.tooth && d.tooth.seeds && d.tooth.seeds.length) { Object.assign(S.tooth, { seeds: d.tooth.seeds, not: d.tooth.not || [], erase: d.tooth.erase || [], roi: d.tooth.roi, T: d.tooth.T, smooth: d.tooth.smooth ?? 0.15, fitted: true }); RB.dT.set(S.tooth.T); RB.dSmooth.set(S.tooth.smooth); syncRoiSliders(); if (d.tooth.outline === 'model' && MODEL.by !== 'model') { MODEL.by = 'model'; SEG.by('model'); } if (d.canal && Number.isFinite(d.canal.T) && d.canal.T !== d.canal.auto) S.canal.T = d.canal.T; if (d.canal && (d.canal.presumed === 'hide' || d.canal.presumed === 'show')) { S.canal.pres = d.canal.presumed; SEG.cpres(S.canal.pres); } if (d.canal && d.canal.faint >= 1 && d.canal.faint <= 5) { S.canal.faint = Math.round(d.canal.faint); RB.cFaint.set(S.canal.faint); } segment({ fit: false, keepCanalT: true }); }
   if (d.replica) { Object.assign(S.rep, { pdl: d.replica.pdl, handle: d.replica.handle, hd: d.replica.hd, hl: d.replica.hl, fdi: d.replica.fdi || '' }); RB.rPdl.set(S.rep.pdl); $('rHandle').checked = S.rep.handle; RB.rHd.set(S.rep.hd); RB.rHl.set(S.rep.hl); $('rFdi').value = S.rep.fdi; }
   if (d.scans && typeof d.scans === 'object') { S.io.saved = d.scans; ioRestore().catch(() => {}); }
+  if (d.idc && typeof d.idc === 'object') { idcFromCase(d.idc); show3D(); crossChanged(); }
   invalidate(); syncUI(); shell.status('The saved CBCT work was put back');
 }
 if (N.EMBED) setTimeout(() => {
@@ -1501,7 +1611,7 @@ if (N.EMBED) setTimeout(() => {
 }, 0);
 
 setTools(); syncUI(); shell.goto(0);
-window.APP = { N, D, THREE, shell, viewer, S, views, findCanal, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, get box3() { return box3; }, r3objs, LUT: () => LUT };
+window.APP = { N, D, THREE, shell, viewer, S, views, findCanal, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, r3objs, LUT: () => LUT };
 </script>
 </body>
 </html>

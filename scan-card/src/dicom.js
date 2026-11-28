@@ -700,10 +700,11 @@ function vnoise(x, y, z) {
  * narrow tapering canals that join the chamber (46 has three roots), a 0.2 mm ligament space with a thin socket lining,
  * spongy bone with a texture of trabeculae and marrow, the scanner's blur and its smooth noise, air clipped at −1000.
  * blur, blurZ, noise override the measured values.
+ * { idc: true }: the jaw is 30 mm deep instead of 17 and holds the two inferior dental canals (phantomCanals): truth.idc.
  */
 export function makePhantom(o = {}) {
-  const clin = !!o.clinical, h = o.voxel || (clin ? 0.25 : 0.3), sub = o.sub || 3, L = archLine(), teeth = phantomTeeth({ clinical: clin }), V = clin ? CLINICAL : PHANTOM;
-  const lo = [-36.2, -40.4, -20.6], hi = [36.2, 21.4, 12.4], nx = Math.round((hi[0] - lo[0]) / h) + 1, ny = Math.round((hi[1] - lo[1]) / h) + 1, nz = Math.round((hi[2] - lo[2]) / h) + 1;
+  const clin = !!o.clinical, h = o.voxel || (clin ? 0.25 : 0.3), sub = o.sub || 3, L = archLine(), teeth = phantomTeeth({ clinical: clin }), V = o.idc ? { ...(clin ? CLINICAL : PHANTOM), boneBottom: IDC_PHANTOM.boneBottom } : (clin ? CLINICAL : PHANTOM);
+  const lo = [-36.2, -40.4, o.idc ? IDC_PHANTOM.boneBottom - 3.6 : -20.6], hi = [36.2, 21.4, 12.4], nx = Math.round((hi[0] - lo[0]) / h) + 1, ny = Math.round((hi[1] - lo[1]) / h) + 1, nz = Math.round((hi[2] - lo[2]) / h) + 1;
   const data = clin ? new Float32Array(nx * ny * nz) : new Int16Array(nx * ny * nz);
   // distance to the arch line in the axial plane, on a fine map (the bone and the soft tissue depend only on it and on z)
   const mh = h / 2, mx = Math.round((hi[0] - lo[0]) / mh) + 3, my = Math.round((hi[1] - lo[1]) / mh) + 3, dmap = new Float32Array(mx * my), P = L.pts;
@@ -756,6 +757,18 @@ export function makePhantom(o = {}) {
       data[i + nx * (j + ny * k)] = v;
     }
   }
+  // 2b) with o.idc: the inferior dental canals — on each side a soft tube in a thin bright wall through the spongy bone, out
+  // through the cheek-side plate at the mental foramen, and a narrow incisive canal going on towards the front
+  const idc = o.idc ? phantomCanals({ clinical: clin, incisive: o.incisive }) : null;
+  if (idc) { const done = new Uint8Array(data.length);
+    for (const tube of idc.tubes) { const pts = tube.chain, reach = tube.radius + tube.wall + h;
+      for (let c0 = 0; c0 < pts.length - 1; c0 += 6) { const seg = pts.slice(Math.max(0, c0 - 4), Math.min(pts.length, c0 + 11)), own = pts.slice(c0, Math.min(pts.length, c0 + 7)), b0 = [Infinity, Infinity, Infinity], b1 = [-Infinity, -Infinity, -Infinity]; for (const q of own) for (let a = 0; a < 3; a++) { if (q[a] < b0[a]) b0[a] = q[a]; if (q[a] > b1[a]) b1[a] = q[a]; }
+        const i0 = Math.max(0, Math.floor((b0[0] - reach - lo[0]) / h)), i1 = Math.min(nx - 1, Math.ceil((b1[0] + reach - lo[0]) / h)), j0 = Math.max(0, Math.floor((b0[1] - reach - lo[1]) / h)), j1 = Math.min(ny - 1, Math.ceil((b1[1] + reach - lo[1]) / h)), k0 = Math.max(0, Math.floor((b0[2] - reach - lo[2]) / h)), k1 = Math.min(nz - 1, Math.ceil((b1[2] + reach - lo[2]) / h));
+        const what = (x, y, z) => { const dd = chain(x, y, z, seg); return dd < 0 ? tube.inside : dd < tube.wall && boneD(dArch(x, y), z) < 0 ? tube.wallValue : null; };   // (null: as it was)
+        for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const q = i + nx * (j + ny * k); if (done[q]) continue; const x = lo[0] + i * h, y = lo[1] + j * h, z = lo[2] + k * h, d = chain(x, y, z, own); if (d > tube.wall + h) continue; done[q] = 1;
+          if (Math.abs(d) > h && Math.abs(d - tube.wall) > h) { const m = what(x, y, z); if (m != null) data[q] = m; }
+          else { let sum = 0; const was = data[q]; for (const oz of offs) for (const oy of offs) for (const ox of offs) { const m = what(x + ox, y + oy, z + oz); sum += m == null ? was : m; } data[q] = sum / (sub * sub * sub); } } } } }
+  const truthOf = () => ({ teeth, arch: L, values: V, bounds: { lo, hi }, boneField: (x, y, z) => boneD(dArch(x, y), z), ...(idc ? { idc: { right: idc.right, left: idc.left, radius: idc.radius, wall: idc.wall } } : {}) });
   // 3) clinical: the scanner's blur (the voxel's own averaging is part of it), then noise that is smooth over about a voxel
   if (clin) {
     const dims = [nx, ny, nz], bs = [o.blur ?? V.blur, o.blur ?? V.blur, o.blurZ ?? V.blurZ].map((b) => Math.sqrt(Math.max(0, b * b - h * h / 12)) / h); gauss3(data, dims, bs);
@@ -768,7 +781,7 @@ export function makePhantom(o = {}) {
     }
     let mn = 32767, mx2 = -32768; for (let i = 0; i < data.length; i++) { const v = Math.round(Math.max(V.air, Math.min(3095, data[i]))); out[i] = v; if (v < mn) mn = v; if (v > mx2) mx2 = v; }
     const vol = { data: out, dims: [nx, ny, nz], spacing: [h, h, h], origin: lo.slice(), min: mn, max: mx2, shift: 0, modality: 'CT', date: '', compression: 'made up', warnings: [] };
-    return { vol, truth: { teeth, arch: L, values: V, bounds: { lo, hi }, boneField: (x, y, z) => boneD(dArch(x, y), z) } };
+    return { vol, truth: truthOf() };
   }
   // 3) noise
   const sigma = o.noise ?? 25;
@@ -776,7 +789,41 @@ export function makePhantom(o = {}) {
     for (let i = 0; i < data.length; i += 2) { const u = Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * sigma, a = 6.283185307 * rnd(); data[i] += u * Math.cos(a); if (i + 1 < data.length) data[i + 1] += u * Math.sin(a); } }
   let min = 32767, max = -32768; for (let i = 0; i < data.length; i++) { const v = data[i]; if (v < min) min = v; if (v > max) max = v; }
   const vol = { data, dims: [nx, ny, nz], spacing: [h, h, h], origin: lo.slice(), min, max, shift: 0, modality: 'CT', date: '', compression: 'made up', warnings: [] };
-  return { vol, truth: { teeth, arch: L, values: V, bounds: { lo, hi }, boneField: (x, y, z) => boneD(dArch(x, y), z) } };
+  return { vol, truth: truthOf() };
+}
+/** a smooth line through 3D points (centripetal Catmull-Rom), as points `step` mm apart (the first and last are kept) */
+export function spline3(points, step = 0.5) {
+  const P = points.map((p) => [p[0], p[1], p[2]]).filter((p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1], p[2] - a[i - 1][2]) > 1e-6); if (P.length < 2) return P;
+  const n = P.length, ex = [P[0].map((v, a) => 2 * v - P[1][a]), ...P, P[n - 1].map((v, a) => 2 * v - P[n - 2][a])], dense = [], dd = (a, b) => Math.max(1e-6, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])));
+  for (let s = 1; s < ex.length - 2; s++) { const p0 = ex[s - 1], p1 = ex[s], p2 = ex[s + 1], p3 = ex[s + 2], t0 = 0, t1 = t0 + dd(p0, p1), t2 = t1 + dd(p1, p2), t3 = t2 + dd(p2, p3), m = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]) / (step / 4)));
+    for (let q = 0; q < m; q++) { const t = t1 + (t2 - t1) * q / m, Lp = (a, b, ta, tb) => a.map((v, k) => ((tb - t) * v + (t - ta) * b[k]) / (tb - ta)), A1 = Lp(p0, p1, t0, t1), A2 = Lp(p1, p2, t1, t2), A3 = Lp(p2, p3, t2, t3), B1 = Lp(A1, A2, t0, t2), B2 = Lp(A2, A3, t1, t3); dense.push(Lp(B1, B2, t1, t2)); } }
+  dense.push(P[n - 1].slice()); return resample3(dense, step);
+}
+/** a polyline as points `step` mm apart along it (the first and last are kept) */
+function resample3(L, step) {
+  if (L.length < 2) return L.map((p) => p.slice()); const S = [0]; for (let i = 1; i < L.length; i++) S.push(S[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1], L[i][2] - L[i - 1][2]));
+  const len = S[S.length - 1], m = Math.max(1, Math.round(len / step)), out = []; let j = 0;
+  for (let q = 0; q <= m; q++) { const sv = len * q / m; while (j < S.length - 2 && S[j + 1] < sv) j++; const u = (sv - S[j]) / ((S[j + 1] - S[j]) || 1); out.push([0, 1, 2].map((a) => L[j][a] + (L[j + 1][a] - L[j][a]) * u)); }
+  return out;
+}
+/** the phantom's inferior dental canals (makePhantom's o.idc): how deep its jaw then is, and where the canals run */
+export const IDC_PHANTOM = { boneBottom: -30, radius: 1.3, wall: 0.45, foramenFromMidline: 29 };
+/**
+ * phantomCanals(o) → { right, left: { line [[x, y, z], …] (the middle of the canal, from the back of the jaw to the mental
+ * foramen, ½ mm apart), foramen [x, y, z] (its opening in the cheek-side plate) }, radius, wall, tubes (for makePhantom) }.
+ * On each side the canal runs 1½ mm to the tongue side of the arch line, 21 to 24 mm below the bone crest, turns up and
+ * out under the second premolar and opens 29 mm from the midline; a narrow incisive canal goes on forwards from the turn.
+ */
+export function phantomCanals(o = {}) {
+  const L = archLine(), mid = L.length / 2, V = o.clinical ? CLINICAL : PHANTOM, r = IDC_PHANTOM.radius, wall = IDC_PHANTOM.wall, f = IDC_PHANTOM.foramenFromMidline, out = { radius: r, wall, tubes: [] };
+  for (const [side, sg] of [['right', -1], ['left', 1]]) {
+    const at = ([m, off, z]) => { const g = archAt(L, mid + sg * m), n = [g.t[1], -g.t[0]]; return [g.p[0] + off * n[0], g.p[1] + off * n[1], z]; };   // m: mm from the midline along the arch; off: mm to the cheek side
+    const line = spline3([[mid - 1, -1.5, -21], [f + 16, -1.5, -22.6], [f + 9, -1.5, -23.6], [f + 5, -1.2, -23.8], [f + 2.5, 0.2, -23], [f + 1, 2.2, -21.4], [f + 0.2, 4.2, -20.2], [f, V.boneHalf + 0.8, -19.6]].map(at), 0.5);
+    out[side] = { line, foramen: line[line.length - 1].slice() };
+    out.tubes.push({ chain: line.map((p) => [p[0], p[1], p[2], r]), radius: r, wall, inside: o.clinical ? 90 : V.soft, wallValue: o.clinical ? 900 : 1000 });
+    if (o.incisive !== false) out.tubes.push({ chain: spline3([[f + 5, -1.2, -23.8], [f + 1, -1.7, -24.1], [f - 5, -1.6, -23.6], [f - 13, -1.5, -23]].map(at), 0.5).map((p) => [p[0], p[1], p[2], 0.55]), radius: 0.55, wall: 0.3, inside: o.clinical ? 90 : V.soft, wallValue: o.clinical ? 800 : 900 });
+  }
+  return out;
 }
 
 // ───────────────────────────── working with the volume ─────────────────────────────
@@ -2233,6 +2280,230 @@ export function phantomScanField(o = {}) {
   for (const t of teeth) { const f = phantomToothField(t), R = Math.max(t.md, t.bl) / 2 + 2.5, a0 = [t.base[0] - R, t.base[1] - R, lo[2]], a1 = [t.base[0] + R, t.base[1] + R, t.base[2] + t.crown + 2], i0 = a0.map((v, a) => Math.max(0, Math.floor((v - lo[a]) / h))), i1 = a1.map((v, a) => Math.min(n[a] - 1, Math.ceil((v - lo[a]) / h)));
     for (let k = i0[2]; k <= i1[2]; k++) for (let j = i0[1]; j <= i1[1]; j++) for (let i = i0[0]; i <= i1[0]; i++) { const q = i + n[0] * j + sl * k, v = f(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h); if (v < F[q]) F[q] = v; } }
   return { F, n, origin: lo, h };
+}
+
+// ───────────────────────────── the inferior dental (ID) canal ─────────────────────────────
+// The canal of the inferior alveolar nerve: from the ramus through the body of the mandible to the mental foramen. In a CBCT
+// it is a soft tube 2 to 4 mm across, usually with a thin bright wall of its own, running through marrow that may be as
+// dark as the tube. What marks it is the ring of that wall in each cut across the jaw, and that the ring goes on, cut after
+// cut, along a smooth line that ends where the bone opens to the cheek side.
+//   mandibleLine   the jaw's own line below the crowns (rami included, as far as the scan has them)
+//   idcPrepare     that line and what is worked out once per scan; each side's straightened block and its score on demand
+//   idcSolve       one side's canal: by itself, through tapped points, to tapped ends, or drawn straight through the taps
+//   tubeMesh, lineDistance   the canal as a surface (for outlines, 3D and a file), and how far a point is from it
+// Everything is a proposal to be checked against the slices: a canal with no wall of its own in sparse bone may not be found,
+// and a line of marrow spaces can be taken for one.
+/**
+ * mandibleLine(vol) → { A (proposeArch), P (windowPresets), curve (archCurve, right to left), length, mid (s at the front of
+ * the jaw), teeth [s, s] (where the row of teeth ends on each side, along this line), at(s) (as curve.at, running on
+ * straight past both ends) } | { error }. The line is the middle of the bone in the 22 mm below the crowns (12 to 34 mm
+ * under the level where the teeth are brightest), found along rays from the middle of the mouth.
+ */
+export function mandibleLine(vol, H = histogram(vol)) {
+  const P = windowPresets(vol, H), A = proposeArch(vol, H); if (!A) return { error: 'No row of teeth shows in this scan to find the lower jaw by.' };
+  const [nx, ny, nz] = vol.dims, [sx, sy, sz] = vol.spacing, d = vol.data, Tb = P.bone.l, k0 = Math.max(0, Math.round((A.z - 34 - vol.origin[2]) / sz)), k1 = Math.min(nz - 1, Math.round((A.z - 12 - vol.origin[2]) / sz));
+  if ((k1 - k0) * sz < 3) return { error: 'The scan ends just below the teeth: the part of the lower jaw that holds the canal is not in it.' };
+  const Dm = new Float32Array(nx * ny); for (let k = k0; k <= k1; k++) { const b = k * nx * ny; for (let q = 0; q < nx * ny; q++) if (d[b + q] >= Tb) Dm[q]++; }
+  const rb = Math.max(1, Math.round(1 / sx)); blur2(Dm, nx, ny, rb); blur2(Dm, nx, ny, rb);
+  const dc = archCurve(A.points), e0 = dc.pts[0], e1 = dc.pts[dc.pts.length - 1], cx = (e0[0] + e1[0]) / 2, cy = Math.max(e0[1], e1[1]) - 4, Rmax = Math.hypot(nx * sx, ny * sy), dr = 0.5 * Math.min(sx, sy), rays = [];
+  const at0 = (x, y) => { const i = Math.round((x - vol.origin[0]) / sx), j = Math.round((y - vol.origin[1]) / sy); return i >= 0 && j >= 0 && i < nx && j < ny ? Dm[i + nx * j] : 0; };
+  for (let th = -165; th <= 165; th += 2.5) { const a = th * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a); let sw = 0, sr = 0; for (let r = 4; r < Rmax; r += dr) { const v = at0(cx + r * dx, cy + r * dy); sw += v; sr += v * r; } rays.push({ th, dx, dy, w: sw, r: sw > 0 ? sr / sw : 0 }); }
+  const ws = rays.filter((r) => r.w > 0).map((r) => r.w).sort((a, b) => a - b); if (ws.length < 8) return { error: 'No lower jaw shows below the teeth in this scan.' };
+  let keep = rays.filter((r) => r.w >= 0.1 * ws[ws.length >> 1]);
+  { const i0 = keep.findIndex((r) => r.th >= 0); if (i0 < 0) return { error: 'No lower jaw shows below the teeth in this scan.' }; let lo = i0, hi = i0; while (lo > 0 && keep[lo].th - keep[lo - 1].th <= 5.1) lo--; while (hi < keep.length - 1 && keep[hi + 1].th - keep[hi].th <= 5.1) hi++; keep = keep.slice(lo, hi + 1); }   // one run of rays round the front, without a gap
+  if (keep.length < 8) return { error: 'No lower jaw shows below the teeth in this scan.' };
+  const sm = keep.map((r, i) => { let t = 0, n = 0; for (let q = Math.max(0, i - 2); q <= Math.min(keep.length - 1, i + 2); q++) { t += keep[q].r; n++; } return t / n; });
+  const curve = archCurve(keep.map((r, i) => [cx + sm[i] * r.dx, cy + sm[i] * r.dy]), 0.5); if (!curve || curve.length < 30) return { error: 'Too little of the lower jaw shows below the teeth in this scan.' };
+  const L = curve.length, a0 = curve.at(0), a1 = curve.at(L), near = (p) => { let bs = 0, bd = Infinity; for (let q = 0; q < curve.pts.length; q++) { const dd = (curve.pts[q][0] - p[0]) ** 2 + (curve.pts[q][1] - p[1]) ** 2; if (dd < bd) { bd = dd; bs = curve.s[q]; } } return bs; };
+  let mid = L / 2, my = Infinity; for (let q = 0; q < curve.pts.length; q++) if (curve.pts[q][1] < my) { my = curve.pts[q][1]; mid = curve.s[q]; }
+  const t0 = near(e0), t1 = near(e1);
+  return { A, P, curve, length: L, mid, teeth: [Math.min(t0, t1), Math.max(t0, t1)], near,
+    at: (sv) => (sv < 0 ? { p: [a0.p[0] + sv * a0.t[0], a0.p[1] + sv * a0.t[1]], t: a0.t, n: a0.n } : sv > L ? { p: [a1.p[0] + (sv - L) * a1.t[0], a1.p[1] + (sv - L) * a1.t[1]], t: a1.t, n: a1.n } : curve.at(sv)) };
+}
+/** idcPrepare(vol) → what the canal finder works out once for a scan: { vol, frame (mandibleLine) | null, error (why there is no frame), span, sides: {} } */
+export function idcPrepare(vol) {
+  const H = histogram(vol), M = mandibleLine(vol, H), P = M.P || windowPresets(vol, H), span = Math.max(50, P.bone.l - P.soft.l);
+  return { vol, frame: M.error ? null : M, error: M.error || null, P, span, bias: 0.23 * span, sides: {} };
+}
+/** which side a point lies on: 'right' | 'left' (the patient's) */
+export function idcSideOf(ctx, p) { const M = ctx.frame; if (M) return M.near(p) < M.mid ? 'right' : 'left'; const v = ctx.vol; return p[0] < v.origin[0] + (v.dims[0] - 1) * v.spacing[0] / 2 ? 'right' : 'left'; }
+/**
+ * One side of the jaw straightened: cuts across it every ½ mm from behind the jaw's line (slice 0) to its front, each 24 mm
+ * wide (t: to the cheek side) on a 0.3 mm grid, from 60 mm below the teeth's level to 12 mm above it. With each cell's
+ * score: how well it is the middle of a ring — eight sectors of a thin ring at 1.2 to 2.4 mm, each brighter than the middle
+ * (counted up to a ceiling, so thick cortex counts no more than a canal's own wall) and brighter than what lies outside it
+ * (a wall, not the edge of a hollow); the two weakest sectors are left out. Only cells inside the jaw are scored: soft in
+ * the middle, bone to both sides within 14 mm, and the jaw's lower border — bone with 2 mm of something else under it,
+ * inside the scan — below. A ring as bright as dentine half way round is a root's pulp, not a canal, and is passed over;
+ * under the teeth nothing less than 12 mm below their level counts (a tooth's crypt, the spaces between crowns); behind
+ * the last tooth that limit rises, as the canal does in the ramus.
+ */
+export function idcBlock(ctx, side) {
+  if (ctx.sides[side]) return ctx.sides[side];
+  const vol = ctx.vol, M = ctx.frame, ds = 0.5, h = 0.3, tHalf = 12, ext = 8, top = vol.origin[2] + (vol.dims[2] - 1) * vol.spacing[2], zLo = Math.max(vol.origin[2], M.A.z - 60), zHi = Math.min(top, M.A.z + 12);
+  const sBack = side === 'right' ? -ext : M.length + ext, ns = Math.max(2, Math.round(Math.abs(M.mid - sBack) / ds) + 1), nt = Math.round(2 * tHalf / h) + 1, nz = Math.max(2, Math.round((zHi - zLo) / h) + 1), sl = nt * nz, V = new Float32Array(ns * sl), sOf = (i) => (side === 'right' ? sBack + i * ds : sBack - i * ds), G = [];
+  const [nx, ny, nzv] = vol.dims, sp = vol.spacing, og = vol.origin, d = vol.data, sxy = nx * ny;
+  for (let i = 0; i < ns; i++) { const g = M.at(sOf(i)); G.push(g); for (let a = 0; a < nt; a++) { const t = -tHalf + a * h, fx = (g.p[0] + t * g.n[0] - og[0]) / sp[0], fy = (g.p[1] + t * g.n[1] - og[1]) / sp[1], q0 = i * sl + a * nz;
+      if (!(fx >= 0 && fy >= 0 && fx < nx - 1 && fy < ny - 1)) { for (let b = 0; b < nz; b++) V[q0 + b] = NaN; continue; }
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty, col = x0 + nx * y0;
+      for (let b = 0; b < nz; b++) { const fz = (zLo + b * h - og[2]) / sp[2], k = Math.min(nzv - 2, Math.max(0, Math.floor(fz))), tz = Math.min(1, Math.max(0, fz - k)), u = col + sxy * k; V[q0 + b] = (d[u] * w00 + d[u + 1] * w10 + d[u + nx] * w01 + d[u + nx + 1] * w11) * (1 - tz) + (d[u + sxy] * w00 + d[u + sxy + 1] * w10 + d[u + sxy + nx] * w01 + d[u + sxy + nx + 1] * w11) * tz; } } }
+  const B = { V, ns, nt, nz, ds, h, tHalf, zLo, sOf, G, side }, S = new Float32Array(V.length), R = new Float32Array(V.length), span = ctx.span, Tb = ctx.P.bone.l, softLo = ctx.P.soft.l - 0.53 * span, softHi = Tb + 0.3 * span, cap = 0.45 * span, capO = 0.18 * span, K = 8, tooth = 0.4 * Tb + 0.6 * M.A.T;   // (tooth: a ring this bright half way round is dentine round a pulp, not a canal's wall)
+  const sets = [1.2, 1.5, 1.8, 2.1, 2.4].map((r) => { const ring = Array.from({ length: K }, () => []), out = Array.from({ length: K }, () => []), disc = [], m = Math.ceil((r + 1.1) / h); for (let b = -m; b <= m; b++) for (let a = -m; a <= m; a++) { const dd = Math.hypot(a, b) * h, k = Math.floor(((Math.atan2(b, a) + Math.PI) / (2 * Math.PI)) * K) % K, off = a * nz + b; if (dd <= Math.max(h, r - 0.6)) disc.push(off); else if (Math.abs(dd - r) <= 0.3) ring[k].push(off); else if (dd >= r + 0.6 && dd <= r + 1.1) out[k].push(off); } return { r, ring, out, disc, m }; });
+  const mMax = Math.max(...sets.map((x) => x.m)), ck = new Float64Array(K), rk = new Float64Array(K), reachT = Math.round(14 / h), below = new Uint8Array(sl);
+  const zCap = (i) => { const sv = sOf(i), u = side === 'right' ? sv - M.teeth[0] : M.teeth[1] - sv; return M.A.z - 12 + 22 * Math.max(0, Math.min(1, (5 - u) / 15)); };
+  for (let i = 0; i < ns; i++) { const base = i * sl, zc = zCap(i); below.fill(0);
+    for (let a = 0; a < nt; a++) { let soft = 0, bone = 0, state = 0; for (let b = 0; b < nz; b++) { const v = V[base + a * nz + b]; if (v !== v) { soft = 0; bone = 0; state = 0; continue; } if (state === 0) { if (v < Tb - 0.23 * span) soft++; else if (v > Tb) { if (soft * h >= 2) state = 1; soft = 0; } } if (state >= 1) { if (v > Tb) bone++; if (bone * h >= 0.9) state = 2; } if (state === 2) below[a * nz + b] = 1; } }
+    for (let a = mMax; a < nt - mMax; a++) for (let b = mMax; b < nz - mMax; b++) { const q = base + a * nz + b, v0 = V[q]; if (!(v0 >= softLo && v0 <= softHi) || !below[a * nz + b] || zLo + b * h > zc) continue;
+      let ok = false; for (let e = 1; e <= reachT && a - e >= 0; e++) if (V[q - e * nz] > Tb) { ok = true; break; } if (!ok) continue; ok = false; for (let e = 1; e <= reachT && a + e < nt; e++) if (V[q + e * nz] > Tb) { ok = true; break; } if (!ok) continue;
+      let best = 0, br = 0;
+      for (const st of sets) { let sum = 0, bad = false; for (const off of st.disc) sum += V[q + off]; const inn = sum / st.disc.length; if (!(inn >= softLo && inn <= softHi)) continue;
+        let rmid = 0; for (let k = 0; k < K; k++) { let rs = 0, os = 0; for (const off of st.ring[k]) rs += V[q + off]; for (const off of st.out[k]) os += V[q + off]; const rm = rs / st.ring[k].length, om = os / st.out[k].length; if (rm !== rm || om !== om) { bad = true; break; } rk[k] = rm; ck[k] = Math.min(cap, rm - inn) + Math.max(-capO, Math.min(capO, rm - om)); }
+        if (!bad) rmid = Array.from(rk).sort((x, y) => x - y)[K >> 1];
+        if (bad || rmid >= tooth) continue; const srt = Array.from(ck).sort((x, y) => x - y); let sc = 0; for (let k = 0; k < K - 2; k++) sc += srt[k]; sc /= K - 2;
+        if (sc > best) { best = sc; br = st.r; } }
+      S[q] = best; R[q] = br; } }
+  return (ctx.sides[side] = { B, S, R, pit: null });
+}
+/** a point of the scan in a side's block → { i (slice), a, b (cells, fractions), off (mm from that slice's plane) } | null (not beside this side of the jaw) */
+export function idcToBlock(B, p) {
+  let bi = -1, bo = Infinity, ba = 0; for (let i = 0; i < B.ns; i++) { const g = B.G[i], dx = p[0] - g.p[0], dy = p[1] - g.p[1], al = Math.abs(dx * g.t[0] + dy * g.t[1]), ac = dx * g.n[0] + dy * g.n[1]; if (Math.abs(ac) <= B.tHalf && al < bo) { bo = al; bi = i; ba = ac; } }
+  if (bi < 0 || bo > 2) return null; const b = (p[2] - B.zLo) / B.h; if (b < 0 || b > B.nz - 1) return null; return { i: bi, a: (ba + B.tHalf) / B.h, b, off: bo };
+}
+const idcToWorld = (B, i, a, b) => { const g = B.G[Math.max(0, Math.min(B.ns - 1, Math.round(i)))], t = -B.tHalf + a * B.h; return [g.p[0] + t * g.n[0], g.p[1] + t * g.n[1], B.zLo + b * B.h]; };
+/**
+ * The best line through a side's block: from slice to slice it may move 2 cells across and 3 up or down, is paid each
+ * cell's score less a fee (o.bias) and charged for moving. It may begin and end anywhere — so it is as long as the score
+ * carries it — unless told otherwise: o.must (slice → [a, b]): it passes within o.tol cells (2) of each; o.startFixed /
+ * o.endFixed: it begins at slice o.from / ends at slice o.to. → { path: [[i, a, b], …], total } (empty: no such line)
+ */
+function idcTrack(B, S, o) {
+  const { ns, nt, nz } = B, sl = nt * nz, NEG = -1e30, bias = o.bias, capS = o.cap, lamT = o.lamT, lamZ = o.lamZ, must = o.must || new Map(), tol = o.tol ?? 2, from = o.from ?? 0, to = o.to ?? ns - 1;
+  let first = Infinity, last = -Infinity; for (const k of must.keys()) { if (k < first) first = k; if (k > last) last = k; }
+  const best = new Float32Array(ns * sl).fill(NEG), back = new Int32Array(ns * sl).fill(-1); let top = NEG, topQ = -1;
+  for (let i = from; i <= to; i++) { const m = must.get(i), canStart = o.startFixed ? i === from : i <= first, free = !o.startFixed && i < first, a0 = m ? Math.max(0, m[0] - tol) : 0, a1 = m ? Math.min(nt - 1, m[0] + tol) : nt - 1, b0 = m ? Math.max(0, m[1] - tol) : 0, b1 = m ? Math.min(nz - 1, m[1] + tol) : nz - 1;
+    for (let a = a0; a <= a1; a++) for (let b = b0; b <= b1; b++) { const q = i * sl + a * nz + b; let bv = canStart ? 0 : NEG, bf = -1;
+      if (i > from) for (let da = -2; da <= 2; da++) { const a2 = a + da; if (a2 < 0 || a2 >= nt) continue; const ca = lamT * Math.abs(da); for (let db = -3; db <= 3; db++) { const b2 = b + db; if (b2 < 0 || b2 >= nz) continue; const pq = q - sl + da * nz + db, pv = best[pq]; if (pv <= NEG) continue; const v = pv - ca - lamZ * Math.abs(db); if (v > bv) { bv = v; bf = pq; } } }
+      if (bv <= NEG) continue; const tot = bv + Math.min(capS, S[q]) - bias; if (free && !m && tot <= 0) continue;
+      best[q] = tot; back[q] = bf; if ((o.endFixed ? i === to : i >= last) && tot > top) { top = tot; topQ = q; } } }
+  const path = []; for (let q = topQ; q >= 0; q = back[q]) { const i = Math.floor(q / sl), r = q - i * sl; path.push([i, Math.floor(r / nz), r % nz]); }
+  path.reverse(); if (path.length && first < Infinity && path[0][0] > first) return { path: [], total: 0 };
+  return { path, total: top };
+}
+/**
+ * The mental foramen as a pit in the jaw's cheek-side surface near a found line: the surface is taken as the first bone met
+ * coming in from the cheek side; a pit is a place 2 mm or more deeper than the ring 3 to 4½ mm round it (where that ring is
+ * itself even). Looked for 12 to 42 mm from the front of the jaw, from 4 mm below the line to 14 mm above it, and not
+ * less than 10 mm below the teeth's level.
+ * → { i, b (slice and height cell), a (the cell at the surface there), depth (mm) } | null
+ */
+function idcForamen(ctx, K, path) {
+  const { B } = K, { ns, nt, nz, h, ds, V } = B, sl = nt * nz, Tb = ctx.P.bone.l, M = ctx.frame;
+  if (!K.pit) { const dep = new Float32Array(ns * nz).fill(NaN), pit = new Float32Array(ns * nz), rim = new Float32Array(ns * nz), ring = [];
+    for (let i = 0; i < ns; i++) for (let b = 0; b < nz; b++) for (let a = nt - 1; a >= 0; a--) { const v = V[i * sl + a * nz + b]; if (v !== v) continue; if (v > Tb) { dep[i * nz + b] = (nt - 1 - a) * h; break; } }
+    const ri = Math.ceil(4.5 / ds), rb = Math.ceil(4.5 / h); for (let di = -ri; di <= ri; di++) for (let db = -rb; db <= rb; db++) { const r = Math.hypot(di * ds, db * h); if (r >= 3 && r <= 4.5) ring.push([di, db]); }
+    const vs = new Float64Array(ring.length);
+    for (let i = ri; i < ns - ri; i++) for (let b = rb; b < nz - rb; b++) { const d0 = dep[i * nz + b]; if (d0 !== d0) continue; let n = 0; for (const [di, db] of ring) { const v = dep[(i + di) * nz + b + db]; if (v === v) vs[n++] = v; } if (n < ring.length * 0.8) continue; const srt = Array.from(vs.subarray(0, n)).sort((x, y) => x - y), md = srt[n >> 1]; if (srt[Math.floor(n * 0.9)] - srt[Math.floor(n * 0.1)] >= 2.5) continue; pit[i * nz + b] = d0 - md; rim[i * nz + b] = md; }
+    K.pit = pit; K.rim = rim; }
+  let bestV = 0, bi = -1, bb = -1;
+  const bTop = Math.floor((M.A.z - 10 - B.zLo) / h);              // (not among the teeth: the gaps between crowns are pits too)
+  for (const [i, , pb] of path) { const dm = Math.abs(B.sOf(i) - M.mid); if (dm < 12 || dm > 42) continue; for (let b = Math.max(0, pb - Math.round(4 / h)); b <= Math.min(nz - 1, bTop, pb + Math.round(14 / h)); b++) { const pv = K.pit[i * nz + b]; if (pv < 2) continue; let n = 0; for (let di = -1; di <= 1; di++) for (let db = -2; db <= 2; db++) if (i + di >= 0 && i + di < ns && b + db >= 0 && b + db < nz && K.pit[(i + di) * nz + b + db] >= 2) n++; if (n >= 4 && pv > bestV) { bestV = pv; bi = i; bb = b; } } }
+  if (bi < 0) return null;
+  // the middle of the pit, and the surface at its rim
+  let si = 0, sb = 0, sw = 0; for (let di = -4; di <= 4; di++) for (let db = -6; db <= 6; db++) { const i = bi + di, b = bb + db; if (i < 0 || b < 0 || i >= ns || b >= nz) continue; const pv = K.pit[i * nz + b]; if (pv >= 2) { si += pv * i; sb += pv * b; sw += pv; } }
+  const fi = Math.round(si / sw), fb = Math.round(sb / sw); return { i: fi, b: fb, a: nt - 1 - K.rim[bi * nz + bb] / h, depth: bestV };
+}
+/**
+ * idcSolve(ctx, side, o) → one side's canal.
+ *   o.taps [[x, y, z], …]   points tapped on the canal: the line passes through each (within 0.6 mm: it settles on the
+ *                           best ring that near the tap)
+ *   o.front, o.back [x, y, z]   where it ends at the front (the mental foramen) and at the back, if tapped
+ *   o.follow === false   no following of the scan: a smooth line straight through back, taps (in their order along the jaw) and front
+ * With nothing tapped the line is found by itself (idcTrack), ended at the mental foramen where that shows as a pit in the
+ * cheek-side plate (idcForamen), cut back to its smooth run (a sharp turn ends it: the scan's canal does not kink, a line
+ * hopping between marrow spaces does) and refused when too little carries it (under 20 mm, or a total under 15 fees), when
+ * it leads to no such pit, or when it wanders more than 0.6 mm about its own smooth course: a row of marrow spaces in
+ * spongy bone can be followed like a canal, but it does not end at the mental foramen. By itself it is begun no more than
+ * 10 mm behind the row of teeth (the ramus is left to taps: there the canal runs nearly along the cuts and shows no ring).
+ * → { points [[x, y, z], …] (the middle of the canal, back to front, ½ mm apart), radius (mm: to the middle of its wall, the
+ *     median along the line), length, how ('found' | 'guided' | 'drawn'), front ('foramen' | 'tap' | 'open'), foramen
+ *     [x, y, z] | null, seen (share of the line whose ring stands above the fee), strength (total over the fee, per fee),
+ *     wiggle (mm it strays from its own smooth course, on average), skipped (taps that lie outside this side's block),
+ *     note } | { error, weak (what was followed, when something was) }
+ */
+export function idcSolve(ctx, side, o = {}) {
+  const fin = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite), taps = (o.taps || []).filter(fin), front = fin(o.front) ? o.front : null, back = fin(o.back) ? o.back : null, M = ctx.frame;
+  const lenOf = (L) => { let s = 0; for (let i = 1; i < L.length; i++) s += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1], L[i][2] - L[i - 1][2]); return s; };
+  const drawn = (note) => { let mid = taps.slice(); if (M) { const key = (p) => (side === 'right' ? M.near(p) : -M.near(p)); mid.sort((p, q) => key(p) - key(q)); } else mid.sort((p, q) => q[1] - p[1]);   // back to front
+    const pts = [back, ...mid, front].filter(Boolean); if (pts.length < 2) return { error: note || 'Tap two or more points along the canal: the line is drawn through them.' };
+    const line = spline3(pts, 0.5); return { points: line, radius: 1.6, length: lenOf(line), how: 'drawn', front: front ? 'tap' : 'open', foramen: front, seen: 0, strength: 0, skipped: 0, note: note || null }; };
+  if (!M) return drawn(taps.length + (front ? 1 : 0) + (back ? 1 : 0) >= 2 ? null : (ctx.error || 'The lower jaw was not found in this scan.') + ' The canal can still be drawn: tap two or more points along it.');
+  if (o.follow === false) return drawn(null);
+  const K = idcBlock(ctx, side), { B, S, R } = K, { ns, nz, nt, h, ds } = B, sl = nt * nz, bias = ctx.bias, cell = (p) => { const q = idcToBlock(B, p); return q && { i: q.i, a: Math.round(q.a), b: Math.round(q.b) }; };
+  const must = new Map(); let skipped = 0, from = 0, to = ns - 1, startFixed = false, endFixed = false;
+  const qb = back && cell(back), qf = front && cell(front); if (back && !qb) skipped++; if (front && !qf) skipped++;
+  if (qb) { from = qb.i; startFixed = true; must.set(qb.i, [qb.a, qb.b]); } if (qf && qf.i > from + 4) { to = qf.i; endFixed = true; must.set(qf.i, [qf.a, qf.b]); }
+  const tq = []; for (const p of taps) { const q = cell(p); if (!q || q.i < from || q.i > to) { skipped++; continue; } tq.push(q); }
+  // by itself the line is not begun more than 10 mm behind the row of teeth: further back the canal climbs the ramus nearly
+  // along these cuts and shows no ring in them (a tap or a tapped end further back takes the line there)
+  if (!startFixed) { const lim = Math.round((side === 'right' ? M.teeth[0] - 10 - B.sOf(0) : B.sOf(0) - (M.teeth[1] + 10)) / ds); from = Math.max(0, Math.min(lim, ...tq.map((q) => q.i))); }
+  for (const q of tq) if (!must.has(q.i)) must.set(q.i, [q.a, q.b]);
+  const guided = must.size > 0, T = idcTrack(B, S, { must, from, to, startFixed, endFixed, bias, cap: 0.76 * ctx.span, lamT: 0.012 * ctx.span, lamZ: 0.006 * ctx.span });
+  if (!T.path.length) return taps.length + (front ? 1 : 0) + (back ? 1 : 0) >= 2 ? drawn('The scan could not be followed between these points, so the line is drawn straight through them.') : { error: guided ? 'The scan could not be followed from this point: tap another point on the canal.' : 'No canal could be made out on this side. Tap a few points along it, and the line is drawn through them.' };
+  let path = T.path; const gain = (c) => Math.min(0.76 * ctx.span, S[c[0] * sl + c[1] * nz + c[2]]) - bias;
+  let first = Infinity, last = -Infinity; for (const k of must.keys()) { if (k < first) first = k; if (k > last) last = k; }
+  // the mental foramen: the line is ended 2 mm behind the pit and led out to it
+  let foramen = null; if (!endFixed) { const f = idcForamen(ctx, K, path); if (f && f.i > Math.max(path[0][0] + 8, last)) { const cut = Math.max(f.i - Math.round(2 / ds), last, path[0][0] + 8); path = path.filter((c) => c[0] <= cut); foramen = f; } }   // (never cut back past a tap)
+  // its smooth run: a turn of more than 55° within 5 mm ends it (outside the stretch held by taps)
+  { const n = path.length, w = 10, P3 = path.map((c) => [c[0] * ds, c[1] * h, c[2] * h]), sm = P3.map((_, j) => { const u = [0, 0, 0]; let m = 0; for (let q = Math.max(0, j - 4); q <= Math.min(n - 1, j + 4); q++) { for (let a = 0; a < 3; a++) u[a] += P3[q][a]; m++; } return u.map((v) => v / m); }), kinks = [];
+    for (let j = w; j < n - w; j++) { const u = [0, 1, 2].map((a) => sm[j][a] - sm[j - w][a]), v = [0, 1, 2].map((a) => sm[j + w][a] - sm[j][a]), c = (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / ((Math.hypot(...u) * Math.hypot(...v)) || 1); if (c < Math.cos(55 * Math.PI / 180)) kinks.push(j); }
+    if (kinks.length) { const cuts = [0]; for (let q = 0; q < kinks.length; q++) if (q === 0 || kinks[q] - kinks[q - 1] > 1) cuts.push(kinks[q]); cuts.push(n); let keep = [0, n];
+      if (guided) { let lo = 0, hi = n; for (const c of cuts) { if (c < n && path[c][0] <= first) lo = Math.max(lo, c); if (c > 0 && path[c - 1][0] >= last) hi = Math.min(hi, c); } keep = [lo, hi]; }   // from the last turn before the first tap to the first after the last
+      else { let bestSum = -Infinity; for (let q = 0; q + 1 < cuts.length; q++) { let sum = 0; for (let j = cuts[q]; j < cuts[q + 1]; j++) sum += gain(path[j]); if (sum > bestSum) { bestSum = sum; keep = [cuts[q], cuts[q + 1]]; } } }   // the stretch that carries most
+      if (foramen && keep[1] < n) foramen = null; path = path.slice(keep[0], keep[1]); } }
+  // ends that nothing carries are let go (not past a tap)
+  { const win = 8, mean = (j0) => { let s2 = 0; for (let j = j0; j < j0 + win; j++) s2 += gain(path[j]); return s2 / win; }; while (path.length > 2 * win && !startFixed && path[0][0] < first && mean(0) < 0) path.shift(); while (path.length > 2 * win && !endFixed && !foramen && path[path.length - 1][0] > last && mean(path.length - win) < 0) path.pop(); }
+  let total = 0, seen = 0; const rs = []; for (const c of path) { const g = gain(c); total += g; if (g > 0) { seen++; rs.push(R[c[0] * sl + c[1] * nz + c[2]]); } }
+  const strength = total / bias, rough = path.length * ds;
+  // how much the line wanders about its own smooth course (mm), and how much its ring changes size: a canal does neither much
+  let wiggle = 0, rsd = 0; { const n = path.length, w = 8; let sum = 0, m = 0; for (let j = 0; j < n; j++) { let ua = 0, ub = 0, k = 0; for (let q = Math.max(0, j - w); q <= Math.min(n - 1, j + w); q++) { ua += path[q][1]; ub += path[q][2]; k++; } sum += Math.hypot(path[j][1] - ua / k, path[j][2] - ub / k) * h; m++; } wiggle = m ? sum / m : 0; if (rs.length > 2) { const mu = rs.reduce((x, y) => x + y, 0) / rs.length; rsd = Math.sqrt(rs.reduce((x, y) => x + (y - mu) ** 2, 0) / rs.length); } }
+  if (o.trace) o.trace({ length: rough, strength, wiggle, rsd, seen: path.length ? seen / path.length : 0 });
+  if (!guided && !startFixed && !endFixed) {
+    if (rough < 20 || strength < 15) return { error: 'No canal could be made out on this side: too little of a ring in a row shows. If you can see it, tap a few points along it and the line is drawn through them.', weak: { length: rough, strength, wiggle } };
+    // a row of rings that leads to no opening in the cheek-side plate, or that wanders, is as likely a row of marrow spaces: it is not offered
+    if (!foramen || wiggle > 0.6) return { error: `A row of rings was followed for ${Math.round(rough)} mm on this side, but ${!foramen ? 'it leads to no opening in the cheek-side bone (the mental foramen)' : 'it wanders as a canal does not'}, so it is not offered as the canal: it may be a row of marrow spaces. If you can see the canal, tap a point on it — and its end with “Canal end” — and the line is drawn through them.`, weak: { length: rough, strength, wiggle, foramen: !!foramen } };
+  }
+  // into the scan's own coordinates, smoothed (a running mean over 3 mm, the ends and the way out to the foramen kept)
+  const raw = path.map((c) => idcToWorld(B, c[0], c[1], c[2])), n = raw.length, smo = raw.map((p, j) => { const w = Math.min(6, j, n - 1 - j); if (w < 1) return p.slice(); const u = [0, 0, 0]; let ws = 0; for (let q = -w; q <= w; q++) { const g = Math.exp(-(q * q) / 8); ws += g; for (let a = 0; a < 3; a++) u[a] += g * raw[j + q][a]; } return u.map((v) => v / ws); });
+  // the line itself: a smooth curve through that course every 2 mm — through the very cells held by taps, to a tapped end's
+  // own place, and out to the mental foramen where one was found
+  const fp = foramen ? idcToWorld(B, foramen.i, foramen.a, foramen.b) : null, held = []; path.forEach((c, j) => { if (must.has(c[0])) held.push(j); });
+  const keepN = fp && !held.some((m) => m >= n - 2) ? Math.max(2, n - 2) : n, ctrl = []; for (let j = 0; j < keepN; j += 4) if (!held.some((m) => Math.abs(m - j) < 4)) ctrl.push([j, smo[j]]);
+  if (!held.some((m) => Math.abs(m - (keepN - 1)) < 4) && (!ctrl.length || ctrl[ctrl.length - 1][0] !== keepN - 1)) ctrl.push([keepN - 1, smo[keepN - 1]]);
+  for (const m of held) if (m < keepN) ctrl.push([m, startFixed && path[m][0] === from && qb ? back : endFixed && path[m][0] === to && qf ? front : raw[m]]);
+  ctrl.sort((x, y) => x[0] - y[0]); const cp = ctrl.map((c) => c[1]); if (fp) cp.push(fp);
+  const points = cp.length >= 2 ? spline3(cp, 0.5) : resample3(smo, 0.5); rs.sort((x, y) => x - y);
+  return { points, radius: rs.length ? rs[rs.length >> 1] : 1.6, length: lenOf(points), how: guided || startFixed || endFixed ? 'guided' : 'found', front: endFixed ? 'tap' : foramen ? 'foramen' : 'open', foramen: fp, seen: path.length ? seen / path.length : 0, strength, wiggle, skipped, note: null };
+}
+/**
+ * tubeMesh(points, radius, { sides }) → { positions, indices }: a closed tube of that radius along the line (flat ends), for
+ * outlines in the slices (meshCut), the 3D view and an STL file.
+ */
+export function tubeMesh(points, radius, o = {}) {
+  const P = points.filter((p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1], p[2] - a[i - 1][2]) > 1e-4), n = P.length, m = o.sides || 20; if (n < 2 || !(radius > 0)) return { positions: new Float32Array(0), indices: new Uint32Array(0) };
+  const pos = new Float32Array((n * m + 2) * 3), idx = new Uint32Array((n - 1) * m * 6 + 2 * m * 3), nrm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const tan = (i) => nrm(i === 0 ? [0, 1, 2].map((a) => P[1][a] - P[0][a]) : i === n - 1 ? [0, 1, 2].map((a) => P[n - 1][a] - P[n - 2][a]) : [0, 1, 2].map((a) => P[i + 1][a] - P[i - 1][a]));
+  let T = tan(0), U = nrm(crs(T, Math.abs(T[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), W = crs(T, U);
+  for (let i = 0; i < n; i++) { if (i) { const T2 = tan(i), d = U[0] * T2[0] + U[1] * T2[1] + U[2] * T2[2]; U = nrm([U[0] - d * T2[0], U[1] - d * T2[1], U[2] - d * T2[2]]); T = T2; W = crs(T, U); }   // the frame carried along without twisting
+    for (let k = 0; k < m; k++) { const a = 2 * Math.PI * k / m, c = Math.cos(a) * radius, s = Math.sin(a) * radius, q = 3 * (i * m + k); pos[q] = P[i][0] + c * U[0] + s * W[0]; pos[q + 1] = P[i][1] + c * U[1] + s * W[1]; pos[q + 2] = P[i][2] + c * U[2] + s * W[2]; } }
+  const c0 = n * m, c1 = n * m + 1; pos.set(P[0], 3 * c0); pos.set(P[n - 1], 3 * c1); let t = 0;
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < m; k++) { const a = i * m + k, b = i * m + (k + 1) % m, c = a + m, d = b + m; idx[t++] = a; idx[t++] = b; idx[t++] = d; idx[t++] = a; idx[t++] = d; idx[t++] = c; }
+  for (let k = 0; k < m; k++) { idx[t++] = c0; idx[t++] = (k + 1) % m; idx[t++] = k; idx[t++] = c1; idx[t++] = (n - 1) * m + k; idx[t++] = (n - 1) * m + (k + 1) % m; }
+  return { positions: pos, indices: idx };
+}
+/** how far a point is from a line of points → { d (mm), i (the segment), at [x, y, z] (the nearest point of the line) } */
+export function lineDistance(points, p) {
+  let best = { d: Infinity, i: -1, at: null }; for (let i = 0; i + 1 < points.length; i++) { const a = points[i], b = points[i + 1], u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l2 = u[0] * u[0] + u[1] * u[1] + u[2] * u[2], t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1] + (p[2] - a[2]) * u[2]) / l2)) : 0, q = [a[0] + t * u[0], a[1] + t * u[1], a[2] + t * u[2]], d = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); if (d < best.d) best = { d, i, at: q }; }
+  return best;
 }
 
 // ───────────────────────────── the trained tooth model ─────────────────────────────

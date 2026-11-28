@@ -84,6 +84,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     // its "Intraoral scans" step inside the single file: the demo scan is lined up by itself, and the Scans tab's scan is on offer
     const sc = cb ? await cb.evaluate(async () => { APP.shell.goto('scans'); await APP.ioDemo(); const s = APP.S.io.lower; document.querySelector('#sJaw [data-v=upper]').click(); await new Promise((ok) => setTimeout(ok, 1200)); return { ok: !!(s && s.ok), how: s && s.how, bar: !document.getElementById('cbScans').hidden, hub: !document.getElementById('sHub').hidden }; }) : null;
     ok(!!sc && sc.ok && sc.how === 'auto' && sc.bar && sc.hub, 'scan-card: CBCT’s “Intraoral scans” step lines the demo scan up by itself in the single file and offers the Scans tab’s scan (' + JSON.stringify(sc) + ')');
+    // its "ID canal" step inside the single file: on the demo jaw that has canals both are found by themselves
+    const ic = cb ? await cb.evaluate(async () => { await APP.loadDemo({ idc: true }); APP.shell.goto('idc'); for (let i = 0; i < 600 && !(APP.S.idc.tried && !APP.S.busy); i++) await new Promise((ok) => setTimeout(ok, 100)); const I = APP.S.idc; return { right: I.right && I.right.how, left: I.left && I.left.how, front: I.right && I.right.front, bar: /ID canal/.test(document.getElementById('cbScans').innerText) }; }) : null;
+    ok(!!ic && ic.right === 'found' && ic.left === 'found' && ic.front === 'foramen' && ic.bar, 'scan-card: CBCT’s “ID canal” step finds both canals of the demo jaw in the single file (' + JSON.stringify(ic) + ')');
   }
   await hub.click('#tabs [data-tab=scans]'); await settle();
   ok(await hub.evaluate(() => APP.users().join()) === 'Models,Analysis,Splint,Compare,Prep check,Survey,Shells,Articulator,Obturator,Trays,Wax-up', 'scan-card: all eleven tools that use the scans are working on the one pair of scans (CBCT opens its own files)');
