@@ -646,7 +646,10 @@ function clinicalShape(t, d, dist) {
     const R0 = 0.40 * Math.min(md, bl), bend = 0.5 + 0.1 * d;
     // (t.twin: two canals side by side, one towards the cheek and one towards the tongue, about a millimetre apart, that join two
     //  thirds of the way down and go on to the apex as one — as a lower incisor often has them)
-    const canals = t.twin ? [-1, 1].map((sb) => [[0, sb * 0.45, 2.0, 0.4], [0.08 * bend * dist, sb * 0.55, -0.2 * R, 0.22], [0.2 * bend * dist, sb * 0.4, -0.45 * R, 0.18], [0.3 * bend * dist, 0, -0.65 * R, 0.16], [0.85 * bend * dist, 0.17, -R + 1.25, 0.125]])
+    // (t.ribbon: one canal that is a flat band across the root, from cheek to tongue — about 1.6 mm by 0.4 mm for its first two
+    //  thirds — narrowing to a round canal towards the apex: five round canals 0.3 mm apart that merge into one)
+    const canals = t.ribbon ? [-0.6, -0.3, 0, 0.3, 0.6].map((sb) => [[0, sb * 0.9, 2.2, 0.32], [0.08 * bend * dist, sb, -0.2 * R, 0.2], [0.2 * bend * dist, sb, -0.5 * R, 0.2], [0.3 * bend * dist, sb * 0.25, -0.68 * R, 0.17], [0.85 * bend * dist, 0.17, -R + 1.25, 0.125]])
+      : t.twin ? [-1, 1].map((sb) => [[0, sb * 0.45, 2.0, 0.4], [0.08 * bend * dist, sb * 0.55, -0.2 * R, 0.22], [0.2 * bend * dist, sb * 0.4, -0.45 * R, 0.18], [0.3 * bend * dist, 0, -0.65 * R, 0.16], [0.85 * bend * dist, 0.17, -R + 1.25, 0.125]])
       : [[[0, 0, 2.4, 0.5], [0.08 * bend * dist, 0, -0.2 * R, 0.3], [0.25 * bend * dist, 0, -0.45 * R, 0.2], [0.85 * bend * dist, 0.17, -R + 1.25, 0.125]]];
     return { roots: 1, trunk: null, chamber: { c: 2.6, ra: md / 5.5, rb: bl / 5.5, rc: 1.7 }, horns: [],
       lobes: [[[0, 0, 1.5, R0], [0.25 * bend * dist, 0, -0.45 * R, 0.72 * R0], [bend * dist, 0.2, -R + 0.7, 0.55]]], canals };
@@ -686,6 +689,7 @@ export function phantomTeeth(o = {}) {
       const ud = u[0] * w[0] + u[1] * w[1] + u[2] * w[2], u2 = [u[0] - ud * w[0], u[1] - ud * w[1], u[2] - ud * w[2]], ul = Math.hypot(...u2), uu = u2.map((c) => c / ul), vv = cross(w, uu);
       const t = { name, side, s: mid + side * sc, base: [at.p[0], at.p[1], PHANTOM.crest], u: uu, v: vv, w, md, bl, root, crown, two: !!two };
       if (o.twin && o.twin.includes(name) && !two) t.twin = true;
+      if (o.ribbon && o.ribbon.includes(name) && !two) t.ribbon = true;
       if (o.clinical) t.clin = clinicalShape(t, d, uu[0] * at.t[0] + uu[1] * at.t[1] > 0 ? side : -side);   // (the arch line runs right to left: distal is along it on the left side, against it on the right)
       out.push(t);
     });
@@ -742,11 +746,13 @@ function vnoise(x, y, z) {
  * spongy bone with a texture of trabeculae and marrow, the scanner's blur and its smooth noise, air clipped at −1000.
  * blur, blurZ, noise override the measured values.
  * { idc: true }: the jaw is 30 mm deep instead of 17 and holds the two inferior dental canals (phantomCanals): truth.idc.
+ * { clinical: true, ribbon: [FDI, …] }: those single-rooted teeth have a ribbon-shaped canal: a band about 1.6 by 0.4 mm across the
+ *   root from cheek to tongue for its first two thirds, round towards the apex.
  * { clinical: true, twin: [FDI, …] }: those single-rooted teeth have two canals side by side, towards the cheek and the tongue,
  *   about a millimetre apart, that join two thirds of the way down (as a lower incisor often has them).
  */
 export function makePhantom(o = {}) {
-  const clin = !!o.clinical, h = o.voxel || (clin ? 0.25 : 0.3), sub = o.sub || 3, L = archLine(), teeth = phantomTeeth({ clinical: clin, twin: clin ? o.twin : null }), V = o.idc ? { ...(clin ? CLINICAL : PHANTOM), boneBottom: IDC_PHANTOM.boneBottom } : (clin ? CLINICAL : PHANTOM);
+  const clin = !!o.clinical, h = o.voxel || (clin ? 0.25 : 0.3), sub = o.sub || 3, L = archLine(), teeth = phantomTeeth({ clinical: clin, twin: clin ? o.twin : null, ribbon: clin ? o.ribbon : null }), V = o.idc ? { ...(clin ? CLINICAL : PHANTOM), boneBottom: IDC_PHANTOM.boneBottom } : (clin ? CLINICAL : PHANTOM);
   const lo = [-36.2, -40.4, o.idc ? IDC_PHANTOM.boneBottom - 3.6 : -20.6], hi = [36.2, 21.4, 12.4], nx = Math.round((hi[0] - lo[0]) / h) + 1, ny = Math.round((hi[1] - lo[1]) / h) + 1, nz = Math.round((hi[2] - lo[2]) / h) + 1;
   const data = clin ? new Float32Array(nx * ny * nz) : new Int16Array(nx * ny * nz);
   // distance to the arch line in the axial plane, on a fine map (the bone and the soft tissue depend only on it and on z)
@@ -2049,7 +2055,27 @@ export function segmentCanal(vol, seg, o = {}) {
   for (let a = paths.length - 1; a >= 0; a--) if (paths[a].drop) paths.splice(a, 1);
   // ── each canal's width from the depth of its dip: a canal d across, blurred by the scan (σ), dips by 1 − exp(−d²/8σ²) ──
   const sig = o.psf ?? 1.25 * vox, mask = Uint8Array.from(keep), maskP = new Uint8Array(n), minR = o.minRadius ?? 0.1; let faint = 0, tubeVol = 0, presumed = 0;
-  for (const P of paths) { const m = P.q.length, fr = new Float32Array(m), r = new Float32Array(m), ij = new Float32Array(2 * m), kk = new Int32Array(m), pres = new Uint8Array(m); P.f = fr; P.r = r; P.ij = ij; P.k = kk; P.pres = pres;
+  // ── each canal's own cross-section, slice by slice, from the dip round its line (o.outline: 'seen') ──
+  // A canal is not round: oval, a ribbon, two canals and the web between them. Its shape in a slice is that of the darker patch
+  // round its line: the voxels joined to the darkest point next to the line (within 2½ mm of it, inside the tooth) whose dip is
+  // at least half as deep as there — the edge as the eye finds it. A canal narrower than the scan's blur looks wider than it is,
+  // and is drawn as wide as it looks. A wide canal's edge too lies at half its own depth there. A point of a line whose dip does
+  // not stand clear of the dentine's grain keeps its tube. (Without o.outline every narrow canal is a tube, its width from the
+  // depth of its dip — round, but nearer the width of a canal narrower than the blur.)
+  const seenO = o.outline === 'seen', outl = new Uint8Array(n), olv = new Float32Array(n), reachO = Math.max(3, Math.round((o.outlineReach ?? 2.5) / h)), floorO = Math.max(delta, mf + 2 * sf);
+  const stampO = new Int32Array(sl), drawO = new Int32Array(sl); let stO = 0;
+  const outlineAt = (k, ic, jc) => {
+    const base = k * sl, i0 = Math.round(ic), j0 = Math.round(jc), blocked = (r) => !ins[base + r];
+    let fc = -1, s0 = -1; for (let b = -2; b <= 2; b++) for (let c = -2; c <= 2; c++) { const ii = i0 + c, jj = j0 + b; if (ii < 0 || jj < 0 || ii >= n0 || jj >= n1) continue; const r = ii + n0 * jj; if (!blocked(r) && f[base + r] > fc) { fc = f[base + r]; s0 = r; } }
+    if (s0 < 0 || fc < floorO) return 0;
+    const lev = Math.max(0.5 * Math.min(1, fc), floorO), R2 = reachO * reachO, near = (ii, jj) => (ii - i0) * (ii - i0) + (jj - j0) * (jj - j0) <= R2;
+    let nd = 0; drawO[nd++] = s0; const st2 = ++stO; stampO[s0] = st2;   // (4-connected)
+    for (let t = 0; t < nd; t++) { const r = drawO[t], i = r % n0, j = (r / n0) | 0;
+      for (let d = 0; d < 4; d++) { const ii = i + (d === 0 ? 1 : d === 1 ? -1 : 0), jj = j + (d === 2 ? 1 : d === 3 ? -1 : 0); if (ii < 0 || jj < 0 || ii >= n0 || jj >= n1) continue; const r2 = ii + n0 * jj; if (stampO[r2] === st2) continue; stampO[r2] = st2;
+        if (!near(ii, jj) || blocked(r2) || !(f[base + r2] >= lev)) continue; drawO[nd++] = r2; } }
+    for (let t = 0; t < nd; t++) { const q = base + drawO[t]; if (!outl[q] || lev < olv[q]) olv[q] = lev; outl[q] = 1; }
+    return nd; };
+  for (const P of paths) { const m = P.q.length, fr = new Float32Array(m), r = new Float32Array(m), ij = new Float32Array(2 * m), kk = new Int32Array(m), pres = new Uint8Array(m), oa = new Float32Array(m); P.f = fr; P.r = r; P.ij = ij; P.k = kk; P.pres = pres; P.area = oa;
     // the line itself, evened out: from voxel to voxel it steps a whole voxel sideways or none; the canal does not
     for (let a = 0; a < m; a++) { const q = P.q[a]; ij[2 * a] = q % n0; ij[2 * a + 1] = ((q / n0) | 0) % n1; kk[a] = (q / sl) | 0; }
     for (let pass = 0; pass < 4; pass++) { const c = ij.slice(); for (let a = 1; a < m - 1; a++) { ij[2 * a] = (c[2 * a - 2] + 2 * c[2 * a] + c[2 * a + 2]) / 4; ij[2 * a + 1] = (c[2 * a - 1] + 2 * c[2 * a + 1] + c[2 * a + 3]) / 4; } }
@@ -2064,7 +2090,10 @@ export function segmentCanal(vol, seg, o = {}) {
     // (the dip over 5 voxels of the line — not counting a wide hollow next to a narrow stretch: its depth is not that stretch's)
     for (let a = 0; a < m; a++) { let sm = 0, cnt = 0; for (let b = Math.max(0, a - 2); b <= Math.min(m - 1, a + 2); b++) { if (b !== a && keep[P.q[b]] && !keep[P.q[a]]) continue; sm += f[P.q[b]]; cnt++; } fr[a] = sm / cnt; const fe = Math.max(0, Math.min(0.6, fr[a] - mf)); r[a] = keep[P.q[a]] || pres[a] ? minR : Math.max(minR, Math.min(0.45, 0.5 * sig * Math.sqrt(-8 * Math.log(1 - fe)))); }   // (inside a wide hollow the hollow's own surface is drawn, not a tube)
     { const c = r.slice(); for (let a = 1; a < m - 1; a++) r[a] = (c[a - 1] + 2 * c[a] + c[a + 1]) / 4; }
-    for (let a = 0; a < m; a++) { const q = P.q[a]; if (pres[a]) { presumed += h; if (!mask[q]) maskP[q] = 1; continue; } if (!keep[q]) { faint += h; tubeVol += Math.PI * r[a] * r[a] * h; } mask[q] = 1; maskP[q] = 0; if (r[a] > 0.75 * h) mark(mask, q, 1); } }
+    if (seenO) for (let a = 0; a < m; a++) if (!pres[a]) { const c = outlineAt(kk[a], ij[2 * a], ij[2 * a + 1]); if (c) { oa[a] = c * h * h; r[a] = minR; } }   // (its outline is drawn: its tube only keeps the line whole)
+    for (let a = 0; a < m; a++) { const q = P.q[a]; if (pres[a]) { presumed += h; if (!mask[q]) maskP[q] = 1; continue; } if (!keep[q]) { faint += h; if (!oa[a]) tubeVol += Math.PI * r[a] * r[a] * h; } mask[q] = 1; maskP[q] = 0; if (!oa[a] && r[a] > 0.75 * h) mark(mask, q, 1); } }
+  const lineMask = mask.slice();   // (the hollows and the lines: how many canals lie side by side is counted on these, before the outlines join them)
+  let outN = 0; for (let q = 0; q < n; q++) if (outl[q] && ins[q]) { if (!keep[q]) outN++; mask[q] = 1; } else outl[q] = 0;
   for (let q = 0; q < n; q++) if (!ins[q]) mask[q] = maskP[q] = 0; else if (mask[q]) maskP[q] = 0;
   // ── what was found ──
   let count = 0, wideN = 0, c0 = n2, c1 = -1; const plo = [Infinity, Infinity, Infinity], phi = [-Infinity, -Infinity, -Infinity];
@@ -2076,7 +2105,7 @@ export function segmentCanal(vol, seg, o = {}) {
   // along the axis: how many canals lie side by side at each level, and the most that last for ¾ mm of the root
   const fromRoot = (k) => (fromTop ? k - rootEnd : rootEnd - k) * h, levels = [], seenS = new Uint8Array(sl), fat = new Uint8Array(sl);
   for (let k = c0; k <= c1; k++) { fat.fill(0); seenS.fill(0); let cnt = 0;
-    for (let r = 0; r < sl; r++) if (mask[k * sl + r]) { const i = r % n0, j = (r / n0) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < n0 && jj < n1) fat[ii + n0 * jj] = 1; } }
+    for (let r = 0; r < sl; r++) if (lineMask[k * sl + r]) { const i = r % n0, j = (r / n0) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < n0 && jj < n1) fat[ii + n0 * jj] = 1; } }
     for (let r0 = 0; r0 < sl; r0++) { if (!fat[r0] || seenS[r0]) continue; cnt++; seenS[r0] = 1; st.push(r0); while (st.length) { const r = st.pop(), i = r % n0, j = (r / n0) | 0; if (i > 0 && fat[r - 1] && !seenS[r - 1]) { seenS[r - 1] = 1; st.push(r - 1); } if (i < n0 - 1 && fat[r + 1] && !seenS[r + 1]) { seenS[r + 1] = 1; st.push(r + 1); } if (j > 0 && fat[r - n0] && !seenS[r - n0]) { seenS[r - n0] = 1; st.push(r - n0); } if (j < n1 - 1 && fat[r + n0] && !seenS[r + n0]) { seenS[r + n0] = 1; st.push(r + n0); } } }
     levels.push({ t: fromRoot(k), count: cnt, root: !inCrown(k) }); }
   const runL = Math.max(2, Math.round(0.75 / h)); let canals = 1;
@@ -2085,7 +2114,7 @@ export function segmentCanal(vol, seg, o = {}) {
   // all of it, presumed stretches too: how far it reaches and its bounds
   let a0 = c0, a1 = c1; const alo = plo.slice(), ahi = phi.slice();
   for (let k = 0; k < n2; k++) for (let j = 0; j < n1; j++) for (let i = 0; i < n0; i++) { if (!maskP[i + n0 * j + sl * k]) continue; if (k < a0) a0 = k; if (k > a1) a1 = k; for (let a = 0; a < 3; a++) { const x = O[a] + h * (i * u[a] + j * v[a] + k * w[a]); if (x < alo[a]) alo[a] = x; if (x > ahi[a]) ahi[a] = x; } }
-  const out = { ...base0, by: 'tooth', mask, maskP, wide: keep, paths, f, I, inT, grid, tW, count, volume: wideN * h * h * h + tubeVol, pieces, lo: plo, hi: phi, loAll: alo, hiAll: ahi, length: (c1 - c0 + 1) * h, apexGap: Math.max(0, fromRoot(apexEnd)), apexGapAll: Math.max(0, fromRoot(fromTop ? a0 : a1)), crownGap: Math.abs(crownTip - crownEnd) * h, canals, levels, faint, presumed, roots: tips.length, voxel: vox, noise: { level: mf, spread: sf, floor: delta }, fine: null };
+  const out = { ...base0, by: 'tooth', mask, maskP, wide: keep, paths, f, I, inT, grid, tW, count, volume: (wideN + outN) * h * h * h + tubeVol, pieces, outline: seenO ? 'seen' : 'tube', outl: seenO ? outl : null, olv: seenO ? olv : null, lo: plo, hi: phi, loAll: alo, hiAll: ahi, length: (c1 - c0 + 1) * h, apexGap: Math.max(0, fromRoot(apexEnd)), apexGapAll: Math.max(0, fromRoot(fromTop ? a0 : a1)), crownGap: Math.abs(crownTip - crownEnd) * h, canals, levels, faint, presumed, roots: tips.length, voxel: vox, noise: { level: mf, spread: sf, floor: delta }, fine: null };
   // has(x, y, z) → 0 (not canal), 1 (canal seen in the scan) or 2 (a presumed stretch). Once canalField has been worked out
   // for it (out.fine), the answer is read between the voxels — the hollow's own smooth edge, and a narrow canal wherever the
   // slice, one voxel thick, touches its tube; before that, by voxel.
@@ -2093,7 +2122,7 @@ export function segmentCanal(vol, seg, o = {}) {
     if (F) { const fx = (a - F.off[0]) / F.h, fy = (b - F.off[1]) / F.h, fz = (c - F.off[2]) / F.h, [m0, m1, m2] = F.n; if (fx < 0 || fy < 0 || fz < 0 || fx > m0 - 1 || fy > m1 - 1 || fz > m2 - 1) return 0;
       const i = Math.min(m0 - 2, fx | 0), j = Math.min(m1 - 2, fy | 0), k = Math.min(m2 - 2, fz | 0), tx = fx - i, ty = fy - j, tz = fz - k, q = i + m0 * (j + m1 * k), ms = m0 * m1;
       const tri = (G) => ((G[q] * (1 - tx) + G[q + 1] * tx) * (1 - ty) + (G[q + m0] * (1 - tx) + G[q + m0 + 1] * tx) * ty) * (1 - tz) + ((G[q + ms] * (1 - tx) + G[q + ms + 1] * tx) * (1 - ty) + (G[q + ms + m0] * (1 - tx) + G[q + ms + m0 + 1] * tx) * ty) * tz;
-      if (tri(F.Fw) < 0) return 1; if (tri(F.Ft) >= F.margin) return 0; return F.cls[Math.round(fx) + m0 * (Math.round(fy) + m1 * Math.round(fz))] === 2 ? 2 : 1; }
+      if (tri(F.Fw) < 0 || (F.Fo && tri(F.Fo) < 0)) return 1; if (tri(F.Ft) >= F.margin) return 0; return F.cls[Math.round(fx) + m0 * (Math.round(fy) + m1 * Math.round(fz))] === 2 ? 2 : 1; }
     const i = Math.round(a / h), j = Math.round(b / h), k = Math.round(c / h); if (i < 0 || j < 0 || k < 0 || i >= n0 || j >= n1 || k >= n2) return 0; const q = i + n0 * j + sl * k; return mask[q] ? 1 : maskP[q] ? 2 : 0; };
   return out;
 }
@@ -2114,10 +2143,17 @@ export function canalField(cs, o = {}) {
   // the wide hollows: the dip, where it belongs to one of them or lies next to one (elsewhere none). The surface is drawn a
   // little outside where the dip is at the threshold: a voxel only counts as hollow once the hollow covers most of it
   const lev = tW - 0.06, fk = new Float32Array(n); for (let q = 0; q < n; q++) { if (!wide[q]) continue; const i = q % n0, j = ((q / n0) | 0) % n1, k = (q / sl) | 0; for (let dc = -1; dc <= 1; dc++) { const kk = k + dc; if (kk < 0 || kk >= n2) continue; for (let db = -1; db <= 1; db++) { const jj = j + db; if (jj < 0 || jj >= n1) continue; for (let da = -1; da <= 1; da++) { const ii = i + da; if (ii < 0 || ii >= n0) continue; const r = ii + n0 * jj + sl * kk; fk[r] = wide[r] ? Math.max(f[r], tW + 0.02) : Math.min(f[r], lev - 0.02); } } } }
+  // each canal's outline (segmentCanal: outl, and olv, the depth its slice was drawn at): its edge lies where the dip is at that
+  // depth, read between the voxels — so a voxel only counts once the outline covers most of it. (go: above 0 inside)
+  const OL = cs.outl, OV = cs.olv; let go = null;
+  if (OL && OL.includes(1)) { go = new Float32Array(n).fill(-0.3);
+    for (let q = 0; q < n; q++) { if (!OL[q]) continue; const lv = OV[q]; go[q] = Math.max(go[q], f[q] - lv, 0.02); const i = q % n0, j = ((q / n0) | 0) % n1, k = (q / sl) | 0;
+      for (let dc = -1; dc <= 1; dc++) { const kk = k + dc; if (kk < 0 || kk >= n2) continue; for (let db = -1; db <= 1; db++) { const jj = j + db; if (jj < 0 || jj >= n1) continue; for (let da = -1; da <= 1; da++) { const ii = i + da; if (ii < 0 || ii >= n0) continue; const r = ii + n0 * jj + sl * kk; if (!OL[r]) go[r] = Math.max(go[r], Math.min(f[r] - lv, -0.02)); } } } } }
+  const Fo = go ? new Float32Array(N3) : null;
   for (let c = 0; c < m[2]; c++) { const zc = b0[2] + c / sub, k = Math.min(n2 - 2, Math.floor(zc)), tz = zc - k; for (let b = 0; b < m[1]; b++) { const yc = b0[1] + b / sub, j = Math.min(n1 - 2, Math.floor(yc)), ty = yc - j; for (let a = 0; a < m[0]; a++) {
     const xc = b0[0] + a / sub, i = Math.min(n0 - 2, Math.floor(xc)), tx = xc - i, q = i + n0 * j + sl * k;
-    const fv = ((fk[q] * (1 - tx) + fk[q + 1] * tx) * (1 - ty) + (fk[q + n0] * (1 - tx) + fk[q + n0 + 1] * tx) * ty) * (1 - tz) + ((fk[q + sl] * (1 - tx) + fk[q + sl + 1] * tx) * (1 - ty) + (fk[q + sl + n0] * (1 - tx) + fk[q + sl + n0 + 1] * tx) * ty) * tz;
-    Fw[a + m[0] * (b + m[1] * c)] = 0.75 * (lev - fv); } } }   // (¾ mm: about the width over which a blurred edge falls)
+    const tri = (G) => ((G[q] * (1 - tx) + G[q + 1] * tx) * (1 - ty) + (G[q + n0] * (1 - tx) + G[q + n0 + 1] * tx) * ty) * (1 - tz) + ((G[q + sl] * (1 - tx) + G[q + sl + 1] * tx) * (1 - ty) + (G[q + sl + n0] * (1 - tx) + G[q + sl + n0 + 1] * tx) * ty) * tz;
+    const g = a + m[0] * (b + m[1] * c); Fw[g] = 0.75 * (lev - tri(fk)); if (Fo) Fo[g] = -0.75 * tri(go); } } }   // (¾ mm: about the width over which a blurred edge falls)
   // the narrow canals: tubes round their lines (each grid point keeps its nearest tube's kind: seen 1, presumed 2)
   const reach = Math.max(2 * hf, o.reach ?? 0.75 * (cs.voxel || h));
   for (const P of paths) for (let s = 0; s < P.q.length; s++) { const e = Math.min(P.q.length - 1, s + 1), ra = P.r[s], rb = P.r[e], kind = P.pres && P.pres[s] && P.pres[e] ? 2 : 1;
@@ -2126,10 +2162,10 @@ export function canalField(cs, o = {}) {
     for (let c = lo3[2]; c <= hi3[2]; c++) for (let b = lo3[1]; b <= hi3[1]; b++) for (let a = lo3[0]; a <= hi3[0]; a++) { const x = a * hf - pa[0], y = b * hf - pa[1], z = c * hf - pa[2], t = L2 > 0 ? Math.max(0, Math.min(1, (x * ab[0] + y * ab[1] + z * ab[2]) / L2)) : 0, d = Math.hypot(x - t * ab[0], y - t * ab[1], z - t * ab[2]) - (ra + t * (rb - ra)), g = a + m[0] * (b + m[1] * c); if (d < Ft[g] - (kind === 2 && cls[g] === 1 ? 0.05 : 0)) { Ft[g] = d; cls[g] = kind; } } }
   grid.off = [b0[0] * h, b0[1] * h, b0[2] * h];
   // all of it (F), and its two parts for drawing apart: what the scan shows, and the presumed stretches
-  const F = new Float32Array(N3); for (let g = 0; g < N3; g++) F[g] = Math.min(Fw[g], Ft[g]);
-  const part = (which) => { const G = new Float32Array(N3); if (which === 'presumed') for (let g = 0; g < N3; g++) G[g] = cls[g] === 2 ? Ft[g] : 1e3; else for (let g = 0; g < N3; g++) G[g] = Math.min(Fw[g], cls[g] === 2 ? 1e3 : Ft[g]); return G; };
-  if (o.keep !== false) cs.fine = { Fw, Ft, cls, n: m, h: hf, off: grid.off, margin: o.margin ?? 0.5 * (cs.voxel || h) };
-  return { F, n: m, h: hf, Fw, Ft, cls, part, any: { presumed: cls.includes(2) } };
+  const F = new Float32Array(N3); for (let g = 0; g < N3; g++) F[g] = Math.min(Fw[g], Ft[g], Fo ? Fo[g] : 1e3);
+  const part = (which) => { const G = new Float32Array(N3); if (which === 'presumed') for (let g = 0; g < N3; g++) G[g] = cls[g] === 2 ? Ft[g] : 1e3; else for (let g = 0; g < N3; g++) G[g] = Math.min(Fw[g], cls[g] === 2 ? 1e3 : Ft[g], Fo ? Fo[g] : 1e3); return G; };
+  if (o.keep !== false) cs.fine = { Fw, Ft, Fo, cls, n: m, h: hf, off: grid.off, margin: o.margin ?? 0.5 * (cs.voxel || h) };
+  return { F, n: m, h: hf, Fw, Ft, Fo, cls, part, any: { presumed: cls.includes(2) } };
 }
 /** a canal mesh from N.isoMesh(canalField(cs)…) (millimetres in the canal grid's own frame) → the patient's coordinates */
 export function canalToPatient(mesh, cs) {

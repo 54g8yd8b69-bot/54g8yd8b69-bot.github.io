@@ -141,6 +141,9 @@ function readStl(file) { const b = fs.readFileSync(file); return N.cleanMesh(N.p
   const t45 = teeth[45], v45 = vols(t45); s = await pick(45, [0, 1.5]);
   await page.click('.step[data-id=canal] h3'); await waitCanal(); c = await canal();
   ok(!s.error && !c.err && Math.abs(s.volume / v45.tooth - 1) < 0.04 && Math.abs(c.volume / v45.pulp - 1) < 0.15 && c.canals === 1 && c.pieces === 1 && Math.abs(c.length - v45.length) < 1 && /one piece/.test(c.out), `45: one canal in one piece, ${c.volume.toFixed(1)} mm³ (true ${v45.pulp.toFixed(1)}), ${c.length.toFixed(1)} mm long (true ${v45.length.toFixed(1)})`);
+  // each canal drawn as the darker patch round it (as seen), not as a round tube; the step says the outline is the canal as the scan shows it
+  const ol = await page.evaluate(() => { const cs = APP.S.canal.seg; let n = 0; if (cs.outl) for (let q = 0; q < cs.outl.length; q++) n += cs.outl[q]; return { outline: cs.outline, n, lines: cs.paths.filter((L) => L.pres.some((x) => !x)).length, note: /as far as it looks dark/.test(document.querySelector('#cOut').textContent) && /half as dark/.test(document.querySelector('#cLead').textContent), fine: !!(cs.fine && cs.fine.Fo) }; });
+  ok(ol.outline === 'seen' && (ol.lines === 0 || (ol.n > 20 && ol.fine)) && ol.note, `the canals are drawn as seen (${ol.lines} line(s) followed by their dip${ol.lines ? `: ${ol.n} voxels of outline round them, read between the voxels in the slices` : ' — here every canal is wide enough to be a hollow, drawn at the threshold'}), and the step explains it`);
   const errs = a.errors.filter((e) => !/font/.test(e)); ok(errs.length === 0, 'no page errors ' + errs.slice(0, 3).join(' | '));
   await a.close();
 })().catch((e) => { console.error(e); process.exit(1); });
