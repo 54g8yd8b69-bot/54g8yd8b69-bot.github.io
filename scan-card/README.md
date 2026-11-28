@@ -154,8 +154,10 @@ outline scores nothing (the darker rim, or the ligament just outside). The noise
 from within 1 mm of a wide hollow: a hollow's flank dips too, and counted as noise it raised the floor by a third in a
 tooth with wide canals — enough to lose a faint second canal. A line leaves the chamber rootwards: it has no part at or
 above the chamber's roof (horns do not count as the roof), a short line that leaves a hollow only to return to the same
-hollow is that hollow's flank, and so is a line that keeps within 1.4 mm of a hollow or canal already found for most of
-its way — a second canal (an MB2) runs apart and at most closes in at its end. Each is drawn as a tube as wide as its
+hollow is that hollow's flank, and so is a line that keeps within 1.4 mm of a hollow or canal already found for half its
+way or more with less than half that one's dip — a second canal (an MB2) runs apart and at most closes in at its end, and
+two canals side by side in one narrow root (a lower incisor's, a millimetre apart) each dip about as deep as the other, so
+each is a canal of its own if it runs 2 mm or more. Each is drawn as a tube as wide as its
 dip says it is for the scan's blur. "Faint canals" (fewest … most, standard to begin with) sets how much dip a line
 must add up to before it is drawn: towards "most" a faint second canal or the web between two canals is followed, and
 now and then the grain of the dentine; "Canal threshold" only places the edge of the chamber and wide canals.

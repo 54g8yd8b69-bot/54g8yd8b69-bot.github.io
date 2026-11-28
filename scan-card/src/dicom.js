@@ -608,9 +608,12 @@ function clinicalShape(t, d, dist) {
   const R = t.root, md = t.md, bl = t.bl, m = -dist;
   if (!t.two) {
     const R0 = 0.40 * Math.min(md, bl), bend = 0.5 + 0.1 * d;
+    // (t.twin: two canals side by side, one towards the cheek and one towards the tongue, about a millimetre apart, that join two
+    //  thirds of the way down and go on to the apex as one — as a lower incisor often has them)
+    const canals = t.twin ? [-1, 1].map((sb) => [[0, sb * 0.45, 2.0, 0.4], [0.08 * bend * dist, sb * 0.55, -0.2 * R, 0.22], [0.2 * bend * dist, sb * 0.4, -0.45 * R, 0.18], [0.3 * bend * dist, 0, -0.65 * R, 0.16], [0.85 * bend * dist, 0.17, -R + 1.25, 0.125]])
+      : [[[0, 0, 2.4, 0.5], [0.08 * bend * dist, 0, -0.2 * R, 0.3], [0.25 * bend * dist, 0, -0.45 * R, 0.2], [0.85 * bend * dist, 0.17, -R + 1.25, 0.125]]];
     return { roots: 1, trunk: null, chamber: { c: 2.6, ra: md / 5.5, rb: bl / 5.5, rc: 1.7 }, horns: [],
-      lobes: [[[0, 0, 1.5, R0], [0.25 * bend * dist, 0, -0.45 * R, 0.72 * R0], [bend * dist, 0.2, -R + 0.7, 0.55]]],
-      canals: [[[0, 0, 2.4, 0.5], [0.08 * bend * dist, 0, -0.2 * R, 0.3], [0.25 * bend * dist, 0, -0.45 * R, 0.2], [0.85 * bend * dist, 0.17, -R + 1.25, 0.125]]] };
+      lobes: [[[0, 0, 1.5, R0], [0.25 * bend * dist, 0, -0.45 * R, 0.72 * R0], [bend * dist, 0.2, -R + 0.7, 0.55]]], canals };
   }
   const off = 0.27 * md, s = 0.16 * bl, three = t.name === 46, lobes = [], canals = [];
   for (const sb of [-1, 1]) {                                       // the mesial root: two lobes that run into one another, a canal in each
@@ -631,6 +634,7 @@ function clinicalShape(t, d, dist) {
 /**
  * The phantom's teeth with their frames: [{ name (FDI), s, base:[x,y,0], u (mesiodistal), v (buccolingual), w (axis, up), md, bl, root, crown, two }]
  * { clinical: true }: each also has clin, its clinical shapes (clinicalShape): the fields below then follow those.
+ * { clinical: true, twin: [FDI, …] }: those single-rooted teeth have two canals side by side (twin: true), joining before the apex.
  */
 export function phantomTeeth(o = {}) {
   const L = archLine(), mid = L.length / 2, out = [];
@@ -645,6 +649,7 @@ export function phantomTeeth(o = {}) {
       // an orthonormal frame about the tilted axis
       const ud = u[0] * w[0] + u[1] * w[1] + u[2] * w[2], u2 = [u[0] - ud * w[0], u[1] - ud * w[1], u[2] - ud * w[2]], ul = Math.hypot(...u2), uu = u2.map((c) => c / ul), vv = cross(w, uu);
       const t = { name, side, s: mid + side * sc, base: [at.p[0], at.p[1], PHANTOM.crest], u: uu, v: vv, w, md, bl, root, crown, two: !!two };
+      if (o.twin && o.twin.includes(name) && !two) t.twin = true;
       if (o.clinical) t.clin = clinicalShape(t, d, uu[0] * at.t[0] + uu[1] * at.t[1] > 0 ? side : -side);   // (the arch line runs right to left: distal is along it on the left side, against it on the right)
       out.push(t);
     });
@@ -701,9 +706,11 @@ function vnoise(x, y, z) {
  * spongy bone with a texture of trabeculae and marrow, the scanner's blur and its smooth noise, air clipped at −1000.
  * blur, blurZ, noise override the measured values.
  * { idc: true }: the jaw is 30 mm deep instead of 17 and holds the two inferior dental canals (phantomCanals): truth.idc.
+ * { clinical: true, twin: [FDI, …] }: those single-rooted teeth have two canals side by side, towards the cheek and the tongue,
+ *   about a millimetre apart, that join two thirds of the way down (as a lower incisor often has them).
  */
 export function makePhantom(o = {}) {
-  const clin = !!o.clinical, h = o.voxel || (clin ? 0.25 : 0.3), sub = o.sub || 3, L = archLine(), teeth = phantomTeeth({ clinical: clin }), V = o.idc ? { ...(clin ? CLINICAL : PHANTOM), boneBottom: IDC_PHANTOM.boneBottom } : (clin ? CLINICAL : PHANTOM);
+  const clin = !!o.clinical, h = o.voxel || (clin ? 0.25 : 0.3), sub = o.sub || 3, L = archLine(), teeth = phantomTeeth({ clinical: clin, twin: clin ? o.twin : null }), V = o.idc ? { ...(clin ? CLINICAL : PHANTOM), boneBottom: IDC_PHANTOM.boneBottom } : (clin ? CLINICAL : PHANTOM);
   const lo = [-36.2, -40.4, o.idc ? IDC_PHANTOM.boneBottom - 3.6 : -20.6], hi = [36.2, 21.4, 12.4], nx = Math.round((hi[0] - lo[0]) / h) + 1, ny = Math.round((hi[1] - lo[1]) / h) + 1, nz = Math.round((hi[2] - lo[2]) / h) + 1;
   const data = clin ? new Float32Array(nx * ny * nz) : new Int16Array(nx * ny * nz);
   // distance to the arch line in the axial plane, on a fine map (the bone and the soft tissue depend only on it and on z)
@@ -1774,7 +1781,9 @@ function gauss3(F, n, s) {
  *   · a line leaves the chamber rootwards: it has no part at or above the chamber's roof (the furthest slice towards the
  *     crown in which the chamber is a quarter of its largest size: horns do not count), a short line that leaves a hollow
  *     only to come back to the same hollow is that hollow's flank, and so is a line that keeps within 1.4 mm of a hollow
- *     or canal already found for most of its way (0.6 mm round either counts as found already);
+ *     or canal already found for half its way or more with a dip less than half as deep as that one's (0.6 mm round either
+ *     counts as found already). A second canal close beside the first — two side by side in one narrow root, as in a lower
+ *     incisor — dips about as deep as its neighbour and runs 2 mm or more, and is a canal of its own;
  *   · the noise floor is read from plain dentine — not from within 1 mm of a wide hollow, whose flank dips too;
  *   · each is drawn as a tube whose width follows from the depth of its dip and the scan's blur: a canal d across dips
  *     by 1 − exp(−d² / 8σ²);
@@ -1900,7 +1909,7 @@ export function segmentCanal(vol, seg, o = {}) {
   { const dR = disc(Math.max(1, Math.round(0.35 / h))); for (let k = 0; k < n2; k++) { const base = k * sl; for (let j = 0; j < n1; j++) for (let i = 0; i < n0; i++) { const q = base + i + n0 * j; if (!crest[q] || wide[q]) continue;
         for (let m = 0; m < dR.length; m += 2) { const ii = i + dR[m], jj = j + dR[m + 1]; if (ii < 0 || jj < 0 || ii >= n0 || jj >= n1 || ins[base + ii + n0 * jj] !== 1) { crest[q] = 0; break; } } } } }
   // ── the canals: lines of dip from slice to slice (the best continuation worked out from the root end up), one after another ──
-  const s = new Float32Array(n), V = new Float32Array(n), ptr = new Int8Array(n), paths = [], kA = fromTop ? 0 : n2 - 1, sup = Math.max(1, Math.round(0.6 / h)), minScore = (o.minScore ?? [2.2, 1.6, 1.2, 0.9, 0.65][Math.max(1, Math.min(5, Math.round(o.faint ?? 3))) - 1]) * (0.25 / h), maxPaths = o.maxPaths ?? 10, minRun = Math.max(2, Math.round((o.minRun ?? 1) / h));
+  const s = new Float32Array(n), V = new Float32Array(n), ptr = new Int8Array(n), paths = [], kA = fromTop ? 0 : n2 - 1, sup = Math.max(1, Math.round(0.6 / h)), minScore = (o.minScore ?? [2.2, 1.6, 1.2, 0.9, 0.65][Math.max(1, Math.min(5, Math.round(o.faint ?? 3))) - 1]) * (0.25 / h), maxPaths = o.maxPaths ?? 10, minRun = Math.max(2, Math.round((o.minRun ?? 1) / h)), twinRun = Math.max(minRun, Math.round(2 / h));
   for (let it = 0; it < maxPaths + 8 && paths.length < maxPaths; it++) {
     for (let q = 0; q < n; q++) s[q] = !ins[q] ? -Infinity : near[q] ? (keep[q] ? 0 : -0.01) : crest[q] || wide[q] ? f[q] - delta : -0.5 * delta;   // (what is found already neither adds nor costs; a wide hollow not yet reached counts in full)
     for (let t = 0; t < n2; t++) { const k = kA - ap * t, kb = k + ap, base = k * sl;
@@ -1915,11 +1924,19 @@ export function segmentCanal(vol, seg, o = {}) {
     if (ch) for (let a = pts.length - 1; a > first; a--) if (id[pts[a]] === ch) { first = a; break; }   // (nor is a line that comes up to the chamber from the crown's side: a canal leaves the chamber rootwards)
     let afloat = false; if (kTopLine != null && o.roof !== false && (((pts[first] / sl) | 0) - kTopLine) * ap < 0) { while (first < pts.length - 1 && (((pts[first] / sl) | 0) - kTopLine) * ap < 0) first++;
       afloat = !by[pts[first]]; }   // (what is left of it must still begin beside the chamber or a canal: within 1.4 mm)
-    const run = pts.slice(first); let gain = 0, beside = 0, out = 0; for (const p of run) if (!near[p]) { gain += crest[p] || wide[p] ? f[p] - delta : -0.5 * delta; out++; if (by[p]) beside++; }
-    // (a line that keeps within 1.4 mm of a hollow or canal already found for most of its way is that one's flank — the blur of
-    //  a wide canal dips beside it too — not a canal of its own: a second canal runs apart and, at most, closes in at its end)
-    const flank = o.flankLines !== false && out > 0 && beside > 0.7 * out, okRun = run.length >= minRun && gain >= minScore && !flank && !afloat; for (const p of run) markN(p, sup, okRun ? paths.length + 1 : 0);
-    if (o.trace) o.trace({ run, gain, ok: okRun, flank, afloat, first, pts, kTopLine, kRoof, ap, minScore, minRun, n0, n1, sl });
+    const run = pts.slice(first); let gain = 0, beside = 0, out = 0, own = 0, theirs = 0;
+    for (const p of run) if (!near[p]) { gain += crest[p] || wide[p] ? f[p] - delta : -0.5 * delta; out++; if (!by[p]) continue; beside++;
+      // (beside what is found already — within 1.4 mm of it: its own dip there, and the deepest dip of what it runs beside, in the same slice)
+      const i = p % n0, j = ((p / n0) | 0) % n1, base = p - i - n0 * j; let fn = 0; for (let b = -rBy; b <= rBy; b++) { const jj = j + b; if (jj < 0 || jj >= n1) continue; for (let a = -rBy; a <= rBy; a++) { const ii = i + a; if (ii < 0 || ii >= n0 || a * a + b * b > rBy * rBy + 0.5) continue; const t = base + ii + n0 * jj; if (nid[t] && f[t] > fn) fn = f[t]; } }
+      own += f[p]; theirs += fn; }
+    // (a line that keeps within 1.4 mm of a hollow or canal already found for half its way or more, with a dip less than half as
+    //  deep as that one's, is its flank — the blur of a wide canal dips beside it too, and so does the grain of the dentine a
+    //  ribbon-shaped canal points into — not a canal of its own. A second canal close beside the first is another matter: two
+    //  canals side by side in one narrow root, as in a lower incisor, lie hardly a millimetre apart all the way, and each dips
+    //  about as deep as the other. Such a line is kept — if it runs 2 mm or more: a shorter dip close beside a canal is that
+    //  canal's own width, a ribbon's other edge — where once it counted as a flank, and only a stray line was left to draw)
+    const flank = o.flankLines !== false && out > 0 && ((beside > 0.45 * out && own < 0.5 * theirs) || (beside > 0.7 * out && out < twinRun)), okRun = run.length >= minRun && gain >= minScore && !flank && !afloat; for (const p of run) markN(p, sup, okRun ? paths.length + 1 : 0);
+    if (o.trace) o.trace({ run, gain, ok: okRun, flank, afloat, first, pts, kTopLine, kRoof, ap, minScore, minRun, n0, n1, sl, beside, out, own, theirs, delta });
     if (!okRun) continue;
     for (const p of run) { mark(anch, p, 2, 1); mark(by, p, rBy); if (id[p]) join(id[p]); else { const i = p % n0, j = ((p / n0) | 0) % n1; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < n0 && jj < n1) join(id[p + a + n0 * b]); } } }
     paths.push({ q: run, score: gain });

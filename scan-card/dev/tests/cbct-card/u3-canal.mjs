@@ -4,8 +4,9 @@
 //   volume and length, and the surface made from them is closed and close to the true pulp's surface; the molar's two canals
 //   are counted; nothing outside the tooth, between its cusps or round its roots is taken. Then harder cases built from the
 //   phantom: a tooth whose apex is wide open (still forming); a scan as a clinical machine makes it (blurred, noisy, canals that
-//   taper to a quarter of a millimetre: followed as lines by their faint dip); a tooth lying on its side; and a scan with half
-//   the voxel size where the tooth was found on a coarser copy.
+//   taper to a quarter of a millimetre: followed as lines by their faint dip) — with, on it, a lower incisor that has two canals
+//   side by side a millimetre apart, each followed as a line of its own; a tooth lying on its side; and a scan with half the
+//   voxel size where the tooth was found on a coarser copy.
 //                 node dev/tests/cbct-card/u3-canal.mjs [fdi …]
 import * as D from '../../../shared/dicom.js';
 import * as N from '../../../shared/core.js';
@@ -81,7 +82,7 @@ const paint = (v, lo, hi, fn) => { const [nx, ny] = v.dims, s = v.spacing[0], o 
 }
 { // a scan as a clinical machine makes it (blurred by ⅓ mm, noisy, bone as bright as dentine, canals that taper to ¼ mm): the
   // canals are faint dips there, followed as lines
-  const tc = Date.now(), C = D.makePhantom({ clinical: true }), cv = C.vol, cteeth = Object.fromEntries(C.truth.teeth.map((t) => [t.name, t])), cT = Math.round(40 + 0.55 * (1700 - 40));
+  const tc = Date.now(), C = D.makePhantom({ clinical: true, twin: [32] }), cv = C.vol, cteeth = Object.fromEntries(C.truth.teeth.map((t) => [t.name, t])), cT = Math.round(40 + 0.55 * (1700 - 40));
   for (const [fdi, wantCanals] of [[36, 3], [45, 1]]) {
     const tt = cteeth[fdi], seed = centreOf(tt, tt.crown * 0.35), roi = { shape: 'cyl', c: [seed[0], seed[1]], r: 7, z0: seed[2] - 22, z1: seed[2] + 22 }; let seg = D.segmentTooth(cv, { seeds: [seed], roi, T: cT });
     if (!seg.error && seg.top && Math.hypot(seg.top[0] - roi.c[0], seg.top[1] - roi.c[1]) > 1) seg = D.segmentTooth(cv, { seeds: [seed], roi: { ...roi, c: [seg.top[0], seg.top[1]] }, T: cT });
@@ -123,6 +124,25 @@ const paint = (v, lo, hi, fn) => { const [nx, ny] = v.dims, s = v.spacing[0], o 
         `clinical scan, ${fdi}: “faint canals” 1 … 5 draw ${F.map((x) => x.n).join(', ')} lines (the default is 3; true ${wantCanals}), all of them on true canals up to 4; without the roof and flank rules the same ${plain.n}; the noise floor read away from the hollows ${F[2].floor.toFixed(3)} (with their flanks ${nf.floor.toFixed(3)})`); }
     const f = D.canalField(cs), m = N.isoMesh(f.F, f.n[0], f.n[1], f.n[2], [0, 0, 0], f.h, { minVolume: 0.004 }); D.canalToPatient(m, cs); const bb = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }; for (let q = 0; q < m.positions.length; q += 3) for (let a = 0; a < 3; a++) { bb.min[a] = Math.min(bb.min[a], m.positions[q + a]); bb.max[a] = Math.max(bb.max[a], m.positions[q + a]); }
     ok(m.indices.length > 1000 && N.isWatertight(m) && bb.min[2] < cs.lo[2] + 0.5 && bb.max[2] > cs.hi[2] - 1, `clinical scan, ${fdi}: the canals as a closed surface (${m.indices.length / 3} triangles on a ${f.h.toFixed(3)} mm grid) spanning z ${bb.min[2].toFixed(1)} … ${bb.max[2].toFixed(1)} (canals ${cs.lo[2].toFixed(1)} … ${cs.hi[2].toFixed(1)})`);
+  }
+  { // a lower incisor with two canals side by side — one towards the cheek, one towards the tongue, about a millimetre apart —
+    // that join two thirds of the way down (32 here). Each dips about as deep as the other: the second is a canal of its own,
+    // not the first one's flank, and gets a line of its own (it was once dropped as a flank, and only a stray line was left to
+    // draw for it). Both true canals have a line on them where they run apart, every point seen lies on a canal or within a
+    // voxel or so of it, and the lower incisor beside it, with one canal, still gets one line
+    const lineOf = (fdi) => { const tt = cteeth[fdi], seed = centreOf(tt, tt.crown * 0.35), roi = { shape: 'cyl', c: [seed[0], seed[1]], r: 7, z0: seed[2] - 22, z1: seed[2] + 22 }; let seg = D.segmentTooth(cv, { seeds: [seed], roi, T: cT });
+      if (!seg.error && seg.top && Math.hypot(seg.top[0] - roi.c[0], seg.top[1] - roi.c[1]) > 1) seg = D.segmentTooth(cv, { seeds: [seed], roi: { ...roi, c: [seg.top[0], seg.top[1]] }, T: cT });
+      return { tt, seg, cs: seg.error ? { error: seg.error } : D.segmentCanal(cv, seg) }; };
+    const { tt, cs } = lineOf(32), one = lineOf(42).cs;
+    if (cs.error || one.error) ok(false, `clinical scan, two canals side by side: ${cs.error || one.error}`);
+    else {
+      const pf = D.phantomPulpField(tt), loc = (p) => { const d = [0, 1, 2].map((a) => p[a] - tt.base[a]); return [tt.u, tt.v, tt.w].map((e) => d[0] * e[0] + d[1] * e[1] + d[2] * e[2]); };
+      const seen = cs.paths.map((L) => L.pts.filter((_, a) => !L.pres[a])), onC = seen.map((S) => S.filter((x) => pf(...x) < 0.15).length / S.length), worst = Math.max(...seen.flat().map((x) => pf(...x)));
+      // (b: across the root, + towards the tongue; the true canals are at about ±0.5 mm from 1 to 5 mm below the bone's crest)
+      const sideAt = (c) => cs.paths.map((L) => { let best = null, bd = Infinity; for (const p of L.pts) { const l = loc(p); if (Math.abs(l[2] - c) < bd) { bd = Math.abs(l[2] - c); best = l; } } return bd < 0.3 ? best[1] : null; }).filter((b) => b != null);
+      const levels = [-1, -1.5, -4, -4.5], both = levels.map((c) => { const bs = sideAt(c); return bs.some((b) => b > 0.25) && bs.some((b) => b < -0.25); });
+      ok(cs.paths.length === 2 && cs.canals === 2 && cs.pieces === 1 && onC.every((x) => x > 0.8) && worst < 0.4 && both.every(Boolean) && one.paths.length === 1 && one.canals === 1,
+        `clinical scan, a lower incisor with two canals a millimetre apart: ${cs.paths.length} lines (true 2), ${cs.canals} side by side; ${onC.map((x) => (100 * x).toFixed(0) + ' %').join(', ')} of what each shows on a true canal, none more than ${worst.toFixed(2)} mm off one; a line on each canal ${both.filter(Boolean).length} of ${levels.length} levels where they run apart; its neighbour with one canal: ${one.paths.length} line`); }
   }
   console.log(`  (clinical phantom: ${((Date.now() - tc) / 1000).toFixed(0)} s)`);
 }
