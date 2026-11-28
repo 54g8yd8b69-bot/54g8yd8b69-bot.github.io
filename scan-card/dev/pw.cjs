@@ -18,9 +18,10 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require(process.env.PLAYWRIGHT || '/opt/npm-tools/node_modules/playwright');   // PLAYWRIGHT=playwright to use one found on NODE_PATH
+const { chromium, webkit } = require(process.env.PLAYWRIGHT || '/opt/npm-tools/node_modules/playwright');   // PLAYWRIGHT=playwright to use one found on NODE_PATH
+const WEBKIT = process.env.BROWSER === 'webkit';   // BROWSER=webkit: the same tests in WebKit (Safari's engine)
 
-const ROOT = '/home/claude/suite';
+const ROOT = process.env.SUITE_ROOT || '/home/claude/suite';   // (a copy elsewhere can be served: e.g. the code as it was, to show a test failing on it)
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.stl': 'model/stl', '.ply': 'application/octet-stream',
   '.png': 'image/png', '.svg': 'image/svg+xml', '.zip': 'application/zip', '.obj': 'text/plain' };
@@ -55,15 +56,22 @@ function startServer() {
 
 async function openApp(app, opts = {}) {
   const { srv, port } = await startServer();
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', headless: true,
-    args: ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-dev-shm-usage'],
-  });
-  const ctx = await browser.newContext({
-    viewport: { width: opts.width || 1400, height: opts.height || 900 },
-    deviceScaleFactor: opts.dpr || 1, hasTouch: !!opts.touch, acceptDownloads: true,
-  });
-  const page = await ctx.newPage();
+  const ctxOpts = { viewport: { width: opts.width || 1400, height: opts.height || 900 }, deviceScaleFactor: opts.dpr || 1, hasTouch: !!opts.touch, acceptDownloads: true };
+  let browser, ctx, page;
+  if (WEBKIT && process.env.WEBKIT_DISK) {
+    // WEBKIT_DISK=1: a profile on disk, as Safari has. Playwright's in-memory WebKit contexts act like a private window (a Blob cannot be
+    // kept in IndexedDB, so "Resume last case" has nothing to resume), but with a disk profile Playwright cannot hand a folder to an input.
+    ctx = await webkit.launchPersistentContext(fs.mkdtempSync(path.join(require('os').tmpdir(), 'pw-webkit-')), { headless: true, ...ctxOpts }); browser = ctx;
+    page = ctx.pages()[0] || await ctx.newPage();
+  } else if (WEBKIT) {
+    browser = await webkit.launch({ headless: true }); ctx = await browser.newContext(ctxOpts); page = await ctx.newPage();
+  } else {
+    browser = await chromium.launch({
+      executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', headless: true,
+      args: ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox', '--disable-dev-shm-usage'],
+    });
+    ctx = await browser.newContext(ctxOpts); page = await ctx.newPage();
+  }
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); if (opts.log) console.log('[page]', m.type(), m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + (e.stack || e.message)));

@@ -118,7 +118,7 @@ const S = {
   canal: { T: null, faint: 3, seg: null, mesh: null, meshP: null, show: 'glass', pres: 'show', ver: 0 },
   io: { jaw: 'upper', upper: null, lower: null, ref: null, refLoads: -1, pick: null, saved: null },   // the intraoral scans: each { mesh, key, src, matrix (scan → CBCT), how, ok, fit, show, obj, ver, error }
   idc: { ctx: null, right: null, left: null, taps: { right: [], left: [] }, ends: { right: { front: null, back: null }, left: { front: null, back: null } }, order: [], follow: true, width: null, show: true, ver: 0, mesh: { right: null, left: null }, obj: { right: null, left: null }, tried: false },   // the ID canals: each side { points, radius, … } (idcSolve's answer) or { error }
-  pending: null, demo: null, busy: false, loads: 0,
+  pending: null, demo: null, busy: false, loads: 0, caseGen: 0,   // caseGen: counts case changes (Scan Card opening another case): work finished after one is dropped
 };
 
 // ───────────── shell ─────────────
@@ -773,7 +773,7 @@ shell.view.addEventListener('drop', (e) => {                    // dropped files
 function progress(f) { const p = $('lProg'); p.hidden = f == null; if (f != null) p.firstElementChild.style.width = `${Math.round(100 * N.clamp(f, 0, 1))}%`; }
 const isScanFile = (f) => /\.(stl|ply|obj)$/i.test((f && f.name) || '');
 async function openFiles(files) {
-  if (S.busy) return;
+  if (S.busy) return; const gen = S.caseGen;
   if (files.length && files.every(isScanFile)) { if (!S.vol) return shell.status('Open the CBCT first: the scans are lined up with it', true); if (stepId() !== 'scans') shell.goto('scans'); return ioOpenFiles(files); }
   S.busy = true;
   try {
@@ -781,9 +781,10 @@ async function openFiles(files) {
       const list = [];
       for (const f of files) { if (/\.zip$/i.test(f.name || '') || await D.looksLikeZip(f)) { try { list.push(...await D.zipEntries(f)); } catch (err) { shell.status(err.message, true); } } else list.push(f); }
       const set = await D.scanSeries(list, (a, b) => { progress(a / b); shell.setBusyText(`Reading the files… ${a} of ${b}`); });
-      S.series = set.series; S.skipped = set.skipped; S.files = list.length; progress(null);
+      S.series = set.series; S.skipped = set.skipped; S.dupes = set.duplicates || 0; S.files = list.length; progress(null);
       if (!set.series.length) throw new Error(`No CBCT or CT images were found in the ${list.length} file${list.length === 1 ? '' : 's'}.`);
     });
+    if (gen !== S.caseGen) { S.series = []; syncSeries(); return; }   // (the case changed while the files were read)
     const first = S.series.find((s) => !s.reason); syncSeries();
     if (first) await loadSeries(first.id); else shell.status('This scan cannot be opened here: ' + S.series[0].reason, true);
   } catch (err) { if (err && err.message) shell.status(err.message, true); }
@@ -791,14 +792,15 @@ async function openFiles(files) {
 }
 async function loadSeries(id) {
   const s = S.series.find((x) => x.id === id); if (!s) return; S.seriesId = id; syncSeries();
-  let v;
+  let v; const gen = S.caseGen;
   try { v = await shell.busy('Opening the scan…', async () => D.loadVolume(s, (a, b) => { progress(a / b); shell.setBusyText(`Opening the scan… ${Math.round(100 * a / b)}%`); })); }
   catch (err) { return; } finally { progress(null); }
+  if (gen !== S.caseGen) return;                                   // another case was opened while it was read
   S.demo = null; setVolume(v);
 }
 async function loadDemo(o = {}) {                                 // o.idc: the deeper jaw that holds the two ID canals
   if (S.busy) return; S.busy = true;
-  try { const r = await shell.busy('Making the demo CBCT…', async () => { await N.sleep(30); return D.makePhantom({ voxel: 0.3, ...(o && o.idc ? { idc: true } : {}) }); }); S.series = []; S.seriesId = null; S.skipped = 0; syncSeries(); S.demo = r.truth; setVolume(r.vol); shell.status('Demo CBCT: a made-up lower jaw'); }
+  try { const gen = S.caseGen, r = await shell.busy('Making the demo CBCT…', async () => { await N.sleep(30); return D.makePhantom({ voxel: 0.3, ...(o && o.idc ? { idc: true } : {}) }); }); if (gen !== S.caseGen) return; S.series = []; S.seriesId = null; S.skipped = 0; S.dupes = 0; syncSeries(); S.demo = r.truth; setVolume(r.vol); shell.status('Demo CBCT: a made-up lower jaw'); }
   finally { S.busy = false; }
 }
 function syncSeries() {
@@ -806,7 +808,8 @@ function syncSeries() {
   if (!S.series.length) { el.innerHTML = ''; return; }
   const head = S.series.length > 1 ? `<p class="note">${S.series.length} series found — the largest is opened. Choose another below.</p>` : '';
   el.innerHTML = head + S.series.map((s) => `<button class="series${s.id === S.seriesId ? ' on' : ''}" type="button" data-id="${s.id}"${s.reason ? ' disabled' : ''} title="${s.reason ? 'Cannot be opened: ' + N.esc(s.reason) : 'Open this series'}"><b>${N.esc(s.modality || 'Scan')} · ${s.count} slice${s.count === 1 ? '' : 's'} of ${s.cols} × ${s.rows}</b><span>${N.esc(s.compression)}${s.date ? ' · ' + fmtDate(s.date) : ''}${s.reason ? ' — ' + N.esc(s.reason) : ''}</span></button>`).join('')
-    + (S.skipped ? `<p class="note">${S.skipped} file${S.skipped === 1 ? ' was' : 's were'} not images and passed over.</p>` : '');
+    + (S.skipped ? `<p class="note">${S.skipped} file${S.skipped === 1 ? ' was' : 's were'} not images and passed over.</p>` : '')
+    + (S.dupes ? `<p class="note" id="lDupes">${S.dupes} file${S.dupes === 1 ? ' was an exact copy' : 's were exact copies'} of another one chosen (the same file under another name), so ${S.dupes === 1 ? 'it was' : 'they were'} read once, not offered as ${S.dupes === 1 ? 'a scan' : 'scans'} of ${S.dupes === 1 ? 'its' : 'their'} own.</p>` : '');
 }
 $('lSeries').addEventListener('click', (e) => { const b = e.target.closest('.series'); if (b && !b.disabled && b.dataset.id !== S.seriesId) loadSeries(b.dataset.id); });
 const fmtDate = (d) => { const m = /^(\d{4})(\d{2})(\d{2})$/.exec(d || ''); return m ? `${+m[3]} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1]} ${m[1]}` : ''; };
@@ -827,14 +830,16 @@ function setVolume(v) {
   build3D(); clear3DMeshes(); crossChanged(); applyLayout(); syncInfo(); setTools(); syncUI(); fit3D();
   if (S.pending) applyPending();
 }
+const pendingNote = () => (S.pending ? `<p class="note warn" id="lPending">This case has saved CBCT work (${(S.pending.measures || []).length} measurement${(S.pending.measures || []).length === 1 ? '' : 's'}${S.pending.arch && S.pending.arch.length ? ', an arch' : ''}${S.pending.tooth ? ', a tooth' : ''}). It comes back when the CBCT it was done on is opened${S.vol ? ' — this one is a different scan' : ''}. Until then it stays in the case as it was${S.vol ? ', and what is done on this scan is not saved with it' : ''}. <button class="btn" id="lDropPending" type="button" title="Give up the saved CBCT work of this case">Let it go</button></p>` : '');
+$('lInfo').addEventListener('click', (e) => { if (e.target.closest('#lDropPending')) { S.pending = null; syncInfo(); syncUI(); shell.status('The case’s saved CBCT work was let go: what is done on this scan is what is saved now'); } });
 function syncInfo() {
-  const v = S.vol; if (!v) { $('lInfo').innerHTML = ''; $('lFlip').hidden = true; return; }
+  const v = S.vol; if (!v) { $('lInfo').innerHTML = pendingNote(); $('lFlip').hidden = true; return; }
   const ext = v.dims.map((n, a) => (n - 1) * v.spacing[a]), sp = v.spacing.map((s) => +s.toFixed(3));
   $('lInfo').innerHTML = `<div class="sum"><h5>${S.demo ? 'Demo CBCT (made up)' : 'The scan'}<span class="okb${v.warnings.length ? ' warn' : ''}">${v.warnings.length ? 'check' : 'open'}</span></h5>
     <div><span>Kind</span><b>${N.esc(v.modality || '—')}</b></div><div><span>Size</span><b>${v.dims.join(' × ')} voxels</b></div>
     <div><span>Voxel size</span><b>${sp[0] === sp[1] && sp[1] === sp[2] ? sp[0] + ' mm' : sp.join(' × ') + ' mm'}</b></div><div><span>Covers</span><b>${ext.map((e) => e.toFixed(0)).join(' × ')} mm</b></div>
     ${v.date ? `<div><span>Scan date</span><b>${fmtDate(v.date)}</b></div>` : ''}<div><span>Stored</span><b>${N.esc(v.compression || '')}</b></div><div><span>Memory</span><b>${(v.data.byteLength / 1048576).toFixed(0)} MB</b></div>${v.guessed ? `<div><span>Slice order</span><b>${v.flipped ? 'turned over by you' : 'first slice at the top (assumed)'}</b></div>` : ''}</div>
-    ${v.warnings.map((w) => `<p class="note warn">${N.esc(w)}</p>`).join('')}`;
+    ${v.warnings.map((w) => `<p class="note warn">${N.esc(w)}</p>`).join('')}${pendingNote()}`;
   $('lFlip').hidden = !v.guessed;
   shell.markDone('load', true);
 }
@@ -929,6 +934,7 @@ async function makeSurface() {
     if (S.surf.largest) m = N.splitParts(m)[0];
     return { mesh: m, h };
   });
+  if (S.vol !== V) return;
   S.surf.mesh = r.mesh; S.surf.T = T; const b = N.meshBounds(r.mesh);
   S.surf.info = { tris: r.mesh.indices.length / 3, closed: N.isWatertight(r.mesh), volume: N.meshVolume(r.mesh), h: r.h, size: b.size, seconds: (performance.now() - t0) / 1000, T };
   if (r3objs.surf) viewer.remove(r3objs.surf); r3objs.surf = meshObj(r.mesh, 0xe9dcc6); r3objs.surf.userData.noFit = true; viewer.add(r3objs.surf); S.r3.showSurf = true;
@@ -974,7 +980,8 @@ function archUp(i, a, b, moved) {
   archChanged();
 }
 async function proposeArch() {
-  if (!S.vol) return; const r = await shell.busy('Looking for the arch…', async () => { await N.sleep(20); return D.proposeArch(S.vol, S.H); });
+  if (!S.vol) return; const V = S.vol, r = await shell.busy('Looking for the arch…', async () => { await N.sleep(20); return D.proposeArch(S.vol, S.H); });
+  if (S.vol !== V) return;
   if (!r) return shell.status('No arch was found: tap along it on the axial slice instead.', true);
   S.arch.points = r.points; S.cur[2] = N.clamp((r.z - S.vol.origin[2]) / S.vol.spacing[2], 0, S.vol.dims[2] - 1); S.arch.s = 0; archChanged(); crossChanged(); shell.status(`Arch proposed (${r.points.length} points): check it and drag any point that is off`);
 }
@@ -1147,13 +1154,14 @@ function dropCanal(keepT) { const C = S.canal; C.seg = null; C.mesh = null; C.me
 /** find the pulp chamber and canals inside the picked tooth (auto: at the threshold worked out from the tooth itself) */
 async function findCanal(o = {}) {
   const t = T(), C = S.canal; if (!S.vol || !t.seg || t.seg.error) { dropCanal(); syncUI(); return; }
-  const t0 = performance.now();
+  const t0 = performance.now(), V = S.vol;
   await shell.busy('Finding the canals…', async () => {
-    await N.sleep(20); const cs = D.segmentCanal(S.vol, t.seg, { T: o.auto || C.T == null ? undefined : C.T, faint: C.faint }); let m = null, mP = null;
+    await N.sleep(20); if (S.vol !== V) return; const cs = D.segmentCanal(S.vol, t.seg, { T: o.auto || C.T == null ? undefined : C.T, faint: C.faint }); let m = null, mP = null;
     if (!cs.error) { const f = D.canalField(cs), mk = (F) => { const g = N.isoMesh(F, f.n[0], f.n[1], f.n[2], [0, 0, 0], f.h, { minVolume: 0.004 }); if (!g.indices.length) return null; D.taubin(g, 3); return D.canalToPatient(g, cs); };
       m = mk(f.any.presumed ? f.part('seen') : f.F); mP = f.any.presumed ? mk(f.part('presumed')) : null; }
-    C.seg = cs; C.T = cs.T; C.mesh = m; C.meshP = mP; C.ver++;
+    if (S.vol !== V) return; C.seg = cs; C.T = cs.T; C.mesh = m; C.meshP = mP; C.ver++;
   });
+  if (S.vol !== V || !C.seg) return;
   const cs = C.seg; cs.seconds = (performance.now() - t0) / 1000;
   if (cs.pulp != null) { const sp = cs.dentine - cs.pulp, inp = $('cT'); inp.min = Math.min(Math.round(cs.pulp + 0.1 * sp), cs.T); inp.max = Math.max(Math.round(cs.pulp + 0.95 * sp), cs.T); RB.cT.set(cs.T); }
   for (const k of ['canal', 'canalP']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; }
@@ -1175,12 +1183,13 @@ function alignToTooth() {
 // the replica
 async function makeReplica() {
   const t = T(); if (!t.seg || t.seg.error) return shell.status('Pick the tooth first (Pick a tooth step)', true);
-  const R = S.rep, t0 = performance.now();
+  const R = S.rep, t0 = performance.now(), V = S.vol;
   const mesh = await shell.busy('Making the replica…', async () => {
     await N.sleep(20); const f = D.replicaField(S.vol, t.seg, { smooth: t.smooth, handle: R.handle ? { r: R.hd / 2 - R.pdl, length: R.hl - R.pdl } : null });
     const m = N.isoMesh(f.F, f.n[0], f.n[1], f.n[2], f.origin, f.h, { minVolume: 5 }); if (!m.indices.length) throw new Error('Nothing to make: check the tooth on the Donor tooth step.');
     D.taubin(m, 4); if (R.pdl > 0) D.offsetMesh(m, R.pdl); return m;
   });
+  if (S.vol !== V || S.rep !== R) return;
   const sg = t.seg, b = N.meshBounds(mesh), parts = N.splitParts(mesh).length;
   R.mesh = mesh; R.info = { volume: N.meshVolume(mesh), area: N.meshArea(mesh), tris: mesh.indices.length / 3, closed: N.isWatertight(mesh), parts, length: sg.length + (R.handle ? R.hl : 0), toothLength: sg.length, pdl: R.pdl, handle: R.handle, seconds: (performance.now() - t0) / 1000, size: b.size };
   if (r3objs.rep) viewer.remove(r3objs.rep); r3objs.rep = meshObj(mesh, 0xf1e7d0); viewer.add(r3objs.rep); fit3D(r3objs.rep);
@@ -1228,7 +1237,7 @@ async function ioLoad(jaw, mesh, src) {
     let sc = ioPut(jaw, mesh, src); S.io.jaw = jaw; const sv = S.io.saved && [S.io.saved[jaw], S.io.saved[otherJaw(jaw)]].find((x) => x && x.key === sc.key && Array.isArray(x.matrix) && x.matrix.length === 16 && x.matrix.every(Number.isFinite));
     if (sv && sv === S.io.saved[otherJaw(jaw)] && !S.io[otherJaw(jaw)]) { S.io[jaw] = null; jaw = otherJaw(jaw); S.io[jaw] = sc; S.io.jaw = jaw; sc.obj.material.color.setHex(COL3[jaw]); }
     if (sv && sv === S.io.saved[jaw]) { const r = await ioSolve(sc, jaw, { start: new THREE.Matrix4().fromArray(sv.matrix), refine: false }); if (ioTake(sc, r)) { sc.how = typeof sv.how === 'string' ? sv.how : 'points'; sc.show = sv.show !== false; shell.status(`${JN[jaw]} scan put back where it was lined up`); ioGoTo(sc); ioAfter(); return sc; } }
-    let r = await ioSolve(sc, jaw, {});
+    let r = await ioSolve(sc, jaw, {}); if (S.io[jaw] !== sc) return null;   // (dropped meanwhile: another case)
     if ((r.error || !r.ok) && !S.io[otherJaw(jaw)]) { const k = otherJaw(jaw), r2 = await ioSolve(sc, k, {}); if (!r2.error && r2.ok) { S.io[jaw] = null; S.io[k] = sc; S.io.jaw = k; sc.obj.material.color.setHex(COL3[k]); ioTake(sc, r2); shell.status(`This is a scan of the ${k} teeth: it was put under ${JN[k]} and lined up (half of its crown points within ${mm(sc.fit.median, 2)})`); ioGoTo(sc); ioAfter(); return sc; } }
     ioTake(sc, r); ioSay(jaw, sc); ioGoTo(sc); ioAfter(); return sc;
   } finally { S.busy = false; }
@@ -1237,7 +1246,8 @@ async function ioOpenFiles(files) {
   const list = files.filter(isScanFile).slice(0, 2); if (!list.length) return shell.status('Choose an STL, PLY or OBJ file', true);
   for (let i = 0; i < list.length; i++) {
     // (read under a plain name: the file's own never reaches a message or the console)
-    const m = await shell.busy('Reading the scan…', async () => { await N.sleep(20); try { return N.parseMesh(await list[i].arrayBuffer(), (list[i].name || '').split('.').pop(), 'the scan'); } catch (_) { return null; } });
+    const V = S.vol, m = await shell.busy('Reading the scan…', async () => { await N.sleep(20); try { return N.parseMesh(await list[i].arrayBuffer(), (list[i].name || '').split('.').pop(), 'the scan'); } catch (_) { return null; } });
+    if (S.vol !== V) return;
     if (!m) { shell.status('That file could not be read as a scan: it should be an STL, PLY or OBJ file with triangles', true); continue; }
     const jaw = i === 0 ? S.io.jaw : (JAWS.find((j) => !S.io[j]) || otherJaw(S.io.jaw)); await ioLoad(jaw, m, 'file');
   }
@@ -1245,8 +1255,8 @@ async function ioOpenFiles(files) {
 /** the demo's scan: the made-up lower teeth and gum, as a scanner would hand them over — in coordinates of its own */
 async function ioDemo() {
   if (!S.vol || !S.demo || S.busy) return;
-  const m = await shell.busy('Making the demo scan…', async () => { await N.sleep(30); const f = D.phantomScanField({}), g = N.isoMesh(f.F, f.n[0], f.n[1], f.n[2], f.origin, f.h, {}); return N.transformMesh({ positions: g.positions, indices: g.indices }, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.9, -0.5, 2.1)).setPosition(18, -31, 44)); });
-  return ioLoad('lower', m, 'demo');
+  const V = S.vol, m = await shell.busy('Making the demo scan…', async () => { await N.sleep(30); const f = D.phantomScanField({}), g = N.isoMesh(f.F, f.n[0], f.n[1], f.n[2], f.origin, f.h, {}); return N.transformMesh({ positions: g.positions, indices: g.indices }, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.9, -0.5, 2.1)).setPosition(18, -31, 44)); });
+  if (S.vol !== V) return null; return ioLoad('lower', m, 'demo');
 }
 const hubScan = (jaw) => { try { const h = N.EMBED && N.HUB.scan ? N.HUB.scan(jaw) : null; return h && h.positions && h.indices && h.indices.length ? h : null; } catch (_) { return null; } };
 const hubBtn = () => { const sc = S.io[S.io.jaw]; $('sHub').hidden = !(S.vol && hubScan(S.io.jaw)) || !!(sc && sc.src === 'hub'); };
@@ -1349,9 +1359,10 @@ function idcBuild(sd) {
 function idcAfter() { ioBar(); show3D(); invalidate(); crossChanged(); syncUI(); }
 /** work a side out again from its taps and ends (o.sides: which; by default both) */
 async function idcRun(o = {}) {
-  if (!S.vol || S.busy) return; S.busy = true; const I = S.idc, sides = o.sides || SIDES;
-  try { await shell.busy(I.ctx ? 'Following the canal…' : 'Reading the jaw…', async () => { await N.sleep(30); if (!I.ctx) I.ctx = D.idcPrepare(S.vol);
-      for (const sd of sides) { shell.setBusyText(`Following the ${sd} canal…`); await N.sleep(10); I[sd] = D.idcSolve(I.ctx, sd, { taps: I.taps[sd], front: I.ends[sd].front, back: I.ends[sd].back, follow: I.follow }); idcBuild(sd); } });
+  if (!S.vol || S.busy) return; S.busy = true; const I = S.idc, sides = o.sides || SIDES, V = S.vol, gen = S.caseGen;
+  try { await shell.busy(I.ctx ? 'Following the canal…' : 'Reading the jaw…', async () => { await N.sleep(30); if (S.vol !== V) return; if (!I.ctx) I.ctx = D.idcPrepare(S.vol);
+      for (const sd of sides) { shell.setBusyText(`Following the ${sd} canal…`); await N.sleep(10); if (S.vol !== V || S.caseGen !== gen) return; I[sd] = D.idcSolve(I.ctx, sd, { taps: I.taps[sd], front: I.ends[sd].front, back: I.ends[sd].back, follow: I.follow }); idcBuild(sd); } });
+    if (S.vol !== V || S.caseGen !== gen) return;
     I.tried = true; if (I.width == null && idcAny()) RB.nWidth.set(idcWidth(SIDES.find(idcHas)));
     const got = sides.filter(idcHas), err = sides.filter((sd) => I[sd] && I[sd].error);
     if (!o.quiet) shell.status(got.length ? `ID canal: ${got.map((sd) => `${sd} ${mm(I[sd].length, 0)}`).join(', ')}${err.length ? ` — none on the ${err.join(' or ')}` : ''}. Check it against the slices.` : (I[sides[0]] && I[sides[0]].error) || 'No canal was found', !got.length);
@@ -1549,12 +1560,34 @@ shell.onStepChange(() => {
 // what was done on it — the arch, the measurements, the tooth's taps and region, the settings — with a fingerprint of the
 // volume (its size, voxel size and a checksum of some of its values, nothing identifying), and the replica as a mesh. When the
 // same scan is opened again, the work comes back.
-function fingerprint(v = S.vol) { if (!v) return null; const n = v.data.length, k = Math.max(1, Math.floor(n / 4096)), s = new Int16Array(Math.ceil(n / k)); for (let i = 0, q = 0; i < n; i += k) s[q++] = v.data[i]; return `${v.dims.join('x')}|${v.spacing.map((x) => x.toFixed(4)).join(',')}|${N.crc32(new Uint8Array(s.buffer))}`; }
+// The fingerprint is the scan's as it was acquired — its slices in the order its files gave them — whether or not it has been
+// turned over here since: which scan it is and which way up it is shown are kept apart (version 2: { volume, flipped }).
+// fpAs(v, turned): the same checksum taken as if the slices were in the order the files gave (false) or turned over (true).
+function fpAs(v, turned) {
+  if (!v) return null; const n = v.data.length, [nx, ny, nz] = v.dims, sl = nx * ny, k = Math.max(1, Math.floor(n / 4096)), s = new Int16Array(Math.ceil(n / k)), rev = !!v.flipped !== !!turned;
+  for (let i = 0, q = 0; i < n; i += k) { const z = (i / sl) | 0; s[q++] = v.data[rev ? (nz - 1 - z) * sl + (i - z * sl) : i]; }
+  return `${v.dims.join('x')}|${v.spacing.map((x) => x.toFixed(4)).join(',')}|${N.crc32(new Uint8Array(s.buffer))}`;
+}
+function fingerprint(v = S.vol) { return fpAs(v, false); }
+/** is the saved work d for the scan that is open, and which way up was it done? → { flipped } or null. An older case (version 1)
+ *  kept the fingerprint of the scan as it was shown: turned over or not, whichever matches. */
+function matchPending(d, v = S.vol) {
+  if (!v || !d || typeof d.volume !== 'string') return null;
+  if ((d.version || 1) >= 2) return d.volume === fpAs(v, false) ? { flipped: !!d.flipped } : null;
+  if (d.volume === fpAs(v, !!v.flipped)) return { flipped: !!v.flipped };
+  if (v.guessed && d.volume === fpAs(v, !v.flipped)) return { flipped: !v.flipped };
+  return null;
+}
 function extendCase(c) {
   c.remove('cbct-replica');
+  if (S.pending) {                                               // the case's work is still waiting for its own scan: it goes back out as it came in
+    const { replicaMesh, ...d } = S.pending; c.data.cbct = d;
+    if (replicaMesh) c.add({ role: 'cbct-replica', name: `tooth-replica${d.replica && d.replica.fdi ? '-' + d.replica.fdi : ''}`, mesh: replicaMesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: d.volume } });
+    return;
+  }
   const has = S.vol || S.rep.mesh; if (!has) { delete c.data.cbct; return; }
   const t = T();
-  c.data.cbct = { version: 1, volume: fingerprint(), window: S.win, sharp: S.sharp, frames: allStraight() ? undefined : S.fr, arch: S.arch.points, slab: S.arch.slab, measures: S.measures.map((m) => ({ kind: m.kind, key: m.key, view: m.view, pts: m.pts, value: m.value })),
+  c.data.cbct = { version: 2, volume: fingerprint(), flipped: S.vol ? !!S.vol.flipped : undefined, window: S.win, sharp: S.sharp, frames: allStraight() ? undefined : S.fr, arch: S.arch.points, slab: S.arch.slab, measures: S.measures.map((m) => ({ kind: m.kind, key: m.key, view: m.view, pts: m.pts, value: m.value })),
     tooth: t.seeds.length ? { seeds: t.seeds, not: t.not, erase: t.erase, roi: t.roi, T: t.T, smooth: t.smooth, outline: MODEL.by } : null, canal: S.canal.seg && !S.canal.seg.error ? { T: S.canal.T, auto: S.canal.seg.auto, presumed: S.canal.pres, faint: S.canal.faint } : null, replica: S.rep.mesh ? { pdl: S.rep.pdl, handle: S.rep.handle, hd: S.rep.hd, hl: S.rep.hl, fdi: S.rep.fdi, volume: S.rep.info.volume } : null,
     scans: ioCase(), idc: idcCase() };
   if (S.rep.mesh) c.add({ role: 'cbct-replica', name: `tooth-replica${S.rep.fdi ? '-' + S.rep.fdi : ''}`, mesh: S.rep.mesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: fingerprint() } });
@@ -1581,13 +1614,23 @@ function idcFromCase(d) {
 }
 function readCase(c) {
   const d = c.data && c.data.cbct; if (!d) return;
-  S.pending = d; const it = c.get('cbct-replica');
-  if (it && !S.rep.mesh && (!S.vol || d.volume === fingerprint())) { S.rep.mesh = it.mesh; S.rep.info = { volume: N.meshVolume(it.mesh), area: N.meshArea(it.mesh), tris: it.mesh.indices.length / 3, closed: N.isWatertight(it.mesh), parts: 1, toothLength: 0, pdl: d.replica ? d.replica.pdl : 0, handle: !!(d.replica && d.replica.handle) }; }
-  if (S.vol) applyPending(); syncUI();
+  const it = c.get('cbct-replica'); S.pending = { ...d, replicaMesh: it ? it.mesh : null };
+  if (it && !S.vol) putReplica(S.pending);                      // (shown, and can be saved as STL, before the CBCT is opened)
+  if (S.vol) applyPending(); syncInfo(); syncUI();
 }
+function putReplica(d) { const m = d.replicaMesh; if (!m) return; S.rep.mesh = m; S.rep.info = { volume: N.meshVolume(m), area: N.meshArea(m), tris: m.indices.length / 3, closed: N.isWatertight(m), parts: 1, toothLength: 0, pdl: d.replica ? d.replica.pdl : 0, handle: !!(d.replica && d.replica.handle) }; }
+/** put the saved work back on the scan that is open — once it is the scan the work was done on. Until then (another scan was
+ *  opened first) the work waits: it is let go only when a different case is opened. The scan is turned over first if the
+ *  work was done on it turned over, so every mark lands on the same anatomy. */
 function applyPending() {
-  const d = S.pending; if (!d || !S.vol) return; S.pending = null;
-  if (d.volume !== fingerprint()) { shell.status('The saved CBCT work belongs to a different scan, so it was not applied', true); return; }
+  const d = S.pending; if (!d || !S.vol) return;
+  const m = matchPending(d);
+  if (!m) { syncInfo(); shell.status('This is not the CBCT the saved work was done on, so it is not put back yet: open that scan and it comes back', true); return; }
+  if (m.flipped !== !!S.vol.flipped) {
+    if (!S.vol.guessed) { S.pending = null; shell.status('The saved work was done on this scan turned over, which it cannot be here: it was not put back', true); return; }
+    setVolume(D.flipStack(S.vol)); return;                       // (setVolume comes back here, now the right way up)
+  }
+  S.pending = null; putReplica(d);
   if (d.window) setWindow(d.window.l, d.window.w, null); if (Number.isFinite(d.sharp)) setSharp(d.sharp);
   if (d.frames && SL.every((k) => d.frames[k] && ['u', 'v', 'n'].every((e) => Array.isArray(d.frames[k][e]) && d.frames[k][e].length === 3 && d.frames[k][e].every(Number.isFinite)))) { S.fr = { ax: d.frames.ax, co: d.frames.co, sa: d.frames.sa }; tidyFrames(); S.frVer++; crossChanged(); }
   if (Array.isArray(d.arch) && d.arch.length >= 2) { S.arch.points = d.arch; S.arch.slab = d.slab ?? S.arch.slab; RB.slab.set(S.arch.slab); archChanged(); }
@@ -1596,14 +1639,34 @@ function applyPending() {
   if (d.replica) { Object.assign(S.rep, { pdl: d.replica.pdl, handle: d.replica.handle, hd: d.replica.hd, hl: d.replica.hl, fdi: d.replica.fdi || '' }); RB.rPdl.set(S.rep.pdl); $('rHandle').checked = S.rep.handle; RB.rHd.set(S.rep.hd); RB.rHl.set(S.rep.hl); $('rFdi').value = S.rep.fdi; }
   if (d.scans && typeof d.scans === 'object') { S.io.saved = d.scans; ioRestore().catch(() => {}); }
   if (d.idc && typeof d.idc === 'object') { idcFromCase(d.idc); show3D(); crossChanged(); }
-  invalidate(); syncUI(); shell.status('The saved CBCT work was put back');
+  invalidate(); syncInfo(); syncUI(); shell.status('The saved CBCT work was put back');
+}
+/** Scan Card has opened another case (or started a new one): the CBCT and everything done on it go — volume, marks, arch,
+ *  views, tooth, replica, canals, lined-up scans, ID canals and any work waiting for its scan. Work still being done on the
+ *  old scan is dropped when it finishes (S.caseGen). */
+function resetCase() {
+  S.caseGen++; S.pending = null; modelStop();
+  S.vol = null; S.H = null; S.P = null; S.series = []; S.seriesId = null; S.skipped = 0; S.dupes = 0; S.files = 0; S.demo = null;
+  S.cur = [0, 0, 0]; S.measures = []; S.draft = null; S.fr = frames0(); S.frVer++; S.rotating = null; S.rotTag = null; S.max = null;
+  S.arch = { ...S.arch, points: [], curve: null, ver: S.arch.ver + 1, s: 0 }; S.pano = null; S.xs = [];
+  S.surf.mesh = null; S.surf.info = null; S.tooth = { ...S.tooth, seeds: [], not: [], erase: [], roi: null, T: null, seg: null, rules: null, model: null, preview: null, hist: [], fitted: false };
+  S.rep = { ...S.rep, mesh: null, info: null, fdi: '' }; dropCanal();
+  for (const id of Object.keys(bufs)) delete bufs[id];
+  for (const j of JAWS) if (S.io[j]) ioDrop(j); ioReset(); idcReset();
+  if (box3) { viewer.remove(box3); box3.material.dispose(); box3 = null; } if (tex3) { tex3.dispose(); tex3 = null; } ds3 = null;
+  clear3DMeshes(); for (const l of r3objs.planes) l.dispose(); r3objs.planes = [];
+  grid.hidden = true; shell.setEmpty(true); try { $('rFdi').value = ''; } catch (_) {}
+  syncSeries(); syncInfo(); setTools(); syncUI(); shell.goto(0); viewer.invalidate();
 }
 if (N.EMBED) setTimeout(() => {
   try {
     N.HUB.register(window, {
       app: 'CBCT Card',
-      importCase: async (blob) => { try { readCase(await N.DentalCase.fromBlob(blob)); } catch (e) { console.error(e); } },   // the hub's scans are not needed here: only this tool's own saved work is read
+      // the hub hands this tool its saved work when the tab first opens and whenever another case is opened: that is always
+      // a fresh start — whatever was here belongs to the case before. (Only this tool's own work is read: not the scans.)
+      importCase: async (blob) => { resetCase(); const gen = S.caseGen; try { const c = await N.DentalCase.fromBlob(blob); if (gen === S.caseGen) readCase(c); } catch (e) { console.error(e); } },
       exportPart: async () => { const c = new N.DentalCase(); extendCase(c); return c.toBlob('CBCT Card', { compress: false }); },
+      reset: () => resetCase(),
       clear: () => {}, hasScans: () => false,
       step: () => stepId(), goto: (id) => { if (shell.steps.some((s) => s.id === id)) shell.goto(id); },
     });
@@ -1611,7 +1674,7 @@ if (N.EMBED) setTimeout(() => {
 }, 0);
 
 setTools(); syncUI(); shell.goto(0);
-window.APP = { N, D, THREE, shell, viewer, S, views, findCanal, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, r3objs, LUT: () => LUT };
+window.APP = { N, D, THREE, shell, viewer, S, views, resetCase, matchPending, fpAs, findCanal, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, r3objs, LUT: () => LUT };
 </script>
 </body>
 </html>

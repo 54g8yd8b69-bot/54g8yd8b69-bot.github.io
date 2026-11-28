@@ -46,6 +46,7 @@ import * as SOL from './solid.js';
 const THREE = N.THREE, $ = N.$, RHO = 1.19;                       // g/cm³: heat-cured PMMA denture base (printed denture-base resins are much the same)
 const MODES = { hollow: 'Hollow-bulb obturator', surgical: 'Surgical obturator' }, INSIDE = { closed: 'Closed hollow', open: 'Open top with a lid', solid: 'Solid bulb' };
 const mm = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) + ' mm' : '–'), gr = (v) => (Number.isFinite(v) ? v.toFixed(1) + ' g' : '–');
+const MIN_CAV = 20;   // mm³: a hollow smaller than this is no hollow (see buildIt)
 const P = { mode: 'hollow', ap: 0, lat: 0, margin: [], outline: [], cut: [], side: 'left', plate: 2.0, prelief: 0, height: 12, brelief: 0.5, wall: 2.0, top: 'flat', dome: 3, hollow: 'closed', under: 0, beyond: 3 };   // taps in the scan's own file coordinates
 const KEYS = Object.keys(P);
 const V = { section: false, cutAt: 0.5, lift: false };          // how the result is shown (not saved)
@@ -122,7 +123,7 @@ const scans = N.createScanSet({
     c.remove('obturator'); c.remove('obturator-lid'); const sc = scans.upper;
     if (B && sc && B.key === scanKey()) {
       const inv = sc.matrix.clone().invert();
-      c.add({ role: 'obturator', name: fileBase(), mesh: N.transformMesh(B.mesh, inv), matrix: sc.matrix.clone(), meta: { jaw: 'upper', mode: P.mode, kind: B.info.kind } });
+      c.add({ role: 'obturator', name: fileBase(), mesh: N.transformMesh(B.mesh, inv), matrix: sc.matrix.clone(), meta: { jaw: 'upper', mode: P.mode, kind: B.info.kind, result: B.info.result, status: B.info.status } });
       if (B.lid) c.add({ role: 'obturator-lid', name: 'obturator-lid', mesh: N.transformMesh(B.lid, inv), matrix: sc.matrix.clone(), meta: { jaw: 'upper' } });
     }
     const d = { version: 1 }; for (const k of KEYS) d[k] = P[k]; d.info = B ? B.info : null; c.data.obturator = d;
@@ -139,7 +140,7 @@ const scans = N.createScanSet({
 const scanKey = () => { const sc = scans.upper; return sc ? sc.raw.positions.length + ':' + N.crc32(new Uint8Array(sc.raw.positions.buffer, sc.raw.positions.byteOffset, Math.min(sc.raw.positions.byteLength, 120000))) + ':' + sc.matrix.elements.join(',') : null; };
 const toFile = (v) => v.clone().applyMatrix4(scans.upper.matrix.clone().invert()).toArray().map((x) => Math.round(x * 1000) / 1000);
 const step = () => (shell.current >= 0 ? shell.steps[shell.current].id : 'load');
-const fileBase = () => (P.mode === 'surgical' ? 'surgical-obturator' : P.hollow === 'open' ? 'obturator-body' : 'obturator') + '-upper';
+const fileBase = () => (P.mode === 'surgical' ? 'surgical-obturator' : B && B.info && B.info.collapsed ? 'obturator-solid-bulb' : P.hollow === 'open' ? 'obturator-body' : 'obturator') + '-upper';
 
 // ───────────── the path: the scan seen along it ─────────────
 /** out of the teeth along the path (case frame), tilted as on a surveyor table — as Survey's dirOf for the upper arch */
@@ -435,7 +436,7 @@ async function buildIt() {
   const band = 0.3 + 2 * h, zone = g > 0 ? (c, z, f) => eM[c] < d2 + g + 0.5 && z > cap[c] - 0.5 && z < zmLoc[c] - 0.5 && f < g + band : null;
   const S = await sampleGrid(G, { i0: 0, j0: 0, ni: nx, nj: ny, k0: 0, nk: nz }, field, { second: open, zone, label: 'Working out the obturator' });
   shell.setBusyText('Building the surface…'); await N.sleep(0);
-  const meshP = surfaceOf(S, h); let lidP = null, solidV = null;
+  let meshP = surfaceOf(S, h), lidP = null, solidV = null, outerOnly = null;
   if (!meshP.indices.length) throw new Error('Nothing to make: check the outline goes round the palate and the margin round the defect.');
   if (open) {
     const solidM = surfaceOf({ ...S, F: S.Fs }, h); solidV = N.meshVolume(solidM); S.F = null; S.Fs = null;
@@ -450,7 +451,7 @@ async function buildIt() {
   shell.setBusyText('Checking it…'); await N.sleep(0);
   const colAt = (arr, x, y) => { let fx = (x - X0) / h, fy = (y - Y0) / h; fx = N.clamp(fx, 0, nx - 1.0001); fy = N.clamp(fy, 0, ny - 1.0001); const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, c = j * nx + i; return (arr[c] * (1 - u) + arr[c + 1] * u) * (1 - v) + (arr[c + nx] * (1 - u) + arr[c + nx + 1] * u) * v; };
   const hit = {}, q3 = new THREE.Vector3(), dAt = (x, y, z) => { q3.set(x, y, z); HM.bvh.closestPointToPoint(q3, hit); return z >= HM.at(x, y) ? hit.distance : -hit.distance; };
-  const Pm = meshP.positions, nV = Pm.length / 3, part = new Uint8Array(nV);       // 0 plate, 1 bulb
+  const Pm = meshP.positions, nV = Pm.length / 3; let part = new Uint8Array(nV);       // 0 plate, 1 bulb
   if (hollowMode) for (let v = 0; v < nV; v++) part[v] = colAt(eM, Pm[3 * v], Pm[3 * v + 1]) < 0 ? 1 : 0;
   const info = { mode: P.mode, kind, grid: h, refined: S.refined, notes };
   // plate thickness, on the palate away from its edges (and the defect / the resection line)
@@ -461,7 +462,7 @@ async function buildIt() {
     if (!open) {
       const parts = N.splitParts(meshP); let big = 0; parts.forEach((p, i) => { if (N.meshVolume(p) > N.meshVolume(parts[big])) big = i; });
       inner = parts.filter((p, i) => i !== big && N.meshVolume(p) < 0); outerT = parts[big];
-      info.cavity = inner.reduce((s, p) => s - N.meshVolume(p), 0); info.shells = parts.length;
+      info.cavity = inner.reduce((s, p) => s - N.meshVolume(p), 0); info.shells = parts.length; info.cavityPieces = inner.length; outerOnly = parts[big];
     } else {                                                      // open: the outer surface is where the solid version's field is 0; inside it (the cavity, the cut rim) it is about −wall
       const I = meshP.indices, outer = new Uint8Array(nV), keepT = [], cavP = [], R = g > 0 ? realSurf() : null, hr = {}, qq = new THREE.Vector3();
       for (let v = 0; v < nV; v++) {
@@ -480,11 +481,37 @@ async function buildIt() {
   }
   // depth of the bulb, volumes and weights
   if (hollowMode) { let zb = Infinity; for (let v = 0; v < nV; v++) if (part[v] && Pm[3 * v + 2] < zb) zb = Pm[3 * v + 2]; if (lidP) for (let v = 0; v < lidP.positions.length / 3; v++) zb = Math.min(zb, lidP.positions[3 * v + 2]); info.bulbHeight = zm - zb; info.marginSpan = zmHi - zmLo; info.relief = rb; info.under = g; }
+  // Whether there is a hollow is measured, not assumed from what was asked for: a bulb too narrow for its walls closes up. A void under
+  // MIN_CAV (about 3 mm across, saving under 0.03 g) counts as closed up too, and is filled, so what comes out really is the solid bulb it
+  // is then called (a tiny closed void would only trap resin when printed).
+  let filled = 0;
+  if (hollowIn) {
+    const cav = Number.isFinite(info.cavity) ? info.cavity : 0; info.collapsed = cav < MIN_CAV || (!open && info.shells != null && info.shells < 2);
+    if (info.collapsed && !open && outerOnly && info.shells > 1) {
+      filled = cav; meshP = outerOnly; part = new Uint8Array(meshP.positions.length / 3); info.shells = 1;
+      if (hollowMode) { const Q = meshP.positions; for (let v = 0; v < part.length; v++) part[v] = colAt(eM, Q[3 * v], Q[3 * v + 1]) < 0 ? 1 : 0; }
+    }
+  }
   const mesh = N.transformMesh(meshP, Qi), lid = lidP ? N.transformMesh(lidP, Qi) : null;
   info.closed = N.isWatertight(mesh) && (!lid || N.isWatertight(lid)); info.tris = mesh.indices.length / 3 + (lid ? lid.indices.length / 3 : 0);
   info.volume = N.meshVolume(mesh) + (lid ? N.meshVolume(lid) : 0);
   info.solidVolume = !hollowIn ? info.volume : open ? solidV : info.volume + info.cavity;
-  info.weight = info.volume * RHO / 1000; info.solidWeight = info.solidVolume * RHO / 1000; info.saving = info.solidWeight - info.weight; info.savingPct = info.solidWeight > 0 ? 100 * info.saving / info.solidWeight : 0;
+  // A bulb that closed up is called a solid bulb everywhere — on screen, in the notes, the file name, the STL header and the case — with
+  // the narrowest width of the margin against what the walls and relief need, and the choice to change the design or download it as solid.
+  if (hollowIn) {
+    if (hollowMode && M) { let narrow = Infinity; for (let a = 0; a < 180; a += 3) { const c = Math.cos(a * Math.PI / 180), sn = Math.sin(a * Math.PI / 180); let lo = Infinity, hi = -Infinity; for (const q of M) { const v = q[0] * c + q[1] * sn; if (v < lo) lo = v; if (v > hi) hi = v; } narrow = Math.min(narrow, hi - lo); } info.narrowest = narrow; info.needs = 2 * (rb + w) + 2; }
+    if (info.collapsed) { info.cavity = 0; info.thinnest = null; info.wallMedian = null; info.thinAt = null; info.solidVolume = info.volume;
+      notes.unshift(`No hollow: the bulb closed up${filled > 0 ? ` (it left only a ${filled.toFixed(0)} mm³ void, which has been filled)` : ''}${open ? ' — the body and lid together are solid' : ''}, so this is a solid bulb. With ${mm(w, 1)} walls and ${mm(rb, 1)} relief off the defect’s walls it needs to be more than about ${mm(info.needs, 0)} across inside the margin to keep a hollow; ${info.narrowest ? `this margin is ${mm(info.narrowest, 1)} across at its narrowest` : 'this margin is narrower'}. Make the walls thinner, the margin wider or the bulb taller and make it again — or download it as a solid bulb.`); }
+    else if (info.cavity < 0.05 * info.solidVolume || info.cavityPieces > 1) {        // a hollow is there but saves under 5% of the weight, or is in pieces
+      info.smallCavity = true; const g = (info.cavity * RHO / 1000).toFixed(2);
+      notes.unshift(info.cavityPieces > 1
+        ? `The hollow came out in ${info.cavityPieces} separate pieces (${info.cavity.toFixed(0)} mm³ in all, saving ${g} g): the bulb is pinched somewhere. Look at the section, then make the walls thinner or the margin wider, or choose a solid bulb.`
+        : `The hollow is small (${info.cavity.toFixed(0)} mm³, saving ${g} g — ${(100 * info.cavity / info.solidVolume).toFixed(1)}% of the weight), so it does little for it. Make the walls thinner or the margin wider for a useful hollow, or choose a solid bulb.`);
+    }
+  }
+  info.result = info.collapsed ? 'solid' : kind;
+  info.status = info.collapsed ? 'solid bulb (the hollow closed up)' : info.smallCavity ? (kind === 'open' ? 'hollow, open top with a lid — the hollow is too small to help' : 'hollow, closed — the hollow is too small to help') : !hollowMode ? 'surgical plate' : kind === 'solid' ? 'solid bulb (chosen)' : kind === 'open' ? 'hollow, open top with a lid' : 'hollow, closed';
+  info.weight = info.volume * RHO / 1000; info.solidWeight = info.solidVolume * RHO / 1000; info.saving = info.collapsed ? 0 : info.solidWeight - info.weight; info.savingPct = info.solidWeight > 0 ? 100 * info.saving / info.solidWeight : 0;
   if (lid) info.lidVolume = N.meshVolume(lid);
   await SOL.ready(); info.manifold = true; for (const m of [mesh, lid]) { if (!m) continue; let man = null; try { man = SOL.toManifold(m); } catch (_) { info.manifold = false; } SOL.free(man); }
   info.seconds = (performance.now() - t0) / 1000;
@@ -552,7 +579,7 @@ async function download(m, name, what) {
   const sc = scans.upper; if (!m || !sc) return shell.status('Make it first (Design step)', true);
   const r = await N.saveFile(name, N.stlBinary(N.transformMesh(m, sc.matrix.clone().invert()), null, `Obturator Card ${what}, mm`)); shell.status(r.message, !r.ok && r.code !== 'declined');
 }
-$('xStl').addEventListener('click', () => download(B && B.mesh, fileBase() + '.stl', P.mode === 'surgical' ? 'surgical obturator' : P.hollow === 'open' ? 'obturator body' : 'obturator'));
+$('xStl').addEventListener('click', () => download(B && B.mesh, fileBase() + '.stl', P.mode === 'surgical' ? 'surgical obturator' : B && B.info && B.info.collapsed ? 'obturator, solid bulb (hollow closed up)' : P.hollow === 'open' ? 'obturator body' : P.hollow === 'solid' ? 'obturator, solid bulb' : 'obturator, hollow bulb'));
 $('xLid').addEventListener('click', () => download(B && B.lid, 'obturator-lid-upper.stl', 'obturator lid'));
 $('xCase').addEventListener('click', () => scans.saveCase());
 
@@ -579,9 +606,11 @@ function syncUI() {
   const i = B && B.info; let out = '';
   if (i) {
     const thinBad = i.thinnest != null && i.thinnest < i.wall - 0.1;
-    out = `<div class="sum"><h5>${MODES[i.mode] || 'Result'}<span class="okb${!i.closed ? ' bad' : thinBad ? ' warn' : ''}">${!i.closed ? 'not closed' : thinBad ? 'thin wall' : 'closed solid'}</span></h5>`
+    out = `<div class="sum"><h5>${MODES[i.mode] || 'Result'}<span class="okb${!i.closed ? ' bad' : i.collapsed || i.smallCavity || thinBad ? ' warn' : ''}">${!i.closed ? 'not closed' : i.collapsed ? 'solid: no hollow' : i.smallCavity ? 'hollow too small' : thinBad ? 'thin wall' : 'closed solid'}</span></h5>`
+      + (i.status ? `<div><span>Result</span><b id="dStatus">${N.esc(i.status)}</b></div>` : '')
       + `<div><span>Volume${i.lidVolume ? ' (body and lid)' : ''}</span><b>${i.volume.toFixed(0)} mm³ · ${gr(i.weight)}</b></div>`
-      + (i.kind === 'closed' || i.kind === 'open' ? `<div><span>With a solid bulb</span><b>${i.solidVolume.toFixed(0)} mm³ · ${gr(i.solidWeight)}</b></div><div><span>Saved by hollowing</span><b>${gr(i.saving)} (${i.savingPct.toFixed(0)}%)</b></div><div><span>Thinnest bulb wall (set ${mm(i.wall, 1)})</span><b>${mm(i.thinnest)}</b></div>` : '')
+      + (i.collapsed ? `<div><span>Hollow inside</span><b>none (0 mm³)</b></div><div><span>Saved by hollowing</span><b>nothing</b></div>${i.narrowest ? `<div><span>Margin at its narrowest</span><b>${mm(i.narrowest, 1)} (needs about ${mm(i.needs, 0)})</b></div>` : ''}` : '')
+      + (!i.collapsed && (i.kind === 'closed' || i.kind === 'open') ? `<div><span>Hollow inside</span><b>${i.cavity.toFixed(0)} mm³</b></div><div><span>With a solid bulb</span><b>${i.solidVolume.toFixed(0)} mm³ · ${gr(i.solidWeight)}</b></div><div><span>Saved by hollowing</span><b>${gr(i.saving)} (${i.savingPct.toFixed(0)}%)</b></div><div><span>Thinnest bulb wall (set ${mm(i.wall, 1)})</span><b>${mm(i.thinnest)}</b></div>` : '')
       + (i.plate != null ? `<div><span>Plate thickness (typical)</span><b>${mm(i.plate)}</b></div>` : '')
       + (i.bulbHeight != null ? `<div><span>Bulb height above the margin’s mean level</span><b>${mm(i.bulbHeight, 1)}</b></div>` : '')
       + (i.lidVolume ? `<div><span>Lid</span><b>${i.lidVolume.toFixed(0)} mm³</b></div>` : '')
@@ -590,8 +619,9 @@ function syncUI() {
       + (i.notes || []).map((n) => `<p class="note warn">${N.esc(n)}</p>`).join('');
   }
   $('dOut').innerHTML = out; shown('dView', !!B); shown('dCutRow', V.section); shown('dLiftRow', !!(B && B.lid));
-  shown('xLid', !!(B && B.lid)); $('xStl').textContent = B && B.lid ? 'Download the body' : 'Download STL';
-  $('xTip').textContent = P.mode === 'surgical' ? 'Print in a denture-base or splint resin. Check it on the model before surgery; holes for wiring or screws are not added.' : P.hollow === 'open' ? 'Print the body and the lid in a denture-base resin; the lid’s plug fits the opening with 0.15 mm all round. Bond the lid on after a try-in and check the seal.' : P.hollow === 'closed' ? 'A closed hollow traps liquid resin when printed: drain and seal a small vent, or choose the open top with a lid. For processing in acrylic, use the shape as the guide for the hollow.' : 'Print in a denture-base resin.';
+  shown('xLid', !!(B && B.lid)); $('xStl').textContent = B && B.info && B.info.collapsed ? 'Download as a solid bulb' : B && B.lid ? 'Download the body' : 'Download STL';
+  $('xStl').title = B && B.info && B.info.collapsed ? 'The hollow closed up: this downloads the solid bulb it made, named and labelled as solid' : 'Download the obturator as an STL file';
+  $('xTip').textContent = (B && B.info && B.info.collapsed ? 'No hollow: the bulb closed up, so this is a solid bulb (the Design step says why). Make it again with thinner walls or a wider margin for a hollow one, or download it as a solid bulb. ' : '') + (P.mode === 'surgical' ? 'Print in a denture-base or splint resin. Check it on the model before surgery; holes for wiring or screws are not added.' : P.hollow === 'open' ? 'Print the body and the lid in a denture-base resin; the lid’s plug fits the opening with 0.15 mm all round. Bond the lid on after a try-in and check the seal.' : P.hollow === 'closed' ? 'A closed hollow traps liquid resin when printed: drain and seal a small vent, or choose the open top with a lid. For processing in acrylic, use the shape as the guide for the hollow.' : 'Print in a denture-base resin.');
   shell.markDone('make', up); shell.markDone('path', up); shell.markDone('margin', hol ? P.margin.length >= 4 : P.cut.length >= 2); shell.markDone('outline', P.outline.length >= 4); shell.markDone('design', !!B);
 }
 let overlay = null, extra = [], marks = [];

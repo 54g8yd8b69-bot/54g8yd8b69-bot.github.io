@@ -19,8 +19,9 @@ DA.store = (function () {
     reauditMonths: 12,
     deadlineWindow: 45,
     // AI assistant: only a backend URL is ever stored here — never an API key.
-    // Local development default; the assistant stays OFF until the user switches it on.
-    ai: { enabled: false, endpoint: 'http://localhost:8787/api/dentalaudit-ai', provider: 'anthropic', model: '', includeNarrative: true, timeoutMs: 60000, lastCheck: null }
+    // Local development default; the assistant stays OFF until the user switches it on, and the audit narrative stays out
+    // of its requests until the user switches that on too.
+    ai: { enabled: false, endpoint: 'http://localhost:8787/api/dentalaudit-ai', provider: 'anthropic', model: '', includeNarrative: false, timeoutMs: 60000, lastCheck: null }
   };
 
   function emptyState() {

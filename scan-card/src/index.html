@@ -95,7 +95,7 @@ const SUITE = (() => { try { return (window.parent !== window && window.parent.S
 if (SUITE && !window.SUITE) window.SUITE = SUITE;                // the tools' own offline shims look for it one level up
 
 const F = {};                                                    // tool id → { tool, el (iframe), api, sig (the scans it holds), ready }
-const H = { active: 'scans', sig: '', dirty: true, basis: {}, foreign: null, unlocked: false, q: Promise.resolve(), lru: [], step: {}, src: 'scan', caseGen: 0, keep: {} };   // caseGen: counts case files opened (tools with scans: false are fed again after one); keep: their last work, kept aside (it outlives a change of scans)   // src: what the tools other than Models work on — 'scan' or 'model' (the model with its base, from Models)
+const H = { active: 'scans', sig: '', dirty: true, basis: {}, foreign: null, unlocked: false, q: Promise.resolve(), lru: [], step: {}, src: 'scan', caseGen: 0, keep: {}, origin: { upper: null, lower: null }, lastSet: [], parked: null, nOrigin: 0 };   // origin: which file each scan came from (a trim or a bite keeps it); lastSet: the last scans the case had; parked: work put aside at a case change   // caseGen: counts case files opened (tools with scans: false are fed again after one); keep: their last work, kept aside (it outlives a change of scans)   // src: what the tools other than Models work on — 'scan' or 'model' (the model with its base, from Models)
 
 // ───────────── what the tool pages can ask of the hub ─────────────
 window.SCANHUB = {
@@ -149,9 +149,10 @@ const viewer = N.createViewer(shell.view);
 N.addViewButtons(shell, viewer);
 const scans = N.createScanSet({
   shell, viewer, appName: 'Scan Card', loadStep: 'load', orientStep: 'orient', autosave: false,
-  onChange: (what) => { if (what === 'visibility') return; H.dirty = true; stashSoon(); syncUI(); },
+  onChange: (what, detail = {}) => { if (what === 'visibility') return; H.dirty = true; if (what !== 'case') scansMoved(what, detail); stashSoon(); syncUI(); },
   readCase: (c) => {                                             // a case file (or the resumed copy) was opened: its tools' work belongs to these scans
-    H.dirty = true; H.caseGen++; H.keep = {}; const sig = refreshSig(); H.basis = {}; H.src = c.data && c.data.scanCard && c.data.scanCard.source === 'model' ? 'model' : 'scan';
+    caseBoundary('case'); for (const j of JAWS) H.origin[j] = scans.has(j) ? ++H.nOrigin : null; H.lastSet = JAWS.map((j) => H.origin[j]).filter(Boolean);
+    H.dirty = true; const sig = refreshSig(); H.basis = {}; H.src = c.data && c.data.scanCard && c.data.scanCard.source === 'model' ? 'model' : 'scan';
     for (const t of CASE_TOOLS) if ((c.data && c.data[t.key] !== undefined) || t.roles.some((r) => c.get(r))) H.basis[t.id] = sigFor(t);   // (Models first: the others' signatures may include its models)
     H.foreign = sig; queueMicrotask(srcUI);
   },
@@ -194,6 +195,50 @@ const srcPart = () => (H.src !== 'model' ? '' : JAWS.map((j) => { const it = mod
 /** Models always works on the scans; every other tool on the scans or, when chosen, the models with their bases. */
 const sigFor = (t) => (t.scans === false ? 'own:' + H.caseGen : t.kind === 'files' ? (rawSigNow() && rawSigNow() + srcPart()) : t.id === 'model' ? refreshSig() : (refreshSig() && refreshSig() + srcPart()));   // (a tool that needs no scans: its work stands on its own)
 const valid = (t) => H.basis[t.id] !== undefined && H.basis[t.id] === sigFor(t);
+// ───────────── which case is this? ─────────────
+// A case ends where another begins: a case file is opened (or the copy kept in this browser resumed), or every scan the case
+// had is replaced by scans from other files (a scan that is trimmed, turned or lined up with a bite is still the same file's).
+// The tools that work on the scans start again on new scans by themselves; a tool whose work outlives a change of scans —
+// the CBCT tab, whose CBCT is its own — is cleared at a case boundary, so no measurement, arch or volume of one case reaches
+// the next. When scans replace scans, its work is put aside rather than lost: its tab offers to bring it back (the same
+// patient's new scans). Work being read or saved across a boundary is dropped (caseGen is checked after every await).
+function scansMoved(what, d) {
+  const O = H.origin;
+  if (what === 'loaded' && (d.reason === 'file' || d.reason === 'demo')) { for (const j of d.jaw ? [d.jaw] : JAWS) if (scans.has(j)) O[j] = ++H.nOrigin; }
+  else if (what === 'loaded' && d.reason === 'swap') { const u = O.upper; O.upper = O.lower; O.lower = u; }
+  else if (what === 'cleared' && d.jaw) O[d.jaw] = null;
+  for (const j of JAWS) if (!scans.has(j)) O[j] = null;
+  const now = JAWS.map((j) => O[j]).filter(Boolean);
+  if (now.length && H.lastSet.length && !now.some((x) => H.lastSet.includes(x))) caseBoundary('scans');
+  if (now.length) H.lastSet = now;
+}
+function caseBoundary(why) {
+  H.caseGen++; const m = scans.toCase(), parked = {};
+  for (const t of CASE_TOOLS) {
+    if (t.scans !== false) continue;
+    if (why === 'scans') {                                         // the master case still holds the old case's work: it is taken out, and kept aside
+      const data = m.data[t.key], items = m.items.filter((it) => t.roles.includes(it.role));
+      if (data !== undefined || items.length) parked[t.id] = { data, items };
+      delete m.data[t.key]; for (const r of t.roles) m.remove(r);
+    }
+    delete H.basis[t.id]; const f = F[t.id];
+    if (f) { f.sig = null; f.offer = null; f.declined = null; try { if (f.api && f.api.reset) f.api.reset(); } catch (e) { console.error(e); } }
+  }
+  H.keep = {}; H.parked = Object.keys(parked).length ? { gen: H.caseGen, tools: parked } : null;
+  if (H.parked) toast(`All the scans were replaced, so this is a new case: the ${listOf(Object.keys(parked).map((id) => TOOL[id].name))} work was put aside. If these are the same patient’s scans, bring it back from its tab.`);
+  paintOffer();
+}
+/** the work put aside at the last case change comes back into this case (asked for on the tool's tab) */
+async function unpark(id) {
+  const P = H.parked, w = P && P.gen === H.caseGen && P.tools[id], t = TOOL[id]; if (!w) return;
+  const m = scans.toCase(); for (const r of t.roles) m.remove(r); m.items.push(...w.items); if (w.data !== undefined) m.data[t.key] = w.data;
+  H.keep[id] = { data: w.data, items: w.items }; H.basis[id] = sigFor(t); delete P.tools[id]; if (!Object.keys(P.tools).length) H.parked = null;
+  const f = F[id]; if (f) f.sig = null; if (H.active === id) await feed(id); stashSoon(); paintTabs();
+  toast(`${t.name}: the work from before is back in this case`);
+}
+/** anything worth saving: a scan, or work from any tool in the case (the CBCT tab's measurements count, with no scan at all) */
+function hasContent(c = buildCase()) { return c.items.length > 0 || Object.keys(c.data).some((k) => k !== 'scanCard'); }
+
 /** The case as it should leave the hub: the scans, plus the work of the tools named — and only work made on these scans. */
 function buildCase(o = {}) {
   const sig = refreshSig(), m = scans.toCase(), c = new N.DentalCase(), keep = new Set((o.tools || CASE_TOOLS.map((t) => t.id)).filter((id) => valid(TOOL[id]))), foreign = o.foreign !== false && H.foreign === sig;
@@ -272,7 +317,9 @@ function ensureFrame(id) {
 /** Take a tool's work into the master case (called when its tab is left, and before saving). */
 async function pull(id) {
   const f = F[id]; if (!f || !f.api || !f.api.exportPart || !f.sig) return;
-  const t = f.tool, p = await N.DentalCase.fromBlob(await f.api.exportPart()), m = scans.toCase();
+  const t = f.tool, gen = H.caseGen, sig0 = f.sig, p = await N.DentalCase.fromBlob(await f.api.exportPart());
+  if (gen !== H.caseGen || F[id] !== f || f.sig !== sig0) return;  // another case came in while this was read: it belongs to the one before
+  const m = scans.toCase();
   for (const r of t.roles) m.remove(r);
   for (const it of p.items) if (t.roles.includes(it.role)) m.items.push(it);
   if (p.data && p.data[t.key] !== undefined) m.data[t.key] = p.data[t.key]; else delete m.data[t.key];
@@ -297,7 +344,8 @@ async function feed(id) {
     if (!sig) { if (f.api.hasScans()) f.api.clear(); f.sig = sig; return; }
     const again = !!f.sig && !valid(t), back = !f.sig && valid(t) && H.step[id];
     const c = buildCase({ tools: [id], foreign: false, models: id !== 'model' }); if (t.scans === false) c.items = c.items.filter((it) => !/-scan$/.test(it.role));   // (a tool that needs no scans gets only its own work)
-    await f.api.importCase(await c.toBlob('Scan Card', { compress: false }));
+    const gen = H.caseGen; await f.api.importCase(await c.toBlob('Scan Card', { compress: false }));
+    if (gen !== H.caseGen) { f.sig = null; return; }                // (the case changed meanwhile: it is fed again when next shown)
     f.sig = sig; if (again) toast(`${t.name} has started again on the changed scans`);
     if (back && f.api.goto) f.api.goto(back);                    // a tool that was closed to save memory comes back where it was
     return;
@@ -384,6 +432,7 @@ async function doShow(id) {
   f.el.classList.add('on'); park(f, false);
   H.lru = H.lru.filter((k) => k !== id).concat(id);
   await feed(id);
+  if (H.parked && H.parked.gen === H.caseGen && H.parked.tools[id] && !f.offer && f.declined !== sigFor(f.tool)) offer(f, `All the scans were replaced, so this is a new case and the ${TOOL[id].name} work from before was put aside. Bring it back only if these are the same patient’s scans.`, 'Bring it back', () => unpark(id));
   try { f.el.contentWindow.dispatchEvent(new Event('scanhub-shown')); } catch (_) {}   // the tab is in front again (Articulator then looks for a newer splint)
   closeIdle(); paintTabs();
 }
@@ -438,14 +487,16 @@ $('srcSeg').addEventListener('click', (e) => { const b = e.target.closest('butto
 
 // ───────────── saving ─────────────
 let stashT = 0;
-function stashSoon() { clearTimeout(stashT); stashT = setTimeout(() => { if (scans.has('upper') || scans.has('lower')) N.stashCase(buildCase(), 'Scan Card'); }, 2000); }
+function stashSoon() { clearTimeout(stashT); stashT = setTimeout(() => { const c = buildCase(); if (hasContent(c)) N.stashCase(c, 'Scan Card'); }, 2000); }   // (a case with CBCT work and no scan is kept too)
 document.addEventListener('visibilitychange', () => { if (document.hidden && H.active !== 'scans') pull(H.active).catch(() => {}); });
 async function saveCase() {
-  if (!scans.has('upper') && !scans.has('lower')) return toast('Load a scan first', true);
   try {
-    toast('Packing the case…');
+    const gen = H.caseGen;
     if (H.active !== 'scans') await pull(H.active);
-    const out = leftOut(), r = await N.saveFile(`case-${new Date().toISOString().slice(0, 10)}.zip`, await buildCase().toBlob('Scan Card'));
+    if (gen !== H.caseGen) return toast('Another case was opened while this one was being packed: nothing was saved', true);
+    const c = buildCase(); if (!hasContent(c)) return toast('Nothing to save yet: load a scan, or do some work in a tool (a CBCT’s measurements count)', true);
+    toast('Packing the case…');
+    const out = leftOut(), r = await N.saveFile(`case-${new Date().toISOString().slice(0, 10)}.zip`, await c.toBlob('Scan Card'));
     toast(r.ok && out.length ? `${r.message} · ${listOf(out)} left out (made on the earlier scans)` : r.message, !r.ok && r.code !== 'declined');
   } catch (e) { report(e); }
 }
@@ -461,7 +512,7 @@ async function ownData(data) {
 async function saveFromTool(name, data) { return N.saveFile(name, await ownData(data)); }
 
 syncUI(); shell.goto(0);
-window.APP = { N, shell, viewer, scans, trim, H, F, TOOLS, show, pull, feed, buildCase, saveCase, refreshSig, valid, users, isLocked, toast, setSource, modelItem, sigFor };
+window.APP = { N, shell, viewer, scans, trim, H, F, TOOLS, show, pull, feed, buildCase, saveCase, caseBoundary, unpark, hasContent, refreshSig, valid, users, isLocked, toast, setSource, modelItem, sigFor };
 </script>
 </body>
 </html>

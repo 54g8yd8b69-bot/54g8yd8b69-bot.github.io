@@ -1,6 +1,8 @@
 // Tiny browser test harness: plain Node + Playwright, no test framework needed.
 // Run: BASE=http://localhost:8765 node tests/smoke.js
-const {chromium}=require('playwright');
+const pw=require('playwright');
+// BROWSER=webkit runs the same tests in WebKit (Safari's engine) instead of Chromium
+const WEBKIT=process.env.BROWSER==='webkit';
 const BASE=process.env.BASE||'http://localhost:8765';
 const results=[];let browser;
 const IGNORE=/Failed to load resource|favicon|net::ERR_|service ?worker|bad HTTP response code \(404\)/i;
@@ -10,6 +12,6 @@ async function page(path,opts={}){const ctx=await browser.newContext({viewport:{
 function expect(cond,msg){if(!cond)throw new Error(msg)}
 async function test(name,fn){const t=Date.now();try{await fn();results.push([true,name]);console.log(`  ✓ ${name} (${Date.now()-t} ms)`)}catch(e){results.push([false,name]);console.log(`  ✗ ${name}\n      ${String(e.message).split('\n')[0]}`)}}
 async function noErrors(pg){expect(!pg._errors.length,'page errors: '+pg._errors.join(' | '))}
-async function run(suite){browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});console.log(suite.name);try{await suite.fn()}finally{await browser.close()}
+async function run(suite){browser=WEBKIT?await pw.webkit.launch():await pw.chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});console.log(suite.name+(WEBKIT?' (WebKit)':''));try{await suite.fn()}finally{await browser.close()}
   const bad=results.filter(r=>!r[0]);console.log(`\n${results.length-bad.length} passed, ${bad.length} failed`);process.exit(bad.length?1:0)}
 module.exports={page,expect,test,noErrors,run,BASE};

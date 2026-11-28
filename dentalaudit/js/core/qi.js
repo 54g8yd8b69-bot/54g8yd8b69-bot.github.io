@@ -508,7 +508,7 @@ DA.qi = (function () {
       prompt: {
         system: 'You are helping a UK dental clinician plan quality improvement interventions. Follow these rules strictly:\n' + DA.ai.RULES.map(function (r, i) { return (i + 1) + '. ' + r; }).join('\n'),
         user: 'Suggest practical, measurable interventions for each criterion below target. These are suggestions for the clinical team to consider, not recommendations. Context JSON:\n' + JSON.stringify({
-          aim: project.aim || null,
+          aim: DA.ai.settings().includeNarrative ? project.aim || null : undefined,   // narrative: only when switched on in Settings
           baseline: { cycle: b.cycleLabel, completed: b.completed, criteria: b.rows.map(function (r, i) { return { ref: 'C' + (i + 1), name: r.name, target: r.target, compliancePct: round(r.compliance, 1), compliant: r.met, eligible: r.denominator, achieved: r.achieved }; }) }
         })
       },

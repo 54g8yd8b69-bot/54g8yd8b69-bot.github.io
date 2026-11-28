@@ -921,9 +921,29 @@ export class DentalCase {
     const man = entries.find((e) => e.name === 'case.json'); if (!man) throw new Error('That zip is not a Notile case file (no case.json inside).');
     const j = JSON.parse(new TextDecoder().decode(man.data)); if (j.format !== 'notile-case') throw new Error('That zip is not a Notile case file.');
     const c = new DentalCase(); c.meta = { format: j.format, version: j.version, frame: j.frame || 'LPS-mm', created: j.created, modified: j.modified, app: j.app || '' }; c.data = j.data || {};
-    for (const it of j.items || []) { const f = entries.find((e) => e.name === it.file); if (!f) continue; c.items.push(new CaseItem({ id: it.id, role: it.role, name: it.name, bytes: f.data, matrix: new THREE.Matrix4().fromArray(it.matrix), meta: it.meta || {} })); }
+    // every item the case declares must be there and readable before anything is handed back: a case with a mesh missing is
+    // refused whole (naming what is missing), so whatever case was open stays as it was — never opened as a smaller case
+    const missing = [], bad = [];
+    for (const it of j.items || []) {
+      const f = it && typeof it.file === 'string' ? entries.find((e) => e.name === it.file) : null, what = caseRoleName(it && it.role);
+      if (!f || !f.data || !f.data.length) { missing.push({ role: it && it.role, file: it && it.file, what }); continue; }
+      const head = new TextDecoder().decode(f.data.subarray(0, Math.min(f.data.length, 3))), m = it.matrix;
+      if (head !== 'ply' || !(Array.isArray(m) && m.length === 16 && m.every(Number.isFinite))) { bad.push({ role: it.role, file: it.file, what }); continue; }
+      c.items.push(new CaseItem({ id: it.id, role: it.role, name: it.name, bytes: f.data, matrix: new THREE.Matrix4().fromArray(m), meta: it.meta || {} }));
+    }
+    if (missing.length || bad.length) {
+      const list = (a) => a.map((x) => x.what).join(', '), e = new Error(`This case file is incomplete, so it was not opened: ${missing.length ? `the ${list(missing)} ${missing.length > 1 ? 'are' : 'is'} missing from it` : ''}${missing.length && bad.length ? ', and ' : ''}${bad.length ? `the ${list(bad)} cannot be read` : ''}.`);
+      e.missing = missing; e.unreadable = bad; throw e;
+    }
     return c;
   }
+}
+/** what an item of a case is, in words (for messages: never the item's name, which may be a file name) */
+export function caseRoleName(role) {
+  const r = String(role || ''), m = /^(upper|lower)-(.+)$/.exec(r), KIND = { scan: 'scan', model: 'model' };
+  if (m) return `${m[1]} ${KIND[m[2]] || m[2].replace(/-/g, ' ')}`;
+  if (r === 'cbct-replica') return 'CBCT tooth replica';
+  return r ? r.replace(/-/g, ' ') : 'a mesh';
 }
 /** Was this File a case zip? (cheap check by name; fromBlob gives the real answer) */
 export const looksLikeCase = (file) => /\.zip$/i.test(file.name || '');

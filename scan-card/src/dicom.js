@@ -60,7 +60,7 @@ const KEEP = {
   0x00281052: ['intercept', 'N'], 0x00281053: ['slope', 'N'], 0x3004000C: ['frameOffsets', 'N'],
 };
 // sequences that are opened (the functional groups of multi-frame files); every other sequence is stepped over
-const SEQ = { 0x52009229: 'shared', 0x52009230: 'perFrame', 0x00209113: 'planePosition', 0x00209116: 'planeOrientation', 0x00289110: 'pixelMeasures', 0x00289145: 'pixelValue' };
+const SEQ = { 0x52009229: 'shared', 0x52009230: 'perFrame', 0x00209113: 'planePosition', 0x00209116: 'planeOrientation', 0x00289110: 'pixelMeasures', 0x00289145: 'pixelValue', 0x00283000: 'modalityLut' };   // (modalityLut: only that there is one — it is not applied, and the reader says so)
 /** the most voxels a volume may have (an Int16Array of this many is 1.2 GB) */
 export const MAX_VOXELS = 600e6;
 const LONG_VR = new Set(['OB', 'OW', 'OF', 'SQ', 'UT', 'UN', 'OD', 'OL', 'UC', 'UR', 'OV', 'SV', 'UV']);
@@ -403,6 +403,14 @@ export async function looksLikeZip(file) { if (!file.slice) return false; const 
 // ───────────────────────────── series ─────────────────────────────
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 const tick = () => new Promise((r) => setTimeout(r, 0));
+/** a checksum of bytes (FNV-1a; seed: a second, independent one) */
+function sumBytes(u8, seed = 2166136261) { let h = seed >>> 0; for (let i = 0; i < u8.length; i++) { h ^= u8[i]; h = Math.imul(h, 16777619); } return h >>> 0; }
+/** a file's whole content as a digest: SHA-256 where the browser offers it, otherwise two independent 32-bit checksums and the size */
+async function fileDigest(file) {
+  const buf = await file.arrayBuffer();
+  try { if (globalThis.crypto && crypto.subtle && crypto.subtle.digest) return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)), (b) => b.toString(16).padStart(2, '0')).join(''); } catch (_) {}
+  const u8 = new Uint8Array(buf); return `${u8.length}:${sumBytes(u8)}:${sumBytes(u8, 0x811c9dc5 ^ 0x5bd1e995)}`;
+}
 /** The technical header of a file, reading no more of it than needed. → header (without its bytes) | null */
 async function readHeader(file) {
   let n = 1 << 16;
@@ -410,7 +418,7 @@ async function readHeader(file) {
     const whole = !file.slice || n >= file.size, buf = whole ? await file.arrayBuffer() : await file.slice(0, n).arrayBuffer();
     const h = await parseDicom(buf, { partial: !whole });
     if (h && h.truncated) { if (whole) return null; n *= 8; continue; }
-    if (h) { h.bytes = null; h.whole = whole; }
+    if (h) { h.bytes = null; h.whole = whole; h.fileSize = file.size != null ? file.size : buf.byteLength; h.headSum = sumBytes(new Uint8Array(buf, 0, Math.min(65536, buf.byteLength))); }
     return h;
   }
 }
@@ -418,25 +426,36 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const okVec = (v, n) => Array.isArray(v) && v.length === n && v.every(Number.isFinite);
 /**
- * scanSeries(files, onProgress(done, total)) → { series:[{ id, modality, rows, cols, count, compression, reason, date, items }], skipped }
- * Files that are not DICOM images are passed over. The largest readable series comes first. Nothing identifying is kept.
+ * scanSeries(files, onProgress(done, total)) → { series:[{ id, modality, rows, cols, count, compression, reason, date, items, duplicates }], skipped, duplicates }
+ * Files that are not DICOM images are passed over. A file that is a byte-for-byte copy of another one chosen (the same file
+ * under another name, or chosen twice) is read once: it is counted in duplicates (and in its series' duplicates), not offered
+ * as a scan of its own. Distinct files are all kept — distinct slices of a series, and distinct scans even of the same size.
+ * The largest readable series comes first. Nothing identifying is kept.
  */
 export async function scanSeries(files, onProgress) {
-  const map = new Map(); let skipped = 0, last = 0;
+  const got = []; let skipped = 0, last = 0;
   for (let i = 0; i < files.length; i++) {
     const f = files[i]; let h = null;
     try { h = await readHeader(f); } catch (_) { h = null; }
-    if (!h) skipped++;
-    else {
-      const iop = okVec(h.iop, 6) ? h.iop.map((v) => Math.round(v * 100)).join(',') : '', key = hash(`${h.seriesUid || ''}|${h.rows}x${h.cols}|${iop}|${h.ts}|${h.frames > 1 ? i : ''}`);
-      delete h.seriesUid;                                          // only its hash was needed
-      let s = map.get(key); if (!s) map.set(key, s = { id: key, modality: /^[A-Z]{2,4}$/.test(h.modality || '') ? h.modality : '', rows: h.rows, cols: h.cols, count: 0, ts: h.ts, compression: tsInfo(h.ts).name, reason: unsupported(h), date: /^\d{8}$/.test(h.studyDate || '') ? h.studyDate : '', items: [] });
-      s.items.push({ file: f, h }); s.count += h.frames;
-    }
+    if (!h) skipped++; else got.push({ f, h, i });
     if (onProgress && (i - last >= 16 || i === files.length - 1)) { last = i; onProgress(i + 1, files.length); await tick(); }
   }
+  // copies: files of the same size whose first 64 kB match are compared whole (a digest of each); the first of a set is kept
+  const cand = new Map(); for (const g of got) { const k = `${g.h.fileSize}|${g.h.headSum}`; if (!cand.has(k)) cand.set(k, []); cand.get(k).push(g); }
+  let duplicates = 0;
+  for (const list of cand.values()) { if (list.length < 2) continue; const seen = new Map(); for (const g of list) { let d; try { d = await fileDigest(g.f); } catch (_) { continue; } const first = seen.get(d); if (first) { g.copyOf = first; duplicates++; } else seen.set(d, g); } }
+  const map = new Map(), sOf = new Map();
+  for (const g of got) {
+    const { f, h, i } = g; if (g.copyOf) continue;
+    const iop = okVec(h.iop, 6) ? h.iop.map((v) => Math.round(v * 100)).join(',') : '', key = hash(`${h.seriesUid || ''}|${h.rows}x${h.cols}|${iop}|${h.ts}|${h.frames > 1 ? i : ''}`);
+    delete h.seriesUid;                                            // only its hash was needed
+    let s = map.get(key); if (!s) map.set(key, s = { id: key, modality: /^[A-Z]{2,4}$/.test(h.modality || '') ? h.modality : '', rows: h.rows, cols: h.cols, count: 0, ts: h.ts, compression: tsInfo(h.ts).name, reason: unsupported(h), date: /^\d{8}$/.test(h.studyDate || '') ? h.studyDate : '', items: [], duplicates: 0 });
+    s.items.push({ file: f, h }); s.count += h.frames; sOf.set(g, s);
+  }
+  for (const g of got) if (g.copyOf) { let o = g.copyOf; while (o.copyOf) o = o.copyOf; const s = sOf.get(o); if (s) s.duplicates++; }
+  for (const g of got) { delete g.h.headSum; }
   const series = [...map.values()].sort((a, b) => (!!a.reason - !!b.reason) || (b.count * b.rows * b.cols - a.count * a.rows * a.cols));
-  return { series, skipped };
+  return { series, skipped, duplicates };
 }
 
 /**
@@ -492,13 +511,25 @@ export async function loadVolume(series, onProgress) {
   const nz = slices.length; if (nz < 2) throw new Error('Only one slice was found: a CBCT volume needs the whole series.');
   if (nx * ny * nz > MAX_VOXELS) throw new Error(`This scan is too large to open here (${Math.round(nx * ny * nz / 1e6)} million voxels; the limit is ${MAX_VOXELS / 1e6} million).`);
   let data; try { data = new Int16Array(nx * ny * nz); } catch (_) { throw new Error('Not enough memory to open this scan on this device: close other tabs and try again, or use a computer with more memory.'); }
-  // values: stored × slope + intercept, kept as 16-bit signed numbers (with one shift for the whole volume if they would not fit)
-  const pv0 = (h0.shared && h0.shared[0] && h0.shared[0].pixelValue && h0.shared[0].pixelValue[0]) || {};
-  const rescale = (h) => { const s = Number.isFinite(h.slope) ? h.slope : Number.isFinite(pv0.slope) ? pv0.slope : 1, b = Number.isFinite(h.intercept) ? h.intercept : Number.isFinite(pv0.intercept) ? pv0.intercept : 0; return [s || 1, b]; };
+  // values: stored × slope + intercept (DICOM PS3.3 C.8.15.3.10), kept as 16-bit signed numbers (with one shift for the whole
+  // volume if they would not fit). The transform is each frame's own: in an enhanced (functional-group) file its Pixel Value
+  // Transformation (0028,9145) in the per-frame group if it has one there, else the one in the group shared by all frames; in
+  // a classic file the Rescale Slope and Intercept of the file. It is looked up for the frame a slice came from, so it stays
+  // with that frame's pixels however the slices are sorted (and a later flipStack moves values that are already right).
+  const okN = Number.isFinite, pvOf = (o) => (o && o.pixelValue && o.pixelValue[0]) || null, calib = { slope0: false, partial: false, lut: false, from: new Set() };
+  const rescale = (h, f = 0) => {
+    const own = pvOf(h.perFrame && h.perFrame[f]), sh = pvOf(h.shared && h.shared[0]); let src = null, from = 'none';
+    if (own && (okN(own.slope) || okN(own.intercept))) { src = own; from = 'frame'; } else if (sh && (okN(sh.slope) || okN(sh.intercept))) { src = sh; from = 'shared'; } else if (okN(h.slope) || okN(h.intercept)) { src = h; from = 'file'; }
+    if (from !== 'frame' && h.perFrame && h.perFrame.some((p) => { const q = pvOf(p); return q && (okN(q.slope) || okN(q.intercept)); })) calib.partial = true;   // some frames have their own, this one has not
+    calib.from.add(from); let sl = src && okN(src.slope) ? src.slope : 1; const b = src && okN(src.intercept) ? src.intercept : 0;
+    if (sl === 0) { calib.slope0 = true; sl = 1; }
+    return [sl, b];
+  };
+  for (const it of series.items) { const h = it.h; if (h.modalityLut || (h.shared && h.shared[0] && h.shared[0].modalityLut) || (h.perFrame && h.perFrame.some((p) => p && p.modalityLut))) calib.lut = true; }
   // Most scans fit 16 signed bits as they are. Whether this one does is judged from the values of its middle slice (not from
   // what its bits could hold: a 16-bit unsigned CT with an intercept of −1024 could reach 64511 but never does). If they do not
   // fit, one shift is taken off the whole volume (value = data + shift) and anything still outside is clipped, with a warning.
-  const mid = slices[slices.length >> 1], [sm, bm] = rescale(mid.it.h); let shift = 0;
+  const mid = slices[slices.length >> 1], [sm, bm] = rescale(mid.it.h, mid.f); let shift = 0;
   try {
     const hm = mid.it.h.pixel.encapsulated || mid.it.h.frames === 1 || !mid.it.file.slice ? await parseDicom(await mid.it.file.arrayBuffer()) : null;
     let raw; if (hm) raw = await frameReader(hm)(mid.f); else { const fl = mid.it.h.rows * mid.it.h.cols * (mid.it.h.bitsAllocated / 8), off = mid.it.h.pixel.offset + mid.f * fl; raw = await frameReader({ ...mid.it.h, frames: 1, bytes: new Uint8Array(await mid.it.file.slice(off, off + fl).arrayBuffer()), pixel: { offset: 0, length: fl, encapsulated: false } })(0); }
@@ -506,8 +537,8 @@ export async function loadVolume(series, onProgress) {
     if (a < -32000 || b > 32000) shift = Math.round((a + b) / 2);
   } catch (_) { shift = 0; }
   let min = 32767, max = -32768, clipped = false, done = 0;
-  const put = (k, raw, h) => {
-    const [s, b] = rescale(h), o = k * nx * ny, n = nx * ny, add = b - shift;
+  const put = (k, raw, h, f) => {
+    const [s, b] = rescale(h, f), o = k * nx * ny, n = nx * ny, add = b - shift;
     if (s === 1 && Number.isInteger(add)) for (let i = 0; i < n; i++) { let v = raw[i] + add; if (v > 32767) { v = 32767; clipped = true; } else if (v < -32768) { v = -32768; clipped = true; } data[o + i] = v; if (v < min) min = v; if (v > max) max = v; }
     else for (let i = 0; i < n; i++) { let v = Math.round(raw[i] * s + add); if (v > 32767) { v = 32767; clipped = true; } else if (v < -32768) { v = -32768; clipped = true; } data[o + i] = v; if (v < min) min = v; if (v > max) max = v; }
   };
@@ -521,18 +552,23 @@ export async function loadVolume(series, onProgress) {
       for (let a = 0; a < list.length;) {
         let b = a; while (b + 1 < list.length && list[b + 1][0] === list[b][0] + 1 && b - a < 15) b++;
         const off = h.pixel.offset + list[a][0] * frameLen, buf = new Uint8Array(await file.slice(off, off + (b - a + 1) * frameLen).arrayBuffer());
-        for (let q = a; q <= b; q++) { const rd = frameReader({ ...hh, bytes: buf, pixel: { offset: (q - a) * frameLen, length: frameLen, encapsulated: false } }); put(list[q][1], await rd(0), h); }
+        for (let q = a; q <= b; q++) { const rd = frameReader({ ...hh, bytes: buf, pixel: { offset: (q - a) * frameLen, length: frameLen, encapsulated: false } }); put(list[q][1], await rd(0), h, list[q][0]); }
         done += b - a + 1; a = b + 1; if (onProgress) { onProgress(done, nz); await tick(); }
       }
       continue;
     }
     const full = await parseDicom(await file.arrayBuffer()); if (!full) throw new Error('A file of the series could not be read.');
     const rd = frameReader(full);
-    for (const [f, k] of list) { put(k, await rd(f), h); done++; if (onProgress && (done % 8 === 0 || done === nz)) { onProgress(done, nz); await tick(); } }
+    for (const [f, k] of list) { put(k, await rd(f), h, f); done++; if (onProgress && (done % 8 === 0 || done === nz)) { onProgress(done, nz); await tick(); } }
   }
   if (clipped) warnings.push('Some values were outside the range that can be shown and were clipped.');
+  // calibration this reader cannot apply is said plainly: the values shown may then not be CT numbers
+  if (calib.lut) warnings.push('The files turn stored values into CT numbers with a lookup table, which is not read here: the values shown are the stored ones, so grey levels, thresholds and any value read off the scan may be wrong.');
+  if (calib.slope0) warnings.push('A rescale slope of 0 was found and ignored (taken as 1): the values shown may not be CT numbers.');
+  if (calib.partial) warnings.push('Some frames carry a value transform of their own and others do not: those without were taken with the shared or file-wide one, so their values may not match.');
   let vol = { data, dims: [nx, ny, nz], spacing: [sx, sy, sz], origin: slices[0].ipp ? slices[0].ipp.slice() : [0, 0, 0], min, max, shift, modality: series.modality, date: series.date, compression: series.compression, warnings };
   if (guessed) vol.guessed = true;
+  vol.calibration = calib.from.has('frame') ? 'per frame' : calib.from.has('shared') ? 'shared' : calib.from.has('file') ? 'file' : 'none';
   vol = reorient(vol, [R, C, Nn]);
   return vol;
 }

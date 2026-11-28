@@ -8,9 +8,12 @@
  *                             rules, context, constraints }
  * Response 200              { text, provider?, model? }
  *
- * Context is minimised: aggregate results only — no case records, case references,
- * free-text answers, or names of staff.
- * When no backend is configured, nothing is sent and the UI says so plainly.
+ * Off by default. Nothing is sent until the user switches the assistant on, enters an endpoint and presses a send
+ * button; each send shows, at the button, the endpoint and exactly what the request carries (describeContext).
+ * Results go as aggregates only — no case records, case references or free-text answers from the case forms, and
+ * none of the audit's own name fields. Text the user typed into the report (the current section, approved action-plan
+ * items, QI interventions and PDSA notes, their instructions) is sent as written. The audit narrative (question,
+ * background, aim, objectives, and a QI project's aim) is sent only when the user switches it on in Settings.
  */
 DA.ai = (function () {
   const U = DA.utils;
@@ -75,6 +78,13 @@ DA.ai = (function () {
     return !!(c.enabled && c.endpoint && !endpointProblem(c.endpoint));
   }
 
+  /** where a request goes: the endpoint exactly as configured (without any query string), and the provider behind it */
+  function destination() {
+    const c = settings();
+    let u; try { u = new URL(c.endpoint); } catch (e) { return null; }
+    return { url: u.origin + u.pathname, host: u.host, provider: c.provider === 'openai' ? 'OpenAI' : 'Anthropic Claude' };
+  }
+
   function statusText() {
     const c = settings();
     if (!c.enabled) return 'AI assistant is switched off. No audit data is sent anywhere.';
@@ -135,7 +145,7 @@ DA.ai = (function () {
       const q = s.qi;
       const ref = function (name) { const i = s.criteria.findIndex(function (x) { return x.name === name; }); return i >= 0 ? 'C' + (i + 1) : name; };
       ctx.qualityImprovement = {
-        aim: q.project ? q.project.aim || null : null,
+        aim: c.includeNarrative && q.project ? q.project.aim || null : undefined,   // narrative: only when switched on
         baseline: q.baseline ? { cycle: q.baseline.cycleLabel, completed: q.baseline.completed, compliancePct: round(q.baseline.overall.compliance), criteria: q.baseline.rows.map(function (r) { return { ref: ref(r.name), compliant: r.met, eligible: r.denominator, compliancePct: round(r.compliance), target: r.target, achieved: r.achieved }; }) } : null,
         comparison: q.comparison ? {
           from: q.comparison.aLabel, to: q.comparison.bLabel, completedFrom: q.comparison.a.completed, completedTo: q.comparison.b.completed,
@@ -181,21 +191,38 @@ DA.ai = (function () {
     };
   }
 
-  /** Human-readable list of what would be transmitted (shown before sending). */
+  /** What a request built from this context carries, field group by field group (shown at the send buttons; it follows
+   *  buildContext and buildRequest — tests/dentalaudit-ai.js checks the two against each other). */
   function describeContext(ctx) {
+    const m = ctx.audit.methodology, r = ctx.results, nv = r.numeric.length + r.categorical.length, q = ctx.qualityImprovement;
     return [
-      'Audit title, project type, specialty and department',
-      ctx.audit.criteria.length + ' criteria (name, target, measurement method, reference source)',
-      ctx.audit.question !== undefined ? 'Audit question, background, aim and objectives' : 'No narrative text (switched off in settings)',
-      'Methodology summary (design, sampling, collection methods, month range)',
-      'Aggregate results only: totals and per-criterion counts and percentages',
-      ctx.results.numeric.length || ctx.results.categorical.length ? 'Summary statistics for ' + (ctx.results.numeric.length + ctx.results.categorical.length) + ' form variables' : null,
-      ctx.actionPlan.length ? ctx.actionPlan.length + ' approved actions (no names)' : null,
-      ctx.section ? 'Current text of “' + ctx.section.title + '”' : null,
-      ctx.qualityImprovement ? 'Quality improvement summary: baseline and re-audit percentages, intervention titles and PDSA outcomes (no names)' : null
+      'The task, the assistant rules and the report type, length and revision',
+      'Audit title, project type, specialty, department and cycle',
+      ctx.audit.criteria.length + ' criteri' + (ctx.audit.criteria.length === 1 ? 'on' : 'a') + ': name, target, measurement method and reference source',
+      ctx.audit.references.length ? ctx.audit.references.length + ' reference' + (ctx.audit.references.length === 1 ? '' : 's') + ' from the report’s reference list' : null,
+      ctx.audit.question !== undefined ? 'Audit narrative (switched on in Settings): question, background, aim and objectives' + (q && q.aim !== undefined ? ', and the QI project’s aim' : '') : null,
+      m ? 'Methodology: design, sampling, target sample, collection methods and month range' + (m.inclusion.length || m.exclusion.length ? ', with the inclusion and exclusion criteria as written' : '') : null,
+      'Aggregate results only: totals, and counts and percentages for each criterion' + (r.previousCycle ? ', for this cycle and the previous one' : ''),
+      nv ? 'Summary statistics for ' + nv + ' form question' + (nv === 1 ? '' : 's') + ' (counts and averages; choice questions with their options)' : null,
+      ctx.actionPlan.length ? ctx.actionPlan.length + ' approved action-plan item' + (ctx.actionPlan.length === 1 ? '' : 's') + ': issue, intervention, success measure and status, as written' : null,
+      ctx.section ? 'The current text of “' + ctx.section.title + '”, as written (up to 6,000 characters)' : null,
+      q ? 'Quality improvement: baseline and re-audit figures, interventions (title, change, success measure, status) and PDSA cycles (change, prediction, results, learning, decision), as written' : null,
+      'Whatever is in the instructions box when you press a button'
     ].filter(Boolean);
   }
-  const NOT_SENT = ['Case records, case references or individual answers', 'Free-text responses from case forms', 'Names of the audit lead, collaborators, author or reviewer', 'Institution name', 'Any API key (keys live only on your server)'];
+  /** what a request never carries (and the narrative, when it is switched off) */
+  function describeNotSent(ctx) {
+    return [
+      'Case records, case references and individual answers',
+      'Free-text answers from the case forms',
+      'The names in the audit’s own fields (lead, collaborators, author, reviewer) and the institution',
+      ctx && ctx.audit.question === undefined ? 'The audit narrative — question, background, aim and objectives (switched off in Settings)' : null,
+      'Any API key (keys live only on your server)'
+    ].filter(Boolean);
+  }
+  const NOT_SENT = describeNotSent(null);
+  /** typed text goes as written: shown with the list */
+  const TYPED_NOTE = 'Text you typed goes exactly as written, so keep patient and staff details out of it.';
 
   /* ---------- Transport ---------- */
   async function post(payload) {
@@ -277,8 +304,8 @@ DA.ai = (function () {
   }
 
   return {
-    SCHEMA, RULES, ACTIONS, NOT_SENT,
-    settings, isConfigured, statusText, endpointProblem,
-    buildContext, buildRequest, describeContext, request, testConnection, verifyNumbers, textToHtml, plain, post
+    SCHEMA, RULES, ACTIONS, NOT_SENT, TYPED_NOTE,
+    settings, isConfigured, statusText, endpointProblem, destination,
+    buildContext, buildRequest, describeContext, describeNotSent, request, testConnection, verifyNumbers, textToHtml, plain, post
   };
 })();

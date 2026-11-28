@@ -1,8 +1,8 @@
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');   // BROWSER=webkit: the same run in WebKit (Safari's engine)
 const file = 'file://' + process.argv[2];
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
-  const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined }); const p = await b.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const b = process.env.BROWSER === 'webkit' ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined }); const p = await b.newPage({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await p.goto(file);

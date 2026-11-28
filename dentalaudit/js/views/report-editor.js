@@ -358,21 +358,31 @@ DA.views.reportEditor = (function () {
         (lock || sec.key === 'references' || sec.key === 'actionplan' ? '' : '<button class="btn btn--secondary btn--sm" data-regen="' + sec.key + '">' + ui.icon('refresh', 14) + 'Regenerate from audit data</button>') + '</div>' +
 
       '<div class="as-card as-card--ai"><h5>' + ui.icon('fStar', 13) + 'AI assistant</h5>' +
-        (conf ? '<p class="as-status is-on">' + ui.icon('check', 13) + U.esc(AI.statusText()) + '</p>'
-              : '<div class="as-off"><strong>AI backend not configured</strong><p>The assistant needs a secure server that you host, which holds the API key and talks to the AI provider. Until one is set up, no AI responses are available and no audit data leaves this browser.</p><a class="btn btn--secondary btn--sm" href="#/settings">' + ui.icon('settings', 14) + 'Configure AI backend</a></div>') +
+        (conf ? '<p class="as-status is-on">' + ui.icon('check', 13) + U.esc(AI.statusText()) + '</p>' + sendToHtml(ctx)
+              : '<div class="as-off"><strong>AI backend not configured</strong><p>The assistant is off. It needs a secure server that you host, which holds the API key and talks to the AI provider. Until you switch it on and set one up, nothing is sent and no audit data leaves this browser.</p><a class="btn btn--secondary btn--sm" href="#/settings">' + ui.icon('settings', 14) + 'AI settings</a></div>') +
         '<div class="as-actions">' + actions.map(function (a) {
-          return '<button class="as-action" data-ai="' + a.key + '"' + (lock || !conf || s.busy ? ' disabled' : '') + ' title="' + (conf ? '' : 'Configure a secure AI backend to use this') + '">' + ui.icon(a.icon, 14) + '<span>' + a.label + '</span></button>';
+          return '<button class="as-action" data-ai="' + a.key + '"' + (lock || !conf || s.busy ? ' disabled' : '') + ' title="' + (conf ? 'Sends a request to ' + U.esc(AI.destination().url) : 'Configure a secure AI backend to use this') + '">' + ui.icon(a.icon, 14) + '<span>' + a.label + '</span></button>';
         }).join('') + '</div>' +
-        '<label class="field"><span class="field__label">Custom instructions or question</span><textarea class="textarea input--sm" id="ai-instr" rows="2" placeholder="Instructions, or a question about this audit (e.g. Which criterion had the largest shortfall?)"' + (lock || !conf ? ' disabled' : '') + '></textarea></label>' +
+        '<label class="field"><span class="field__label">Custom instructions or question</span><textarea class="textarea input--sm" id="ai-instr" rows="2" placeholder="Instructions, or a question about this audit (e.g. Which criterion had the largest shortfall?)"' + (lock || !conf ? ' disabled' : '') + '></textarea>' + (conf ? '<span class="field__hint">Sent with whichever button you press.</span>' : '') + '</label>' +
         '<button class="btn btn--primary btn--sm as-send" data-ai="custom"' + (lock || !conf || s.busy ? ' disabled' : '') + '>' + (s.busy ? '<span class="spinner"></span>Waiting for response…' : ui.icon('arrowRight', 14) + 'Send custom request') + '</button>' +
-        '<details class="as-data"><summary>' + ui.icon('shield', 13) + 'What would be sent</summary>' +
-          '<p><strong>Included</strong></p><ul>' + AI.describeContext(ctx).map(function (x) { return '<li>' + U.esc(x) + '</li>'; }).join('') + '</ul>' +
-          '<p><strong>Never sent</strong></p><ul>' + AI.NOT_SENT.map(function (x) { return '<li>' + U.esc(x) + '</li>'; }).join('') + '</ul>' +
-          '<button class="link-btn small" data-act="show-payload">View the exact request</button></details>' +
+        (conf ? '' : '<details class="as-data"><summary>' + ui.icon('shield', 13) + 'What it would send if switched on</summary>' + sentListsHtml(ctx) + '</details>') +
       '</div>' +
       (s.ai ? aiResultHtml() : '') +
       '<div class="as-rules"><h5>' + ui.icon('shield', 13) + 'Assistant rules</h5><ol>' + AI.RULES.slice(0, 8).map(function (r) { return '<li>' + U.esc(r) + '</li>'; }).join('') + '</ol></div>' +
     '</div>';
+  }
+
+  /** at the send buttons: where a request goes and what it carries (AI.describeContext follows the request builder) */
+  function sendToHtml(ctx) {
+    const d = AI.destination();
+    return '<div class="as-sendto" id="ai-sendto"><p><strong>Each button below sends a request to</strong> <code class="as-sendto__url">' + U.esc(d.url) + '</code>' +
+      ' — your backend, which passes it to ' + U.esc(d.provider) + '.</p>' + sentListsHtml(ctx, true) + '</div>';
+  }
+  function sentListsHtml(ctx, open) {
+    return '<p><strong>It includes</strong></p><ul class="as-sent" data-sent>' + AI.describeContext(ctx).map(function (x) { return '<li>' + U.esc(x) + '</li>'; }).join('') + '</ul>' +
+      '<p class="muted small">' + U.esc(AI.TYPED_NOTE) + '</p>' +
+      '<details class="as-data"' + (open ? '' : ' open') + '><summary>' + ui.icon('shield', 13) + 'Never sent</summary><ul data-not-sent>' + AI.describeNotSent(ctx).map(function (x) { return '<li>' + U.esc(x) + '</li>'; }).join('') + '</ul></details>' +
+      '<button class="link-btn small" data-act="show-payload">View the exact request</button>';
   }
 
   function aiResultHtml() {
@@ -886,7 +896,7 @@ DA.views.reportEditor = (function () {
     captureAll();
     const p = AI.buildRequest('improve_writing', s.draft, s.active, '');
     ui.modal({
-      title: 'Request preview', subtitle: 'Exactly what would be sent to your AI backend for this section. No API key is included — the backend adds it server-side.', size: 'wide', confirmLabel: 'Close', cancelLabel: 'Copy JSON',
+      title: 'Request preview', subtitle: 'Exactly what would be sent to ' + (AI.destination() ? AI.destination().url : 'your AI backend') + ' for this section (with whatever is in the instructions box added). No API key is included — the backend adds it server-side.', size: 'wide', confirmLabel: 'Close', cancelLabel: 'Copy JSON',
       body: '<pre class="payload">' + U.esc(JSON.stringify(p, null, 2)) + '</pre>',
       onOpen: function (form) {
         form.querySelector('.modal__foot .btn--ghost').addEventListener('click', function (e) {

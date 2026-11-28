@@ -143,6 +143,49 @@ def shim(app_id, lazy):
             "if(h&&h.charAt(0)==='/'&&h.charAt(1)!=='/'){e.preventDefault();e.stopPropagation();P.SUITE.go(h)}},true);}catch(_){}})();<\\/script>\n").replace('<\\/script>', '</script>')
 
 
+def bundle_c3d(app_id, html, base):
+    """Chrome Card's 3D page is a JSON string inside its page (between /*C3D_SRC_START*/ and /*C3D_SRC_END*/). It finds its modules
+    (Three.js, its add-ons, three-mesh-bvh) through an import map of paths on the site, which the single file does not have: each module it
+    imports goes into that map as a data: URL instead. A module whose own imports are not bare names (which the map resolves) cannot work
+    from a data: URL, so the build stops on one rather than shipping a viewer that cannot start."""
+    if '/*C3D_SRC_START*/' not in html:
+        return html
+    i = html.index('/*C3D_SRC_START*/') + len('/*C3D_SRC_START*/')
+    m = re.match(r'\s*("(?:\\.|[^"\\])*")', html[i:], re.S)
+    if not m:
+        sys.exit(f'{app_id}: the embedded 3D page could not be read')
+    src = json.loads(m.group(1))
+    mm = re.search(r'(<script[^>]*type=["\']importmap["\'][^>]*>)([\s\S]*?)(</script>)', src, re.I)
+    if not mm:
+        sys.exit(f'{app_id}: the embedded 3D page has no import map')
+    imap = json.loads(mm.group(2))['imports']
+    stmt = re.compile(r'(?m)^\s*(?:import|export)\b[^;]*?\bfrom\s*[\'"]([^\'"]+)[\'"]|^\s*import\s*[\'"]([^\'"]+)[\'"]')
+    want = [x[0] or x[1] for x in stmt.findall(''.join(s for s in re.findall(r'<script\b[^>]*type=["\']module["\'][^>]*>([\s\S]*?)</script>', src, re.I)))]
+    out, seen = {}, set()
+    while want:
+        spec = want.pop()
+        if spec in seen:
+            continue
+        seen.add(spec)
+        keys = [k for k in imap if k == spec or (k.endswith('/') and spec.startswith(k))]
+        if not keys:
+            sys.exit(f'{app_id}: the 3D page imports {spec}, which its import map does not name')
+        k = max(keys, key=len)
+        p = resolve(imap[k] + spec[len(k):], base)
+        if not p:
+            sys.exit(f'{app_id}: 3D module not found: {imap[k] + spec[len(k):]}')
+        js = p.read_text(encoding='utf-8')
+        for dep in (x[0] or x[1] for x in stmt.findall(js)):
+            if dep.startswith(('.', '/')) or ':' in dep:
+                sys.exit(f'{app_id}: {p.name} imports {dep}, which cannot be resolved from a data: URL')
+            want.append(dep)
+        out[spec] = 'data:text/javascript;base64,' + base64.b64encode(js.encode('utf-8')).decode('ascii')
+    src = src[:mm.start(2)] + json.dumps({'imports': out}) + src[mm.end(2):]
+    src = re.sub(r'<link[^>]+href=["\']/fonts/fonts\.css["\'][^>]*>\s*', '', src, flags=re.I)   # (the site's fonts: not in the file; the system's are used)
+    lit = json.dumps(src, ensure_ascii=True).replace('</', '<\\/')
+    return html[:i + m.start(1)] + lit + html[i + m.end(1):]
+
+
 def inline_app(app_id, html_path, opts):
     base = html_path.parent
     html = html_path.read_text(encoding='utf-8')
@@ -179,6 +222,8 @@ def inline_app(app_id, html_path, opts):
 
     # inline <style> blocks may reference fonts/images by URL
     html = re.sub(r'(<style[^>]*>)(.*?)(</style>)', lambda m: m.group(1) + inline_css(m.group(2), base) + m.group(3), html, flags=re.S | re.I)
+
+    html = bundle_c3d(app_id, html, base)   # Chrome Card's 3D viewer and its modules, so it starts with no site and no connection
 
     m = re.search(r'<head[^>]*>', html, flags=re.I)
     if not m:
@@ -269,7 +314,7 @@ html,body{{height:100%}}
 <main id="home">
 {head}
 {nav}
-<p class="offline">Offline copy (built {built}): everything in this one file runs without the internet. Drafts and settings save in this browser on this computer only. ImplantRef's camera scanner is not included in this copy.</p>
+<p class="offline">Offline copy (built {built}): everything in this one file runs without the internet, apart from DentalAudit’s optional AI assistant, which needs a connection to the server you set up. Drafts and settings save in this browser on this computer only. ImplantRef's camera scanner is not included in this copy.</p>
 {footer}
 </main>
 <div id="view" hidden><div id="bar" role="toolbar" aria-label="Apps"></div><div id="frames"><div id="opening" hidden>Opening…</div></div></div>

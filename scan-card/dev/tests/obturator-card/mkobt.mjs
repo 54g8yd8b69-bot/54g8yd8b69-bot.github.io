@@ -14,7 +14,12 @@ import fs from 'fs';
 import * as N from '/home/claude/suite/shared/core.js';
 import * as S from '/home/claude/suite/shared/solid.js';
 const THREE = N.THREE, DATA = '/home/claude/suite/dev/data/';
-const TAPER = 6, CAV = { cx: 17, cy: 4, ax: 7, ay: 10, r: 5, zref: 8, tan: Math.tan(TAPER * Math.PI / 180), cos: Math.cos(TAPER * Math.PI / 180), zroof: 30, roofR: 3, bottom: 3.5, pocketZ: 17, pocketR: 2.5 };
+// NARROW=1 writes a second control instead (obt-narrow-upper.stl, obt-narrow-truth.json): the same arch with a narrow round defect
+// 6.9 mm across at its rim and no pocket — too narrow for a hollow bulb with 2 mm walls (audit F10)
+const NARROW = !!process.env.NARROW, PRE = NARROW ? 'obt-narrow-' : 'obt-';
+const TAPER = 6, CAV = NARROW
+  ? { cx: 17, cy: 4, ax: 3.75, ay: 3.75, r: 3.75, zref: 8, tan: Math.tan(TAPER * Math.PI / 180), cos: Math.cos(TAPER * Math.PI / 180), zroof: 22, roofR: 1.5, bottom: 3.5, pocketZ: 17, pocketR: -1 }
+  : { cx: 17, cy: 4, ax: 7, ay: 10, r: 5, zref: 8, tan: Math.tan(TAPER * Math.PI / 180), cos: Math.cos(TAPER * Math.PI / 180), zroof: 30, roofR: 3, bottom: 3.5, pocketZ: 17, pocketR: 2.5 };
 CAV.pocket = [CAV.cx + CAV.ax - (CAV.pocketZ - CAV.zref) * CAV.tan, CAV.cy, CAV.pocketZ];   // centred on the lateral wall at that height
 const roundI = (a, b, r) => Math.min(-r, Math.max(a, b)) + Math.hypot(Math.max(r + a, 0), Math.max(r + b, 0));
 /** horizontal signed distance to the tapered rounded rectangle, times cos(taper): the true distance to its leaning walls */
@@ -52,9 +57,9 @@ async function main() {
   console.log('defect scan:', defect.indices.length / 3, 'triangles (', nScan, 'from the scan,', nWall, 'cavity wall ), border loops', loops.length, er ? JSON.stringify(er) : '');
   if (process.env.DBG) for (const l of loops.slice(1)) { const v = l.verts[0] * 3, Pp = defect.positions; console.log("hole", l.verts.length, [Pp[v], Pp[v + 1], Pp[v + 2]].map((x) => x.toFixed(2)).join(","), "sdf", sdfCav(Pp[v], Pp[v + 1], Pp[v + 2]).toFixed(3)); }
   if (loops.length !== 1) throw new Error('expected one border loop, got ' + loops.length);
-  fs.writeFileSync(DATA + 'obt-defect-upper.stl', Buffer.from(N.stlBinary(defect, null, 'synthetic maxilla with a defect')));
-  fs.writeFileSync(DATA + 'obt-preop-upper.stl', Buffer.from(N.stlBinary(pre.upper, null, 'synthetic maxilla before surgery')));
-  fs.writeFileSync(DATA + 'obt-lower.stl', Buffer.from(N.stlBinary(pair.lower, null, 'synthetic mandible')));
+  fs.writeFileSync(DATA + (NARROW ? 'obt-narrow-upper.stl' : 'obt-defect-upper.stl'), Buffer.from(N.stlBinary(defect, null, NARROW ? 'synthetic maxilla with a narrow defect' : 'synthetic maxilla with a defect')));
+  if (!NARROW) fs.writeFileSync(DATA + 'obt-preop-upper.stl', Buffer.from(N.stlBinary(pre.upper, null, 'synthetic maxilla before surgery')));
+  if (!NARROW) fs.writeFileSync(DATA + 'obt-lower.stl', Buffer.from(N.stlBinary(pair.lower, null, 'synthetic mandible')));
 
   // ── taps on the rim of the defect: where the original oral surface meets the cavity's side, 18 round it
   const ray = new THREE.Ray(), zOral = (b, x, y) => { ray.origin.set(x, y, -40); ray.direction.set(0, 0, 1); const h = b.raycastFirst(ray, THREE.DoubleSide); return h ? h.point.z : NaN; };
@@ -88,7 +93,7 @@ async function main() {
     teeth: kept.map((t) => ({ fdi: t.fdi, type: t.type, centre: t.centre, tip: t.tip, width: t.width, bl: BL[t.type - 1] })),
     surgical: { cut: cutLine, outline: outline2, side: 'left', teeth: pt.map((t) => ({ fdi: t.fdi, centre: t.centre, tip: t.tip, bl: BL[t.type - 1] })) },
   };
-  fs.writeFileSync(DATA + 'obt-truth.json', JSON.stringify(truth, null, 1));
+  fs.writeFileSync(DATA + PRE + 'truth.json', JSON.stringify(truth, null, 1));
   const rz = rim.map((p) => p[2]); console.log('rim taps', rim.length, 'heights', Math.min(...rz).toFixed(2), '–', Math.max(...rz).toFixed(2), 'mean', (rz.reduce((a, b) => a + b, 0) / rz.length).toFixed(2), '· outline', outline.length, 'taps · surgical outline', outline2.length, 'cut', cutLine.length);
 }
 main().catch((e) => { console.error(e); process.exit(1); });
