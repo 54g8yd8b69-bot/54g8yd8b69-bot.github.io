@@ -944,6 +944,191 @@ export function surfaceField(vol, T, h, lo = null, hi = null) {
   return { F, n, origin: L.slice(), h };
 }
 
+// ── bone, for printing ──
+/**
+ * chamfer3(m, n, target) → Uint16Array: how far each voxel of an n[0]×n[1]×n[2] grid is from the nearest voxel where
+ * m === target (0 there), in thirds of a cell, near enough: 3 to a face neighbour, 4 to an edge one, 5 to a corner one, in two
+ * passes over the grid. Beyond the grid's sides there is nothing (they neither are nor are not the target).
+ */
+export function chamfer3(m, n, target = 0) {
+  const [nx, ny, nz] = n, sl = nx * ny, N = m.length, d = new Uint16Array(N), BIG = 65535;
+  for (let q = 0; q < N; q++) d[q] = m[q] === target ? 0 : BIG;
+  const back = []; for (let dk = -1; dk <= 0; dk++) for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (dk === 0 && (dj > 0 || (dj === 0 && di >= 0))) continue; back.push([di, dj, dk, [3, 4, 5][Math.abs(di) + Math.abs(dj) + Math.abs(dk) - 1]]); }
+  const pass = (sg) => {
+    const O = back.map(([di, dj, dk, w]) => [sg * di, sg * dj, sg * dk, w, sg * (di + nx * dj + sl * dk)]);
+    for (let c = 0; c < nz; c++) { const k = sg > 0 ? c : nz - 1 - c; for (let b = 0; b < ny; b++) { const j = sg > 0 ? b : ny - 1 - b; for (let a = 0; a < nx; a++) { const i = sg > 0 ? a : nx - 1 - a, q = i + nx * j + sl * k; let best = d[q]; if (!best) continue;
+      const inner = i > 0 && i < nx - 1 && j > 0 && j < ny - 1 && k > 0 && k < nz - 1;
+      for (let o = 0; o < O.length; o++) { const e = O[o]; if (!inner) { const ii = i + e[0], jj = j + e[1], kk = k + e[2]; if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue; } const v = d[q + e[4]] + e[3]; if (v < best) best = v; }
+      d[q] = best; } } }
+  };
+  pass(1); pass(-1); return d;
+}
+/**
+ * biteLevel(vol, P) → { p, n, count } | null: the plane the teeth meet in — through the middle of the enamel (the brightest of the
+ * teeth: above the Teeth window's level and a fifth of its width), square to the way it is thinnest (n, pointing up) — or null
+ * where there is too little enamel for it (no teeth, or one arch only and that not clear), or it is tipped more than 35°.
+ */
+export function biteLevel(vol, P = windowPresets(vol)) {
+  const E = P.teeth.l + 0.2 * P.teeth.w, [nx, ny, nz] = vol.dims, d = vol.data, sp = vol.spacing, o = vol.origin, st = Math.max(1, Math.round(0.5 / Math.min(...sp)));
+  const X = []; for (let k = 0; k < nz; k += st) for (let j = 0; j < ny; j += st) { const b = nx * (j + ny * k); for (let i = 0; i < nx; i += st) if (d[b + i] >= E) X.push(o[0] + i * sp[0], o[1] + j * sp[1], o[2] + k * sp[2]); }
+  if (X.length < 900) return null;
+  // the 16 mm deep slab with the most of it (the crowns of both arches; dense bone elsewhere, metal and the like are left out)
+  const z0 = o[2], nb = Math.ceil((nz - 1) * sp[2]) + 2, hist = new Float64Array(nb); for (let q = 2; q < X.length; q += 3) hist[Math.max(0, Math.min(nb - 1, Math.floor(X[q] - z0)))]++;
+  let best = 0, bz = 0, run = 0; for (let b = 0; b < nb; b++) { run += hist[b] - (b >= 16 ? hist[b - 16] : 0); if (run > best) { best = run; bz = b - 15; } }
+  let p = [0, 0, z0 + bz + 8], n = [0, 0, 1], count = 0;
+  const fit = (half) => {   // a plane through what lies within half of the last, square to the way it is thinnest
+    let c = 0; const M = [0, 0, 0], S = new Float64Array(9);
+    for (let q = 0; q < X.length; q += 3) { const x = X[q], y = X[q + 1], z = X[q + 2]; if (Math.abs((x - p[0]) * n[0] + (y - p[1]) * n[1] + (z - p[2]) * n[2]) > half) continue; c++; M[0] += x; M[1] += y; M[2] += z; S[0] += x * x; S[1] += x * y; S[2] += x * z; S[4] += y * y; S[5] += y * z; S[8] += z * z; }
+    if (c < 300) return false; const m = M.map((v) => v / c), C = [[S[0] / c - m[0] * m[0], S[1] / c - m[0] * m[1], S[2] / c - m[0] * m[2]], [0, S[4] / c - m[1] * m[1], S[5] / c - m[1] * m[2]], [0, 0, S[8] / c - m[2] * m[2]]]; C[1][0] = C[0][1]; C[2][0] = C[0][2]; C[2][1] = C[1][2];
+    const tr = C[0][0] + C[1][1] + C[2][2]; let w = n.slice();   // (power iteration on tr·I − C: its largest eigenvector is C's smallest)
+    for (let it = 0; it < 60; it++) { const u = [0, 1, 2].map((r) => tr * w[r] - (C[r][0] * w[0] + C[r][1] * w[1] + C[r][2] * w[2])), l = Math.hypot(...u) || 1; w = u.map((v) => v / l); }
+    if (w[2] < 0) w = w.map((v) => -v); p = m; count = c; n = w[2] >= Math.cos(30 * Math.PI / 180) ? w : [0, 0, 1]; return true; };
+  if (!fit(8)) return null; fit(7); fit(6);
+  return { p, n, count };
+}
+/**
+ * segmentBone(vol, o) → { vol: { origin, spacing, dims } (the grid it was found on), box: { i0, j0, k0, nx, ny, nz }, lab
+ *   (Uint8Array over the box, 1 = bone), lo, hi (patient mm), volume (mm³), pieces (how many there were to choose from),
+ *   kept, h, T, cells } | { error }: the bone (with the teeth in it) as a solid, for printing.
+ * o.T: the threshold (scan units). o.h: the grid, mm (made coarser while it would have more than o.maxCells cells, 16 million;
+ *   the bone is then found again, in the box round what was kept, on a grid as fine as that box allows — up to three times
+ *   over, while the box gets smaller — unless o.refine is false).
+ * o.lo, o.hi: the part of the scan (patient mm) to look in. o.cut: [{ p, r }] balls (patient mm) taken out first, to cut a bridge.
+ * o.keep: taps (patient mm): only the bone joined to them is kept (a tap off the bone takes the bone within 1.5 mm). With none,
+ *   every piece of at least o.minPiece mm³ (50) is kept. o.drop: taps: the bone there is left out — and where it is joined to
+ *   bone that is kept, the two are parted where they meet at their narrowest (see below). o.bite: the biting plane (biteLevel);
+ *   with it, the bone kept is parted in the same way from the other jaw: the upper and lower teeth where they bite together.
+ * o.close (mm, 0.5): the bone kept is grown by this much and shrunk back, which shuts pores and gaps up to about twice as wide
+ *   (where a thin plate reads below the threshold). o.fill (true): what is then shut inside it — the marrow, and canals with no
+ *   way out — is filled, so the model is solid and its surface is only the outside.
+ */
+export function segmentBone(vol, o = {}) {
+  const t0 = Date.now(), [nx0, ny0, nz0] = vol.dims, sp = vol.spacing, org = vol.origin, T = o.T;
+  if (!Number.isFinite(T)) return { error: 'No threshold' };
+  const top = [org[0] + (nx0 - 1) * sp[0], org[1] + (ny0 - 1) * sp[1], org[2] + (nz0 - 1) * sp[2]];
+  const L = [0, 1, 2].map((a) => Math.max(org[a], Math.min(top[a], o.lo ? o.lo[a] : org[a]))), H = [0, 1, 2].map((a) => Math.max(L[a], Math.min(top[a], o.hi ? o.hi[a] : top[a])));
+  if ([0, 1, 2].some((a) => H[a] - L[a] < 1)) return { error: 'The part of the scan to look in is empty: move the cross-hair or choose Everything' };
+  let h = Math.max(o.h || Math.min(...sp), Math.min(...sp) * 0.999); const maxC = o.maxCells || 16e6, count = (hh) => [0, 1, 2].reduce((p, a) => p * (Math.floor((H[a] - L[a]) / hh) + 1), 1); while (count(h) > maxC) h *= 1.1;
+  let f = surfaceField(vol, T, h, L, H); const n = f.n, [nx, ny, nz] = n, sl = nx * ny, N = nx * ny * nz, cell = h * h * h;
+  // (and how bright each point is above the threshold, from nothing at it to full at the cortex's level — o.dense, else the Bone
+  //  window's level plus half its width: where two bones only touch, the blur between them reads just over the threshold)
+  const dense = o.dense ?? T + 600, gl = new Uint8Array(N);
+  let m = new Uint8Array(N); for (let q = 0; q < N; q++) { const v = T - f.F[q]; m[q] = v > T ? 1 : 0; gl[q] = v <= T ? 0 : v >= dense ? 255 : Math.round(255 * (v - T) / (dense - T)); } f = null;
+  const gridOf = (p) => [0, 1, 2].map((a) => Math.round((p[a] - L[a]) / h));
+  // cuts
+  for (const c of o.cut || []) { const g = gridOf(c.p), R = c.r / h, Rc = Math.ceil(R);
+    for (let k = Math.max(0, g[2] - Rc); k <= Math.min(nz - 1, g[2] + Rc); k++) for (let j = Math.max(0, g[1] - Rc); j <= Math.min(ny - 1, g[1] + Rc); j++) for (let i = Math.max(0, g[0] - Rc); i <= Math.min(nx - 1, g[0] + Rc); i++) if ((i - g[0]) ** 2 + (j - g[1]) ** 2 + (k - g[2]) ** 2 <= R * R) m[i + nx * j + sl * k] = 0; }
+  const lab = new Int32Array(N), Q = new Int32Array(N), nb6 = (q, fn) => { const i = q % nx, j = ((q / nx) | 0) % ny, k = (q / sl) | 0; if (i > 0) fn(q - 1); if (i < nx - 1) fn(q + 1); if (j > 0) fn(q - nx); if (j < ny - 1) fn(q + nx); if (k > 0) fn(q - sl); if (k < nz - 1) fn(q + sl); };
+  // what is shut inside the bone, filled (the marrow, where the cortex round it is whole): uses lab as scratch
+  const fillIn = () => { const out = lab; out.fill(0); let qh = 0, qt = 0;
+    for (let q = 0; q < N; q++) { if (m[q]) continue; const i = q % nx, j = ((q / nx) | 0) % ny, k = (q / sl) | 0; if (i === 0 || j === 0 || k === 0 || i === nx - 1 || j === ny - 1 || k === nz - 1) { out[q] = 1; Q[qt++] = q; } }
+    while (qh < qt) { const q = Q[qh++]; nb6(q, (r) => { if (!m[r] && !out[r]) { out[r] = 1; Q[qt++] = r; } }); }
+    for (let q = 0; q < N; q++) if (!m[q] && !out[q]) m[q] = 1; out.fill(0); };
+  // the pieces of bone (joined through a face), numbered in lab → how many
+  const pieces = (ok) => { lab.fill(0); let nl = 0; for (let s = 0; s < N; s++) { if (lab[s] || !ok(s)) continue; nl++; let qh = 0, qt = 0; Q[qt++] = s; lab[s] = nl; while (qh < qt) { const q = Q[qh++]; nb6(q, (r) => { if (!lab[r] && ok(r)) { lab[r] = nl; Q[qt++] = r; } }); } } return nl; };
+  const nearest = (p) => { const g = gridOf(p); let best = -1, bd = Infinity; const R = Math.max(1, Math.round(1.5 / h));
+    for (let k = Math.max(0, g[2] - R); k <= Math.min(nz - 1, g[2] + R); k++) for (let j = Math.max(0, g[1] - R); j <= Math.min(ny - 1, g[1] + R); j++) for (let i = Math.max(0, g[0] - R); i <= Math.min(nx - 1, g[0] + R); i++) { const q = i + nx * j + sl * k; if (!m[q]) continue; const d = (i - g[0]) ** 2 + (j - g[1]) ** 2 + (k - g[2]) ** 2; if (d < bd) { bd = d; best = q; } }
+    return best; };
+  const keepQ = (o.keep || []).map(nearest).filter((q) => q >= 0), dropQ = (o.drop || []).map(nearest).filter((q) => q >= 0);
+  if (o.keep && o.keep.length && !keepQ.length) return { error: 'There is no bone where you tapped at this threshold: tap on the bone, or lower the threshold' };
+  const gq = (q) => [q % nx, ((q / nx) | 0) % ny, (q / sl) | 0];
+  for (const a of dropQ) for (const b of keepQ) { const A = gq(a), B = gq(b); if (Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]) * h < 4) return { error: 'A tap to leave out is right by a tap to keep: tap the bone to leave out further from it' }; }
+  // (o.bite: { p, n, half, part } — the biting plane, through p square to n (patient mm), as biteLevel finds it)
+  const bt = o.bite, bn = bt ? bt.n : null, bc = bt ? bn[0] * (L[0] - bt.p[0]) + bn[1] * (L[1] - bt.p[1]) + bn[2] * (L[2] - bt.p[2]) : 0, sideOf = (q) => { const i = q % nx, j = ((q / nx) | 0) % ny, k = (q / sl) | 0; return bc + h * (bn[0] * i + bn[1] * j + bn[2] * k); };
+  let nl = 0, kept = 0;
+  if (keepQ.length && (bt || dropQ.length)) {
+    // The bone kept and the bone left out are told apart where they meet at their narrowest: each voxel goes to the side that
+    // reaches it along the thickest path (as thick as its thinnest point) — a watershed on the bone's thickness. Two bones
+    // that touch (teeth biting together, a coronoid process grazing the upper jaw) meet at a contact thinner than either.
+    // It starts from the taps — those to keep, those to leave out — and, with the bite, from the crowns of the teeth: the bone
+    // within bite.half (5 mm) of the biting plane and more than bite.part (2.5 mm) from its outside, each piece of it going
+    // with the jaw on its side of the plane (1.5 mm or more on average; the tapped piece with the bone kept) — and from the bone
+    // far beyond the plane on the other side (below).
+    fillIn(); const d = chamfer3(m, n, 0), cls = new Uint8Array(N); let maxD = 0;
+    if (bt) { const eb = Math.round(3 * (bt.part ?? 2.5) / h), bh = bt.half ?? 5, nb = pieces((q) => m[q] && d[q] > eb && Math.abs(sideOf(q)) <= bh), sum = new Float64Array(nb + 1), cnt = new Float64Array(nb + 1), up = new Float64Array(nb + 1);
+      for (let q = 0; q < N; q++) if (lab[q]) { const l = lab[q], sd = sideOf(q); sum[l] += sd; cnt[l]++; if (sd > 0) up[l]++; }
+      const tapped = new Set(keepQ.map((q) => lab[q]).filter(Boolean)), mine = tapped.size ? Math.sign([...tapped].reduce((a, l) => a + sum[l], 0)) : Math.sign(keepQ.reduce((a, q) => a + sideOf(q), 0));
+      // (a crown counts only if nearly all of it — 85% — is on one side: in a scan of one arch only, the plane runs through the
+      //  middle of its crowns)
+      const as = new Uint8Array(nb + 1), vol2 = [0, 0, 0]; for (let l = 1; l <= nb; l++) { const mean = sum[l] / cnt[l], one = Math.max(up[l], cnt[l] - up[l]) >= 0.85 * cnt[l]; as[l] = tapped.has(l) ? 1 : one && Math.abs(mean) >= 1.5 ? (Math.sign(mean) === (mine || -1) ? 1 : 2) : 0; vol2[as[l]] += cnt[l]; }
+      // (and only if there are crowns on both sides — on the fewer side at least a twentieth as much as on the other, and 10 mm³:
+      //  two arches biting together, not one, whose crowns all lean a little to one side of a plane through them)
+      if (Math.min(vol2[1], vol2[2]) * cell < Math.max(10, 0.05 * Math.max(vol2[1], vol2[2]) * cell)) for (let l = 1; l <= nb; l++) if (!tapped.has(l)) as[l] = 0;
+      for (let q = 0; q < N; q++) if (lab[q] && as[lab[q]]) cls[q] = as[lab[q]];
+      // (and from the bone more than bite.far (40 mm) beyond the plane on the other side: the skull above a lower jaw, which it
+      //  meets at the jaw joints; the neck below an upper one. No jaw reaches that far from its own teeth)
+      const far = bt.far ?? 40, sg = mine || -1; for (let q = 0; q < N; q++) if (m[q] && !cls[q] && -sg * sideOf(q) > far) cls[q] = 2; }
+    // (a tap starts as the bone within 2 mm of it — one voxel on a thin bit of bone would start too weak to grow)
+    const ball = (q0, c) => { const i0 = q0 % nx, j0 = ((q0 / nx) | 0) % ny, k0 = (q0 / sl) | 0, R = Math.max(1, Math.round(2 / h));
+      for (let k = Math.max(0, k0 - R); k <= Math.min(nz - 1, k0 + R); k++) for (let j = Math.max(0, j0 - R); j <= Math.min(ny - 1, j0 + R); j++) for (let i = Math.max(0, i0 - R); i <= Math.min(nx - 1, i0 + R); i++) { const q = i + nx * j + sl * k; if (m[q] && (i - i0) ** 2 + (j - j0) ** 2 + (k - k0) ** 2 <= R * R) cls[q] = c; } };
+    for (const q of dropQ) ball(q, 2); for (const q of keepQ) ball(q, 1);
+    // (a point's strength: its depth in the bone, less where it is only just over the threshold — a quarter at the least, so the
+    //  marrow filled in, which reads below it, still carries as much as the thinnest cortex)
+    for (let q = 0; q < N; q++) if (m[q]) { const w = Math.round(d[q] * Math.max(0.25, gl[q] / 255) * 4); d[q] = Math.min(65535, w); if (w > maxD) maxD = w; }
+    // (each level is a queue, first in first out: where the two sides are as strong as each other — bone of an even thickness —
+    //  they grow at the same pace and meet half way)
+    const head = new Int32Array(maxD + 2).fill(-1), tail = new Int32Array(maxD + 2).fill(-1), next = lab; const push = (q, k) => { next[q] = -1; if (tail[k] < 0) head[k] = q; else next[tail[k]] = q; tail[k] = q; };
+    for (let q = 0; q < N; q++) if (cls[q]) push(q, maxD);   // (the taps and crowns start at full strength: a tap on a thin bit of bone is still a start)
+    for (let k = maxD; k >= 0; k--) while (head[k] >= 0) { const q = head[k]; head[k] = next[q]; if (head[k] < 0) tail[k] = -1; nb6(q, (r) => { if (m[r] && !cls[r]) { cls[r] = cls[q]; push(r, Math.min(k, d[r])); } }); }
+    for (let q = 0; q < N; q++) { m[q] = cls[q] === 1 ? 1 : 0; if (m[q]) kept = 1; }
+    nl = 2;
+  } else {
+    nl = pieces((q) => m[q] === 1); const size = new Float64Array(nl + 1); for (let q = 0; q < N; q++) if (lab[q]) size[lab[q]] += cell;
+    const keepL = new Set(keepQ.map((q) => lab[q])), dropL = new Set(dropQ.map((q) => lab[q])), want = new Uint8Array(nl + 1);
+    for (let l = 1; l <= nl; l++) if ((keepL.size ? keepL.has(l) : size[l] >= (o.minPiece ?? 50)) && !dropL.has(l)) { want[l] = 1; kept++; }
+    m = new Uint8Array(N); for (let q = 0; q < N; q++) if (want[lab[q]]) m[q] = 1;
+  }
+  if (!kept) return { error: o.drop && o.drop.length ? 'Nothing is left: every piece was left out' : 'No bone at this threshold: lower it' };
+  // (found again on a finer grid: only where the coarser one found it, give or take 1.5 mm — the finer grid's box may take in
+  //  bone the coarser one had parted off, with none of what parted it in view)
+  if (o.allow) { const A = o.allow, [ax, ay, az] = A.dims;
+    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const q = i + nx * j + sl * k; if (!m[q]) continue;
+      const a = Math.round((L[0] + i * h - A.origin[0]) / A.h), b = Math.round((L[1] + j * h - A.origin[1]) / A.h), c = Math.round((L[2] + k * h - A.origin[2]) / A.h);
+      if (a < 0 || b < 0 || c < 0 || a >= ax || b >= ay || c >= az || !A.data[a + ax * (b + ay * c)]) m[q] = 0; }
+    if (keepQ.length) { pieces((q) => m[q] === 1); const ok = new Set(keepQ.map((q) => lab[q]).filter(Boolean)); for (let q = 0; q < N; q++) if (m[q] && !ok.has(lab[q])) m[q] = 0; lab.fill(0); } }
+  // shut the pores: grow, then shrink back
+  const rc = Math.round(3 * (o.close ?? 0.5) / h);
+  if (rc > 0) { const m0 = m.slice(), dIn = chamfer3(m, n, 1); for (let q = 0; q < N; q++) m[q] = dIn[q] <= rc ? 1 : 0; const dOut = chamfer3(m, n, 0);
+    for (let q = 0; q < N; q++) { const i = q % nx, j = ((q / nx) | 0) % ny, k = (q / sl) | 0; if (i === 0 || j === 0 || k === 0 || i === nx - 1 || j === ny - 1 || k === nz - 1) m[q] = m0[q]; else if (m[q] && dOut[q] <= rc) m[q] = 0; } }   // (the grid's own sides as they were: the scan ends there, not the bone)
+  // fill what is shut inside: the outside is what the grid's sides reach without crossing the bone
+  if (o.fill !== false) fillIn();
+  // the box round it (a cell clear all round, inside the grid)
+  let i0 = nx, j0 = ny, k0 = nz, i1 = -1, j1 = -1, k1 = -1, vox = 0;
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) { const b = nx * j + sl * k; for (let i = 0; i < nx; i++) if (m[b + i]) { vox++; if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j; if (k < k0) k0 = k; if (k > k1) k1 = k; } }
+  i0 = Math.max(0, i0 - 1); j0 = Math.max(0, j0 - 1); k0 = Math.max(0, k0 - 1); i1 = Math.min(nx - 1, i1 + 1); j1 = Math.min(ny - 1, j1 + 1); k1 = Math.min(nz - 1, k1 + 1);
+  const bx = i1 - i0 + 1, by = j1 - j0 + 1, bz = k1 - k0 + 1, out = new Uint8Array(bx * by * bz);
+  for (let k = 0; k < bz; k++) for (let j = 0; j < by; j++) { const s = i0 + nx * (j0 + j) + sl * (k0 + k), d = bx * (j + by * k); out.set(m.subarray(s, s + bx), d); }
+  // found on a coarser grid than asked for (the part of the scan was too big for it): again, on the grid asked for, in the box
+  // round what was kept (2 mm clear) — what lies outside it can only have been other bone
+  const want0 = Math.max(o.h || Math.min(...sp), Math.min(...sp) * 0.999);
+  const shrunk = (bx * by * bz) < 0.7 * N;   // (no use going again in a box no smaller than this one)
+  if (o.refine !== false && (o.refines ?? 3) > 0 && shrunk && h > want0 * 1.2) { m = null; lab.fill(0);
+    const lo2 = [L[0] + i0 * h - 2, L[1] + j0 * h - 2, L[2] + k0 * h - 2], hi2 = [L[0] + i1 * h + 2, L[1] + j1 * h + 2, L[2] + k1 * h + 2];
+    // (what was kept, grown by 1.5 mm, on this grid: the finer one keeps to it)
+    const P = Math.ceil(1.5 / h) + 1, ax = bx + 2 * P, ay = by + 2 * P, az = bz + 2 * P, A = new Uint8Array(ax * ay * az);
+    for (let k = 0; k < bz; k++) for (let j = 0; j < by; j++) for (let i = 0; i < bx; i++) if (out[i + bx * (j + by * k)]) A[i + P + ax * (j + P + ay * (k + P))] = 1;
+    const dA = chamfer3(A, [ax, ay, az], 1), lim = Math.round(3 * 1.5 / h); for (let q = 0; q < A.length; q++) A[q] = dA[q] <= lim ? 1 : 0;
+    const allow = { origin: [L[0] + (i0 - P) * h, L[1] + (j0 - P) * h, L[2] + (k0 - P) * h], h, dims: [ax, ay, az], data: A };
+    const fine = segmentBone(vol, { ...o, lo: lo2.map((v, a) => Math.max(v, L[a])), hi: hi2.map((v, a) => Math.min(v, H[a])), refines: (o.refines ?? 3) - 1, allow });
+    if (!fine.error) { fine.coarse = fine.coarse || { h, pieces: nl }; fine.seconds = (Date.now() - t0) / 1000; return fine; } }
+  return { vol: { origin: L.slice(), spacing: [h, h, h], dims: n.slice() }, box: { i0, j0, k0, nx: bx, ny: by, nz: bz }, lab: out,
+    lo: [L[0] + i0 * h, L[1] + j0 * h, L[2] + k0 * h], hi: [L[0] + i1 * h, L[1] + j1 * h, L[2] + k1 * h], volume: vox * cell, pieces: nl, kept, h, T, cells: N, seconds: (Date.now() - t0) / 1000 };
+}
+/**
+ * boneField(vol, bone) → { F, n, origin, h } for core's isoMesh: the bone segmentBone kept, as a field on its grid (in its box,
+ * two cells clear). Where its outline is the threshold's, the surface goes through the grey between the grid's points as the
+ * scan has it; where it is a cut, a piece left out, or a pore shut or marrow filled, it goes half way between them.
+ */
+export function boneField(vol, bone) {
+  const { box, lab, h, T } = bone, g = bone.vol, i0 = box.i0 - 2, j0 = box.j0 - 2, k0 = box.k0 - 2, lo = [g.origin[0] + i0 * h, g.origin[1] + j0 * h, g.origin[2] + k0 * h];
+  const hi = [lo[0] + (box.nx + 3) * h, lo[1] + (box.ny + 3) * h, lo[2] + (box.nz + 3) * h], f = surfaceField(vol, T, h, lo, hi), [nx, ny, nz] = f.n, F = f.F, K = 0.5 * Math.max(50, Math.abs(T - vol.min) * 0.1);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const a = i - 2, b = j - 2, c = k - 2, inside = a >= 0 && b >= 0 && c >= 0 && a < box.nx && b < box.ny && c < box.nz && lab[a + box.nx * (b + box.ny * c)], q = i + nx * (j + ny * k), v = F[q];
+    F[q] = inside ? (v < 0 ? v : -K) : (v > 0 ? v : K);
+  }
+  return { F, n: f.n, origin: f.origin, h };
+}
+
 // ── the arch, and images along it ──
 /**
  * archCurve(points) → the smooth curve through the tapped points (centripetal Catmull-Rom), in the axial plane, running from the

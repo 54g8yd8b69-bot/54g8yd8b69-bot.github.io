@@ -84,6 +84,9 @@ html.embed #cbBar{padding-left:8px}
 //  • Root canals: the pulp chamber and canals inside the picked tooth (the dark space shut inside its hard tissue, or open
 //    only at the root end), red in the slices and a bright solid inside a glass tooth in 3D; the slices can be turned to run
 //    along the tooth; as STL.
+//  • A bone model, for printing: the bone over a threshold, from a tap — parted from the other jaw where the teeth meet (the
+//    biting plane found from the enamel), from anything else tapped "leave out" where the two meet at their narrowest, cut by
+//    hand where it must be and kept to part of the scan if wanted; its pores shut and its inside filled; a closed STL.
 //  • Intraoral scans: a surface scan of the upper or the lower teeth (STL, PLY or OBJ) is lined up with the CBCT — by itself,
 //    by matching points, and with a fine fit — and then shows as an outline in every slice and as a surface in 3D; each scan
 //    can be switched on and off from the bar above the slices. A scan's file name is never shown or kept.
@@ -97,6 +100,15 @@ const THREE = N.THREE, $ = N.$, mm = (v, d = 1) => `${v.toFixed(d)} mm`;
 const SL = ['ax', 'co', 'sa'], SLICE = new Set(SL);
 // The three slice views' planes, in patient millimetres: u runs across the view (to the right), v down it and n is the way the
 // slice moves on scrolling. Straight, they are the scan's own axes; turned, they stay square to each other (see turnIn).
+/** the bone model's taps (to keep: teal; to leave out: red), cuts, and the limits of the part of the scan kept (dashed) */
+function boneOverlay(v) {
+  const ctx = v.ctx, b = S.bone, V = S.vol, sc = (p) => { const q = w2v(p), [a, bb] = fromVox(v, q[0], q[1], q[2]); return toScreen(v, a, bb); };
+  for (const e of b.cut) { const dd = planeDist(v, e.p); if (dd >= e.r) continue; const P = sc(e.p), rr = Math.sqrt(e.r * e.r - dd * dd) * v.z; ctx.save(); ctx.strokeStyle = COL.not; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(P[0], P[1], rr, 0, 7); ctx.stroke(); ctx.restore(); }
+  for (const p of b.keep) if (planeDist(v, p) <= 1.5) dot(ctx, sc(p), COL.tooth, 5);
+  for (const p of b.drop) if (planeDist(v, p) <= 1.5) dot(ctx, sc(p), COL.not, 5);
+  if (obl(v)) return; const inPlane = { ax: [0, 1], co: [0, 2], sa: [1, 2] }[v.kind], here = v2w(S.cur), ext = [0, 1, 2].map((a) => [V.origin[a], V.origin[a] + (V.dims[a] - 1) * V.spacing[a]]);
+  for (const [axis, key] of [[2, 'z'], [1, 'y'], [0, 'x']]) { const L = b.lim[key]; if (!L || !inPlane.includes(axis)) continue; const other = inPlane.find((a) => a !== axis), A = here.slice(), B2 = here.slice(); A[axis] = B2[axis] = L.at; A[other] = ext[other][0]; B2[other] = ext[other][1]; line(ctx, [sc(A), sc(B2)], '#fb923c', 1.5, [6, 4]); }
+}
 const FR0 = { ax: { u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] }, co: { u: [1, 0, 0], v: [0, 0, -1], n: [0, 1, 0] }, sa: { u: [0, 1, 0], v: [0, 0, -1], n: [1, 0, 0] } };
 const frames0 = () => JSON.parse(JSON.stringify(FR0));
 const COL = { ax: '#f59e0b', co: '#22d3ee', sa: '#e879f9', pan: '#a3e635', xs: '#a3e635', tooth: '#2dd4bf', not: '#f87171', meas: '#fde047', roi: '#38bdf8', upper: '#ff9f6b', lower: '#4ade80', idc: '#ff4d8d' };
@@ -113,6 +125,7 @@ const S = {
   pano: null, xs: [],
   r3: { mode: 'mip', iso: 0, showSurf: true },
   surf: { mesh: null, info: null, detail: 0.5, largest: false, T: null },
+  bone: { T: null, keep: [], drop: [], cut: [], bite: 'auto', lim: { z: null, y: null, x: null }, close: 0.5, fill: true, smooth: 6, detail: 0.5, brush: 3, seg: null, mesh: null, info: null, hist: [], stale: false, plane: undefined, ver: 0 },
   tooth: { seeds: [], not: [], erase: [], roi: null, T: null, smooth: 0.15, brush: 1, seg: null, rules: null, model: null, preview: null, hist: [], fitted: false },
   rep: { pdl: 0, handle: false, hd: 3, hl: 8, fdi: '', mesh: null, info: null },
   canal: { T: null, faint: 3, seg: null, mesh: null, meshP: null, show: 'glass', pres: 'show', ver: 0 },
@@ -124,7 +137,7 @@ const S = {
 // ───────────── shell ─────────────
 const fdiOpts = ['<option value="">—</option>'].concat([1, 2, 3, 4].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((t) => `<option value="${q}${t}">${q}${t}</option>`))).join('');
 const shell = N.createShell({
-  name: 'CBCT Card', tagline: 'CBCT viewer, donor-tooth replicas and root canals', title: document.title, emptyHtml: EMPTY,
+  name: 'CBCT Card', tagline: 'CBCT viewer, bone models, donor-tooth replicas and root canals', title: document.title, emptyHtml: EMPTY,
   steps: [
     { id: 'load', title: 'Open the scan', html: `
       <p class="lead">Open the CBCT’s DICOM files: the folder they are in, a .zip, or the files themselves.</p>
@@ -156,6 +169,23 @@ const shell = N.createShell({
       <div class="btns"><button class="btn pri" id="tMake" type="button" title="Make a closed surface at the threshold">Make the surface</button><button class="btn" id="tStl" type="button" title="Download the surface as an STL file, in the scan’s coordinates">Download STL</button></div>
       <div id="tOut"></div>
       <p class="tip">The STL is in the scan’s own patient coordinates (millimetres; +x the patient’s left, +y back, +z up), so it lines up with the scan in other software that uses DICOM coordinates. A model from a CBCT is limited by its voxel size and artefacts: check it before relying on it.</p>` },
+    { id: 'bone', title: 'Bone model', optional: true, html: `
+      <p class="lead" id="bLead">A model of a jaw to print. Tap the bone you want in a slice: it is found, parted from the other jaw where the teeth meet, and made into a closed surface to download as an STL.</p>
+      <div class="row"><label>Threshold</label><input type="range" id="bIso" step="1"><span class="val"></span></div>
+      <div class="btns"><button class="btn" id="bBone" type="button" title="A threshold that keeps the bone">Bone</button><button class="btn" id="bThin" type="button" title="A lower threshold: more of the thin bone (over the roots, the floor of the sinus), and more noise">Thin bone</button></div>
+      <div class="row"><label>Part the jaws</label><div class="seg" id="bBite"><button data-v="auto" type="button" title="Part the upper and lower jaws where the teeth meet: the biting plane is found from the teeth">Where teeth meet</button><button data-v="off" type="button" title="Do not part them">No</button></div></div>
+      <div class="row"><label>Up–down</label><select id="bLimZ" title="Keep only the bone above or below the cross-hair (where it is when you choose)"><option value="">All</option><option value="below">Below cross-hair</option><option value="above">Above cross-hair</option></select></div>
+      <div class="row"><label>Front–back</label><select id="bLimY" title="Keep only the bone in front of or behind the cross-hair (where it is when you choose)"><option value="">All</option><option value="front">In front of it</option><option value="back">Behind it</option></select></div>
+      <div class="row"><label>Side</label><select id="bLimX" title="Keep only the bone on one side of the cross-hair (where it is when you choose)"><option value="">Both</option><option value="right">Patient’s right</option><option value="left">Patient’s left</option></select></div>
+      <div class="row"><label>Close gaps</label><div class="seg" id="bClose"><button data-v="0" type="button" title="Leave pores and gaps as the scan shows them">Off</button><button data-v="0.5" type="button" title="Shut pores and gaps up to about 1 mm across">0.5 mm</button><button data-v="1" type="button" title="Shut pores and gaps up to about 2 mm across: rounds off fine detail">1 mm</button></div></div>
+      <label class="check"><input type="checkbox" id="bFill" checked> Solid: fill the inside (the marrow)</label>
+      <div class="row"><label>Smooth</label><div class="seg" id="bSmooth"><button data-v="0" type="button" title="The surface as found">Off</button><button data-v="6" type="button" title="Smooths the steps of the grid">Light</button><button data-v="15" type="button" title="Smoother: fine detail is softened">More</button></div></div>
+      <div class="row"><label>Detail</label><div class="seg" id="bDetail"><button data-v="0.8" type="button" title="0.8 mm grid: quick, small file">Coarse</button><button data-v="0.5" type="button" title="0.5 mm grid">Normal</button><button data-v="0.3" type="button" title="0.3 mm grid where the scan allows: slower, large file">Fine</button></div></div>
+      <div class="row"><label>Cut size</label><input type="range" id="bBrush" min="1" max="8" step="0.5"><span class="val"></span></div>
+      <div class="btns"><button class="btn pri" id="bMake" type="button" title="Find the bone and make the model">Make the model</button><button class="btn" id="bStl" type="button" title="Download the model as an STL file, in the scan’s coordinates">Download STL</button><button class="btn" id="bUndo" type="button" title="Take back the last tap or cut">Undo</button><button class="btn" id="bClear" type="button" title="Remove all the taps and cuts">Start again</button></div>
+      <div id="bOut"></div>
+      <p class="tip">Use the bar above the slices. Keep: tap the bone you want. Leave out: tap anything that came with it (the spine, the base of the skull) — it is parted from the bone kept where the two meet at their narrowest. Cut: drag across a bridge of bone to cut it by hand. Until there is a model the slices show in yellow what is over the threshold; then the bone found, in orange. The teeth stay in the jaw.</p>
+      <p class="tip">The STL is in the scan’s own patient coordinates (millimetres), so it lines up with the scan in other software. A model from a CBCT is limited by its voxel size and artefacts: thin bone (over the roots, the floor of the sinus) can read below the threshold and show as holes, and metal makes streaks. Check it before relying on it.</p>` },
     { id: 'pano', title: 'Panoramic', html: `
       <p class="lead">Tap along the middle of the arch on the axial slice, from one side to the other, or let the tool propose it. Drag a point to move it.</p>
       <div class="btns"><button class="btn pri" id="pPropose" type="button" title="Find the arch from the bright band of the teeth">Propose the arch</button><button class="btn" id="pUndo" type="button" title="Take back the last point">Undo point</button><button class="btn" id="pClear" type="button" title="Remove all the points">Start again</button></div>
@@ -401,10 +431,11 @@ function obliqueData(v, g) {
   }
   return b;
 }
-const tintPx = (px, q) => { const p = px[q], r = p & 255, gg = (p >> 8) & 255, bb = (p >> 16) & 255; px[q] = 0xFF000000 | (Math.min(255, (bb * 0.5 + 0.55 * TINT[2]) | 0) << 16) | (Math.min(255, (gg * 0.5 + 0.55 * TINT[1]) | 0) << 8) | Math.min(255, (r * 0.5 + 0.55 * TINT[0]) | 0); };
-/** the tooth found, tinted into a turned slice: each pixel looks up the label of the voxel it falls in */
-function tintOblique(v, px, g) {
-  const sg = S.tooth.seg, W = sg.vol || S.vol, { lab, box } = sg, { i0, j0, k0, nx, ny, nz } = box, o = g.ob, f = o.f, b0 = [i0, j0, k0];
+const tintPx = (px, q, C = TINT) => { const p = px[q], r = p & 255, gg = (p >> 8) & 255, bb = (p >> 16) & 255; px[q] = 0xFF000000 | (Math.min(255, (bb * 0.5 + 0.55 * C[2]) | 0) << 16) | (Math.min(255, (gg * 0.5 + 0.55 * C[1]) | 0) << 8) | Math.min(255, (r * 0.5 + 0.55 * C[0]) | 0); };
+const BONE_TINT = [251, 146, 60], BONE_PRE = [250, 214, 70];       // the bone model's: orange where the bone was found; yellow, before, where the scan is over its threshold
+/** the tooth (or the bone) found, tinted into a turned slice: each pixel looks up the label of the voxel it falls in */
+function tintOblique(v, px, g, sg = S.tooth.seg, C = TINT) {
+  const W = sg.vol || S.vol, { lab, box } = sg, { i0, j0, k0, nx, ny, nz } = box, o = g.ob, f = o.f, b0 = [i0, j0, k0];
   const P0 = obPt(o, o.su / 2, o.sv / 2), q0 = P0.map((p, a) => (p - W.origin[a]) / W.spacing[a] - b0[a]), du = f.u.map((x, a) => x * o.su / W.spacing[a]), dv = f.v.map((x, a) => x * o.sv / W.spacing[a]);
   // the pixels the box can cover: its corners seen on the view
   let c0 = Infinity, c1 = -Infinity, r0 = Infinity, r1 = -Infinity;
@@ -412,7 +443,7 @@ function tintOblique(v, px, g) {
   c0 = Math.max(0, Math.floor(c0) - 1); c1 = Math.min(g.cols - 1, Math.ceil(c1) + 1); r0 = Math.max(0, Math.floor(r0) - 1); r1 = Math.min(g.rows - 1, Math.ceil(r1) + 1);
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
     const i = Math.round(q0[0] + c * du[0] + r * dv[0]), j = Math.round(q0[1] + c * du[1] + r * dv[1]), k = Math.round(q0[2] + c * du[2] + r * dv[2]);
-    if (i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz && lab[i + nx * (j + ny * k)]) tintPx(px, r * g.cols + c);
+    if (i >= 0 && j >= 0 && k >= 0 && i < nx && j < ny && k < nz && lab[i + nx * (j + ny * k)]) tintPx(px, r * g.cols + c, C);
   }
 }
 /** a slice view's pixels in the patient: pixel (c, r)'s centre is at P0 + c·du + r·dv (straight or turned) */
@@ -440,13 +471,15 @@ function canalLayer(v, g, fast) {
   oc.putImageData(im, 0, 0); return any ? { cv, c0, r0, cols: c1 - c0 + 1, rows: r1 - r0 + 1 } : null;
 }
 const canalShown = () => stepId() === 'canal' && S.canal.seg && !S.canal.seg.error;
-/** the tooth found, tinted into a slice image (the tooth may have been found on a coarser copy of the scan: seg.vol) */
+/** the tooth found, tinted into a slice image (the tooth may have been found on a coarser copy of the scan: seg.vol); on the
+ *  Bone model step, the bone found (on its own grid) */
 function tint(v, px, g) {
-  const sg = S.tooth.seg; if (!sg || sg.error || !['ax', 'co', 'sa'].includes(v.kind)) return;
+  if (!['ax', 'co', 'sa'].includes(v.kind)) return; const bone = stepId() === 'bone';
+  const sg = bone ? (S.bone.stale ? null : S.bone.seg) : S.tooth.seg, C = bone ? BONE_TINT : TINT; if (!sg || sg.error) return;
   if (stepId() === 'canal') return;   // (the canals are laid over the slice by drawView: canalLayer)
-  if (g.ob) return tintOblique(v, px, g);
+  if (g.ob) return tintOblique(v, px, g, sg, C);
   const V = S.vol, W = sg.vol || V, { lab, box } = sg, { i0, j0, k0, nx, ny, nz } = box, NZ = V.dims[2];
-  const c = (q) => tintPx(px, q);
+  const c = (q) => tintPx(px, q, C);
   // the native voxel range the box covers, along each axis, and the box index of each native index
   const map = (a, i0b, nb) => { const lo = Math.max(0, Math.floor((W.origin[a] + (i0b - 0.5) * W.spacing[a] - V.origin[a]) / V.spacing[a])), hi = Math.min(V.dims[a] - 1, Math.ceil((W.origin[a] + (i0b + nb - 0.5) * W.spacing[a] - V.origin[a]) / V.spacing[a])), m = new Int32Array(hi - lo + 1); for (let i = lo; i <= hi; i++) { const b = Math.round((V.origin[a] + i * V.spacing[a] - W.origin[a]) / W.spacing[a]) - i0b; m[i - lo] = b >= 0 && b < nb ? b : -1; } return { lo, hi, m }; };
   const X = map(0, i0, nx), Y = map(1, j0, ny), Z = map(2, k0, nz), at = (i, j, k) => { const a = X.m[i - X.lo], b = Y.m[j - Y.lo], cc = Z.m[k - Z.lo]; return a >= 0 && b >= 0 && cc >= 0 && lab[a + nx * (b + ny * cc)]; };
@@ -465,10 +498,11 @@ function drawView(v) {
   const g = geom(v);
   if (!g) { ctx.fillStyle = '#9fb6cf'; ctx.font = '13px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(v.kind === 'pan' || v.kind === 'xs' ? 'Tap along the arch on the axial slice, or “Propose the arch”' : '', W / 2, H / 2); v.lab.innerHTML = `<i style="background:${COL[v.kind]}"></i>${TITLE[v.kind]}`; return; }
   if (!v.fitted || (sizeChanged && v.autoFit !== false)) fitView(v);
-  const key = `${g.key}|${S.win.l}|${S.win.w}|${S.sharp}|${segVer}|${g.cols}x${g.rows}${g.ob && S.rotating ? '|fast' : ''}${stepId() === 'canal' ? '|canal' + S.canal.ver : ''}`;
+  const key = `${g.key}|${S.win.l}|${S.win.w}|${S.sharp}|${segVer}|${g.cols}x${g.rows}${g.ob && S.rotating ? '|fast' : ''}${stepId() === 'canal' ? '|canal' + S.canal.ver : ''}${stepId() === 'bone' ? `|bone${S.bone.ver}|${S.bone.T}` : ''}`;
   if (v.offKey !== key) {
     v.off.width = g.cols; v.off.height = g.rows; const oc = v.off.getContext('2d'), im = oc.createImageData(g.cols, g.rows), px = new Uint32Array(im.data.buffer), raw = imageData(v, g), dat = S.sharp ? sharpen(raw, g.cols, g.rows, v.kind + (v.m ?? '')) : raw, lo = S.vol.min;
     for (let q = 0; q < px.length; q++) px[q] = LUT[dat[q] - lo];
+    if (stepId() === 'bone' && SLICE.has(v.kind) && S.bone.T != null && (!S.bone.seg || S.bone.seg.error || S.bone.stale)) { const t = S.bone.T; for (let q = 0; q < px.length; q++) if (raw[q] >= t) tintPx(px, q, BONE_PRE); }   // (before the model: what is over its threshold)
     tint(v, px, g); oc.putImageData(im, 0, 0); v.offKey = key;
     v.canal = SLICE.has(v.kind) && canalShown() ? canalLayer(v, g, !!(g.ob && S.rotating)) : null;
   }
@@ -507,6 +541,7 @@ function overlays(v, g) {
   if (v.kind === 'pan') idcOnPano(v);
   // the donor tooth: taps, eraser marks and the region
   if (['ax', 'co', 'sa'].includes(v.kind) && (shell.current === stepIx('tooth') || shell.current === stepIx('replica'))) toothOverlay(v);
+  if (SLICE.has(v.kind) && shell.current === stepIx('bone')) boneOverlay(v);
   // measurements on this view
   for (const m of S.measures.concat(S.draft ? [S.draft] : [])) {
     if (m.key !== g.key) continue; const P = m.pts.map((p) => sc(p[0], p[1]));
@@ -686,6 +721,7 @@ function hookView(v) {
     if (mode === 'browse') setCursorFrom(v, a, b);
     else if (mode === 'arch' && v.kind === 'ax') drag.arch = archDown(v, a, b);
     else if (mode === 'erase' && ['ax', 'co', 'sa'].includes(v.kind)) eraseAt(v, a, b, true);
+    else if (mode === 'bcut' && SLICE.has(v.kind)) boneCutAt(v, a, b, true);
   });
   cv.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse' && S.vol && S.tool === 'browse' && SLICE.has(v.kind)) { const p = pos(e); cv.style.cursor = handleAt(v, p[0], p[1], 11) ? 'grab' : 'crosshair'; } return; }
@@ -703,6 +739,7 @@ function hookView(v) {
     else if (drag.mode === 'browse') setCursorFrom(v, a, b);
     else if (drag.mode === 'arch' && drag.arch != null) archMove(drag.arch, a, b);
     else if (drag.mode === 'erase' && ['ax', 'co', 'sa'].includes(v.kind)) eraseAt(v, a, b, false);
+    else if (drag.mode === 'bcut' && SLICE.has(v.kind)) boneCutAt(v, a, b, false);
   });
   const up = (e) => {
     if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
@@ -713,6 +750,8 @@ function hookView(v) {
     else if (d0.mode === 'arch') { if (v.kind === 'ax') archUp(d0.arch, a, b, d0.moved); else if (!d0.moved) setCursorFrom(v, a, b); }
     else if ((d0.mode === 'tooth' || d0.mode === 'not' || d0.mode === 'add') && !d0.moved) toothTap(v, a, b, d0.mode);
     else if (d0.mode === 'erase') eraseDone();
+    else if (d0.mode === 'bcut') boneChanged();
+    else if ((d0.mode === 'bkeep' || d0.mode === 'bdrop') && !d0.moved && SLICE.has(v.kind)) boneTap(v, a, b, d0.mode);
     else if (d0.mode === 'match') { if (!d0.moved && SLICE.has(v.kind)) ioSliceTap(v, a, b); }
     else if (d0.mode === 'idc' || d0.mode === 'idcEnd') { if (!d0.moved && (SLICE.has(v.kind) || v.kind === 'xs')) idcTap(v, a, b, d0.mode === 'idcEnd'); else if (!d0.moved && v.kind === 'pan') setCursorFrom(v, a, b); }
     else if (d0.mode === 'pan' && !d0.moved && (v.kind === 'pan')) setCursorFrom(v, a, b);
@@ -743,9 +782,9 @@ function setCursorFrom(v, a, b) {
 
 // ───────────── the tool bar ─────────────
 const TOOLS = { browse: ['Point', 'Tap to move the cross-hair; drag a round handle on its lines to turn them'], pan: ['Move', 'Drag to pan the view'], window: ['Window', 'Drag across for width, up and down for level'], dist: ['Distance', 'Tap two points'], angle: ['Angle', 'Tap three points: the angle is at the middle one'],
-  arch: ['Arch', 'Tap along the arch on the axial slice; drag a point to move it'], tooth: ['Pick tooth', 'Tap the tooth'], add: ['Tooth', 'Tap a part that should be tooth'], not: ['Not tooth', 'Tap where the tooth leaked into bone or a neighbour'], erase: ['Eraser', 'Drag over a bridge to cut it'], match: ['Match point', 'Scroll to the spot that matches the point marked on the scan, and tap it'], idc: ['Canal point', 'Tap on the ID canal in a slice or cross-section: the line is run through your point'], idcEnd: ['Canal end', 'Tap where the canal should end: the mental foramen at the front, or as far back as you want it drawn'] };
+  arch: ['Arch', 'Tap along the arch on the axial slice; drag a point to move it'], tooth: ['Pick tooth', 'Tap the tooth'], bkeep: ['Keep', 'Tap the bone to keep'], bdrop: ['Leave out', 'Tap bone that came with it, to leave it out'], bcut: ['Cut', 'Drag across a bridge of bone to cut it'], add: ['Tooth', 'Tap a part that should be tooth'], not: ['Not tooth', 'Tap where the tooth leaked into bone or a neighbour'], erase: ['Eraser', 'Drag over a bridge to cut it'], match: ['Match point', 'Scroll to the spot that matches the point marked on the scan, and tap it'], idc: ['Canal point', 'Tap on the ID canal in a slice or cross-section: the line is run through your point'], idcEnd: ['Canal end', 'Tap where the canal should end: the mental foramen at the front, or as far back as you want it drawn'] };
 function setTools() {
-  const id = stepId(), extra = id === 'scans' && S.io.pick ? ['match'] : id === 'idc' ? ['idc', 'idcEnd'] : id === 'pano' ? ['arch'] : id === 'tooth' ? (S.tooth.seg && !S.tooth.seg.error ? ['add', 'not', 'erase', 'tooth'] : ['tooth']) : [];
+  const id = stepId(), extra = id === 'scans' && S.io.pick ? ['match'] : id === 'idc' ? ['idc', 'idcEnd'] : id === 'pano' ? ['arch'] : id === 'bone' ? ['bkeep', 'bdrop', 'bcut'] : id === 'tooth' ? (S.tooth.seg && !S.tooth.seg.error ? ['add', 'not', 'erase', 'tooth'] : ['tooth']) : [];
   const list = ['browse', 'pan', 'window', 'dist', 'angle', ...extra]; if (!list.includes(S.tool)) S.tool = 'browse';
   $('cbTool').innerHTML = list.map((t) => `<button type="button" data-v="${t}" title="${TOOLS[t][1]}"${t === S.tool ? ' class="on"' : ''}>${TOOLS[t][0]}</button>`).join('');
   for (const v of Object.values(views)) v.cv.style.cursor = S.tool === 'pan' ? 'grab' : S.tool === 'window' ? 'ns-resize' : 'crosshair';
@@ -822,8 +861,9 @@ function setVolume(v) {
   ioReset(); idcReset();
   const span = v.max - v.min;
   for (const [k, rb] of [['level', RB.level], ['width', RB.width]]) { const inp = $(k === 'level' ? 'vLevel' : 'vWidth'); inp.min = k === 'level' ? v.min : 1; inp.max = k === 'level' ? v.max : Math.max(2, span * 1.5); }
-  $('tIso').min = v.min; $('tIso').max = v.max; $('dT').min = v.min; $('dT').max = v.max;
+  $('tIso').min = v.min; $('tIso').max = v.max; $('dT').min = v.min; $('dT').max = v.max; $('bIso').min = v.min; $('bIso').max = v.max;
   S.r3.iso = isoPreset('bone'); RB.iso.set(S.r3.iso);
+  S.bone = { ...S.bone, T: isoPreset('bone'), keep: [], drop: [], cut: [], lim: { z: null, y: null, x: null }, seg: null, mesh: null, info: null, hist: [], stale: false, plane: undefined, ver: S.bone.ver + 1 }; boneControls();
   grid.hidden = false; shell.setEmpty(false);
   for (const vv of Object.values(views)) { vv.fitted = false; vv.autoFit = true; vv.offKey = ''; }
   setWindow(S.P.bone.l, S.P.bone.w, 'bone');
@@ -846,7 +886,7 @@ function syncInfo() {
 
 // ───────────── 3D ─────────────
 let box3 = null, tex3 = null, ds3 = null;
-const r3objs = { surf: null, tooth: null, rep: null, canal: null, planes: [], roi: null };
+const r3objs = { surf: null, tooth: null, rep: null, canal: null, planes: [], roi: null, bone: null };
 const VSHADER = `out vec3 vO; out vec3 vD; uniform vec3 uCam; void main(){ vO = uCam; vD = position - uCam; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const FSHADER = `precision highp float; precision highp sampler3D;
 in vec3 vO; in vec3 vD; out vec4 col;
@@ -897,7 +937,7 @@ function planes3D() {
   viewer.invalidate();
 }
 function meshObj(mesh, colour, opacity = 1) { const g = N.toGeometry(mesh); return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide, transparent: opacity < 1, opacity })); }
-function clear3DMeshes() { for (const k of ['surf', 'tooth', 'rep', 'roi', 'canal']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; } }
+function clear3DMeshes() { for (const k of ['surf', 'tooth', 'rep', 'roi', 'canal', 'bone']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; } }
 // The tooth as glass, for the Root canals step: nearly clear where it faces the eye and brighter towards its outline, drawn
 // over the canals without hiding them — so the canals, in a bright solid colour, stand out inside the tooth's shape.
 let glassMat = null;
@@ -908,9 +948,10 @@ function glass() {
 }
 function show3D() {
   const id = stepId(); if (!box3) return;
-  const showVol = !((id === 'd3' && S.surf.mesh && S.r3.showSurf) || id === 'tooth' || id === 'replica' || id === 'canal');
+  const showVol = !((id === 'd3' && S.surf.mesh && S.r3.showSurf) || (id === 'bone' && r3objs.bone) || id === 'tooth' || id === 'replica' || id === 'canal');
   box3.visible = showVol;
   if (r3objs.surf) r3objs.surf.visible = id === 'd3' && S.r3.showSurf;
+  if (r3objs.bone) r3objs.bone.visible = id === 'bone';
   if (r3objs.tooth) { const o = r3objs.tooth; o.visible = id === 'tooth' || (id === 'replica' && !r3objs.rep) || (id === 'canal' && S.canal.show === 'glass'); o.userData.solid = o.userData.solid || o.material; o.material = id === 'canal' ? glass() : o.userData.solid; o.renderOrder = id === 'canal' ? 2 : 0; }
   if (r3objs.canal) r3objs.canal.visible = id === 'canal'; if (r3objs.canalP) r3objs.canalP.visible = id === 'canal' && S.canal.pres !== 'hide'; r3cell.classList.toggle('pulp', id === 'canal' && !!S.canal.mesh);
   if (r3objs.rep) r3objs.rep.visible = id === 'replica';
@@ -940,6 +981,66 @@ async function makeSurface() {
   if (r3objs.surf) viewer.remove(r3objs.surf); r3objs.surf = meshObj(r.mesh, 0xe9dcc6); r3objs.surf.userData.noFit = true; viewer.add(r3objs.surf); S.r3.showSurf = true;
   show3D(); syncUI(); shell.status(`Surface made: ${S.surf.info.tris.toLocaleString('en-GB')} triangles`);
 }
+
+// ───────────── the bone model ─────────────
+const boneSnap = () => JSON.stringify({ keep: S.bone.keep, drop: S.bone.drop, cut: S.bone.cut });
+function bonePush() { const b = S.bone; b.hist.push(boneSnap()); if (b.hist.length > 60) b.hist.shift(); }
+const r2 = (p) => p.map((x) => Math.round(x * 100) / 100);
+function boneTap(v, a, b2, mode) { const q = toVox(v, a, b2); if (!q || !S.vol) return; bonePush(); (mode === 'bkeep' ? S.bone.keep : S.bone.drop).push(r2(v2w(q))); boneMake().catch(() => {}); }
+function boneCutAt(v, a, b2, start) {
+  const q = toVox(v, a, b2); if (!q || !S.vol) return; const p = v2w(q), b = S.bone; if (start) bonePush();
+  const last = b.cut[b.cut.length - 1]; if (!start && last && Math.hypot(p[0] - last.p[0], p[1] - last.p[1], p[2] - last.p[2]) < b.brush * 0.4) return;
+  b.cut.push({ p: r2(p), r: b.brush }); invalidate();
+}
+function boneChanged() { if (S.bone.keep.length || S.bone.seg) boneMake().catch(() => {}); else { invalidate(); syncUI(); } }
+/** a setting changed: the model shown no longer matches it (made again on "Make the model") */
+function boneStale() { const b = S.bone; b.ver++; if (b.seg || b.mesh) b.stale = true; invalidate(); syncUI(); }
+/** the part of the scan to look in, from the limits (each a side of the cross-hair, where it was when chosen) */
+function boneLimits() {
+  const L = S.bone.lim, lo = [-Infinity, -Infinity, -Infinity], hi = [Infinity, Infinity, Infinity];
+  if (L.z) (L.z.side === 'below' ? hi : lo)[2] = L.z.at; if (L.y) (L.y.side === 'front' ? hi : lo)[1] = L.y.at; if (L.x) (L.x.side === 'right' ? hi : lo)[0] = L.x.at;
+  return { lo, hi };
+}
+function bonePlane() { const b = S.bone; if (b.plane === undefined) b.plane = D.biteLevel(S.vol, S.P); return b.plane; }
+function boneDrop3D() { if (r3objs.bone) { viewer.remove(r3objs.bone); r3objs.bone = null; } }
+let boneBusy = false, boneAgain = false;
+async function boneMake() {
+  if (!S.vol) return; if (boneBusy) { boneAgain = true; return; } boneBusy = true;
+  const V = S.vol, b = S.bone, gen = S.caseGen, t0 = performance.now();
+  try {
+    if (b.T == null) b.T = isoPreset('bone');
+    const r = await shell.busy('Finding the bone…', async () => {
+      await N.sleep(20); const L = boneLimits(), plane = b.bite === 'auto' ? bonePlane() : null;
+      const seg = D.segmentBone(V, { T: b.T, h: b.detail, keep: b.keep, drop: b.drop, cut: b.cut, bite: plane ? { p: plane.p, n: plane.n } : null, close: b.close, fill: b.fill, lo: L.lo, hi: L.hi, maxCells: 12e6 });
+      if (seg.error) return { seg };
+      shell.setBusyText('Building the surface…'); await N.sleep(0);
+      const f = D.boneField(V, seg); const m = N.isoMesh(f.F, f.n[0], f.n[1], f.n[2], f.origin, f.h, { minVolume: 1 });
+      if (!m.indices.length) return { seg: { error: 'Nothing to make a surface from: lower the threshold' } };
+      if (b.smooth) D.taubin(m, b.smooth);
+      return { seg, mesh: m, plane };
+    });
+    if (S.vol !== V || gen !== S.caseGen) return;
+    const first = !r3objs.bone; b.seg = r.seg; b.stale = false; b.ver++; boneDrop3D();
+    if (r.seg.error) { b.mesh = null; b.info = null; shell.status(r.seg.error, true); return; }
+    const m = r.mesh, bb = N.meshBounds(m), tris = m.indices.length / 3;
+    b.mesh = m; b.info = { tris, closed: N.isWatertight(m), volume: N.meshVolume(m), size: bb.size, h: r.seg.h, T: b.T, seconds: (performance.now() - t0) / 1000, bite: b.bite === 'auto' ? (r.plane ? 'parted' : 'none') : 'off', mb: (84 + 50 * tris) / 1e6, detail: b.detail };
+    r3objs.bone = meshObj(m, 0xeee3cf); r3objs.bone.userData.noFit = true; viewer.add(r3objs.bone); if (first) fit3D(r3objs.bone);   // (fitted to the first model; one made again keeps the view)
+    shell.status(`Bone model made: ${(b.info.volume / 1000).toFixed(1)} cm³, ${tris.toLocaleString('en-GB')} triangles`);
+  } catch (e) { console.error(e); shell.status('The bone model could not be made: ' + (e && e.message ? e.message : e), true); }
+  finally { boneBusy = false; invalidate(); show3D(); syncUI(); if (boneAgain) { boneAgain = false; boneMake().catch(() => {}); } }
+}
+function boneClear() { const b = S.bone; Object.assign(b, { keep: [], drop: [], cut: [], seg: null, mesh: null, info: null, hist: [], stale: false }); b.ver++; boneDrop3D(); show3D(); invalidate(); syncUI(); }
+/** the bone model in a saved case: the taps, cuts and settings (the model is made again from them) */
+function boneCase() { const b = S.bone; if (!b.keep.length && !b.drop.length && !b.cut.length && !b.mesh) return undefined; return { T: b.T, keep: b.keep, drop: b.drop, cut: b.cut, bite: b.bite, lim: b.lim, close: b.close, fill: b.fill, smooth: b.smooth, detail: b.detail }; }
+function boneFromCase(d) {
+  const b = S.bone, ok3 = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite), lim = (x, sides) => (x && sides.includes(x.side) && Number.isFinite(x.at) ? { side: x.side, at: x.at } : null);
+  boneClear(); if (Number.isFinite(d.T)) b.T = d.T; b.keep = (d.keep || []).filter(ok3); b.drop = (d.drop || []).filter(ok3); b.cut = (d.cut || []).filter((c) => c && ok3(c.p) && Number.isFinite(c.r));
+  b.bite = d.bite === 'off' ? 'off' : 'auto'; b.lim = { z: lim(d.lim && d.lim.z, ['below', 'above']), y: lim(d.lim && d.lim.y, ['front', 'back']), x: lim(d.lim && d.lim.x, ['right', 'left']) };
+  if ([0, 0.5, 1].includes(d.close)) b.close = d.close; b.fill = d.fill !== false; if ([0, 6, 15].includes(d.smooth)) b.smooth = d.smooth; if ([0.8, 0.5, 0.3].includes(d.detail)) b.detail = d.detail;
+  boneControls();
+}
+/** the step's controls as the state has them */
+function boneControls() { const b = S.bone; if (b.T != null) RB.bIso.set(b.T); RB.bBrush.set(b.brush); SEG.bbite(b.bite); SEG.bclose(String(b.close)); SEG.bsmooth(String(b.smooth)); SEG.bdetail(String(b.detail)); $('bFill').checked = b.fill; $('bLimZ').value = b.lim.z ? b.lim.z.side : ''; $('bLimY').value = b.lim.y ? b.lim.y.side : ''; $('bLimX').value = b.lim.x ? b.lim.x.side : ''; }
 
 // ───────────── panoramic ─────────────
 const archKey = () => N.crc32(new TextEncoder().encode(JSON.stringify(S.arch.points.map((p) => p.map((v) => +v.toFixed(3)))))).toString(36);   // (measurements on the panoramic stay with the curve they were made on, also in a reopened case)
@@ -1441,6 +1542,20 @@ const SEG = {
   pmode: N.segBind($('pMode'), (v) => { S.arch.mode = v; schedulePano(); }, 'mean'),
   pcount: N.segBind($('pCount'), (v) => { S.arch.count = +v; makeXs(); }, '3'),
 };
+RB.bIso = N.rangeBind('bIso', (v, done) => { S.bone.T = Math.round(v); boneStale(); }, { fmt: (v) => String(Math.round(v)) });
+RB.bBrush = N.rangeBind('bBrush', (v) => { S.bone.brush = v; }, { fmt: (v) => mm(v) }); RB.bBrush.set(S.bone.brush);
+SEG.bbite = N.segBind($('bBite'), (v) => { S.bone.bite = v; boneStale(); }, 'auto');
+SEG.bclose = N.segBind($('bClose'), (v) => { S.bone.close = +v; boneStale(); }, '0.5');
+SEG.bsmooth = N.segBind($('bSmooth'), (v) => { S.bone.smooth = +v; boneStale(); }, '6');
+SEG.bdetail = N.segBind($('bDetail'), (v) => { S.bone.detail = +v; boneStale(); }, '0.5');
+$('bFill').addEventListener('change', (e) => { S.bone.fill = e.target.checked; boneStale(); });
+for (const [id, key, axis] of [['bLimZ', 'z', 2], ['bLimY', 'y', 1], ['bLimX', 'x', 0]]) $(id).addEventListener('change', (e) => { if (!S.vol) { e.target.value = ''; return; } S.bone.lim[key] = e.target.value ? { side: e.target.value, at: Math.round(v2w(S.cur)[axis] * 100) / 100 } : null; boneStale(); });
+$('bBone').addEventListener('click', () => { if (!S.vol) return; S.bone.T = isoPreset('bone'); RB.bIso.set(S.bone.T); boneStale(); });
+$('bThin').addEventListener('click', () => { if (!S.vol) return; S.bone.T = Math.round(isoPreset('bone') - S.P.bone.w * 0.06); RB.bIso.set(S.bone.T); boneStale(); });
+$('bMake').addEventListener('click', () => boneMake().catch(() => {}));
+$('bStl').addEventListener('click', () => { const b = S.bone; if (!b.mesh || b.stale) return shell.status('Make the model first', true); download('bone-model.stl', b.mesh, 'Notile CBCT bone model, LPS mm'); });
+$('bUndo').addEventListener('click', () => { const b = S.bone, h = b.hist.pop(); if (!h) return; Object.assign(b, JSON.parse(h)); if (b.keep.length || b.drop.length || b.cut.length || b.seg) boneMake().catch(() => {}); else { invalidate(); syncUI(); } });
+$('bClear').addEventListener('click', () => { boneClear(); if (stepId() === 'bone') { S.tool = 'bkeep'; setTools(); } });
 SEG.nfollow = N.segBind($('nFollow'), (v) => { S.idc.follow = v === 'on'; const sides = SIDES.filter((sd) => S.idc.taps[sd].length || S.idc.ends[sd].front || S.idc.ends[sd].back); if (sides.length) idcRun({ sides, quiet: true }); else syncUI(); }, 'on');
 SEG.nshow = N.segBind($('nShow'), (v) => idcShow(v === 'show'), 'show');
 RB.nWidth = N.rangeBind('nWidth', (v, done) => { if (!idcAny()) return; S.idc.width = Math.round(v * 10) / 10; if (done) { for (const sd of SIDES) idcBuild(sd); idcAfter(); } }, { fmt: (v) => mm(v) });
@@ -1509,6 +1624,20 @@ function syncUI() {
   const si = S.surf.info;
   $('tOut').innerHTML = si ? `<div class="sum"><h5>Surface at ${Math.round(si.T)}<span class="okb${si.closed ? '' : ' bad'}">${si.closed ? 'closed' : 'not closed'}</span></h5><div><span>Triangles</span><b>${si.tris.toLocaleString('en-GB')}</b></div><div><span>Grid</span><b>${mm(si.h, 2)}</b></div><div><span>Size</span><b>${si.size.map((v) => v.toFixed(0)).join(' × ')} mm</b></div><div><span>Made in</span><b>${si.seconds.toFixed(1)} s</b></div></div>` : '';
   shell.markDone('d3', !!S.surf.mesh);
+  // the bone model
+  const bo = S.bone, bi = bo.info;
+  for (const b of ['bBite', 'bClose', 'bSmooth', 'bDetail']) for (const x of $(b).querySelectorAll('button')) x.disabled = !has;
+  for (const b of ['bMake', 'bBone', 'bThin', 'bLimZ', 'bLimY', 'bLimX', 'bFill']) $(b).disabled = !has; $('bClear').disabled = !has || !(bo.keep.length || bo.drop.length || bo.cut.length || bo.seg);
+  $('bUndo').disabled = !has || !bo.hist.length; $('bStl').disabled = !bo.mesh || bo.stale;
+  $('bLead').textContent = !has ? 'Open the CBCT first.' : bo.seg && bo.seg.error ? bo.seg.error : bo.mesh ? 'Check the model (orange) in the slices and in 3D. If something else came with it, tap it with Leave out, or cut it off; then download the STL.' : 'A model of a jaw to print. With Keep, tap the bone you want in a slice (yellow is over the threshold): it is found, parted from the other jaw where the teeth meet, and made into a closed surface to download as an STL.';
+  let bh = '';
+  if (bi) {
+    bh = `<div class="sum"><h5>Bone model<span class="okb${bi.closed ? '' : ' bad'}">${bi.closed ? 'closed' : 'not closed'}</span></h5><div><span>Volume</span><b>${(bi.volume / 1000).toFixed(1)} cm³</b></div><div><span>Size</span><b>${bi.size.map((x) => x.toFixed(0)).join(' × ')} mm</b></div><div><span>Triangles · STL</span><b>${bi.tris.toLocaleString('en-GB')} · ${bi.mb.toFixed(1)} MB</b></div><div><span>Grid · threshold</span><b>${mm(bi.h, 2)} · ${Math.round(bi.T)}</b></div><div><span>Taps · cuts</span><b>${bo.keep.length} kept · ${bo.drop.length} left out · ${bo.cut.length}</b></div></div>`;
+    if (bo.stale) bh += '<p class="note warn">The settings have changed since this model was made: make it again to use them.</p>';
+    if (bi.bite === 'none') bh += '<p class="note">No teeth were found to part the jaws at. If the other jaw came too, tap it with Leave out, or cut it off.</p>';
+    if (bi.h > bi.detail * 1.2) bh += `<p class="note">The part of the scan was too big for this detail, so a ${mm(bi.h, 2)} grid was used. For finer detail keep less of it: set the limits above.</p>`;
+  } else if (bo.stale || (bo.keep.length && !bo.seg)) bh = '<p class="note">Make the model to see it.</p>';
+  $('bOut').innerHTML = bh; shell.markDone('bone', !!(bo.mesh && !bo.stale));
   // the tooth
   const t = T(), sg = t.seg;
   $('dLead').textContent = !t.seeds.length ? 'Tap the tooth in a slice, near the middle of its crown: a donor tooth for a replica, or a tooth whose root canals you want to see.' : sg && sg.error ? sg.error : 'Check the tooth (teal) in all three slices. Fix any leak with the tools in the bar above the slices.';
@@ -1545,7 +1674,7 @@ function syncUI() {
 shell.onStepChange(() => {
   const id = stepId(); S.draft = null; if (S.io.pick && id !== 'scans') ioPickEnd(true);
   S.layout = id === 'pano' ? 'pano' : id === 'd3' ? 'big3d' : 'mpr'; S.max = null;
-  if (id === 'pano') { S.tool = 'arch'; } else if (id === 'tooth') { S.tool = T().seg && !T().seg.error ? 'browse' : 'tooth'; } else if (S.tool === 'arch' || ['tooth', 'add', 'not', 'erase', 'match', 'idc', 'idcEnd'].includes(S.tool)) S.tool = 'browse';
+  if (id === 'pano') { S.tool = 'arch'; } else if (id === 'tooth') { S.tool = T().seg && !T().seg.error ? 'browse' : 'tooth'; } else if (id === 'bone') { S.tool = S.bone.keep.length ? 'browse' : 'bkeep'; if (S.vol && S.bone.T == null) { S.bone.T = isoPreset('bone'); RB.bIso.set(S.bone.T); } } else if (S.tool === 'arch' || ['tooth', 'add', 'not', 'erase', 'match', 'idc', 'idcEnd', 'bkeep', 'bdrop', 'bcut'].includes(S.tool)) S.tool = 'browse';
   setTools(); applyLayout(); show3D(); syncUI();
   shell.hint(S.vol ? TOOLS[S.tool][1] : '');
   if (id === 'pano' && S.vol && !S.pano && S.arch.curve) makePano();
@@ -1588,7 +1717,7 @@ function extendCase(c) {
   const t = T();
   c.data.cbct = { version: 2, volume: fingerprint(), flipped: S.vol ? !!S.vol.flipped : undefined, window: S.win, sharp: S.sharp, frames: allStraight() ? undefined : S.fr, arch: S.arch.points, slab: S.arch.slab, measures: S.measures.map((m) => ({ kind: m.kind, key: m.key, view: m.view, pts: m.pts, value: m.value })),
     tooth: t.seeds.length ? { seeds: t.seeds, not: t.not, erase: t.erase, roi: t.roi, T: t.T, smooth: t.smooth, outline: MODEL.by } : null, canal: S.canal.seg && !S.canal.seg.error ? { T: S.canal.T, auto: S.canal.seg.auto, presumed: S.canal.pres, faint: S.canal.faint } : null, replica: S.rep.mesh ? { pdl: S.rep.pdl, handle: S.rep.handle, hd: S.rep.hd, hl: S.rep.hl, fdi: S.rep.fdi, volume: S.rep.info.volume } : null,
-    scans: ioCase(), idc: idcCase() };
+    scans: ioCase(), idc: idcCase(), bone: boneCase() };
   if (S.rep.mesh) c.add({ role: 'cbct-replica', name: `tooth-replica${S.rep.fdi ? '-' + S.rep.fdi : ''}`, mesh: S.rep.mesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: fingerprint() } });
 }
 /** where each lined-up scan was put (not the scan, and not its name): a fingerprint of its mesh and the motion that puts it on the CBCT */
@@ -1638,6 +1767,7 @@ function applyPending() {
   if (d.replica) { Object.assign(S.rep, { pdl: d.replica.pdl, handle: d.replica.handle, hd: d.replica.hd, hl: d.replica.hl, fdi: d.replica.fdi || '' }); RB.rPdl.set(S.rep.pdl); $('rHandle').checked = S.rep.handle; RB.rHd.set(S.rep.hd); RB.rHl.set(S.rep.hl); $('rFdi').value = S.rep.fdi; }
   if (d.scans && typeof d.scans === 'object') { S.io.saved = d.scans; ioRestore().catch(() => {}); }
   if (d.idc && typeof d.idc === 'object') { idcFromCase(d.idc); show3D(); crossChanged(); }
+  if (d.bone && typeof d.bone === 'object') { boneFromCase(d.bone); if (S.bone.keep.length || S.bone.drop.length || S.bone.cut.length) S.bone.stale = true; }
   invalidate(); syncInfo(); syncUI(); shell.status('The saved CBCT work was put back');
 }
 /** Scan Card has opened another case (or started a new one): the CBCT and everything done on it go — volume, marks, arch,
@@ -1650,6 +1780,7 @@ function resetCase() {
   S.arch = { ...S.arch, points: [], curve: null, ver: S.arch.ver + 1, s: 0 }; S.pano = null; S.xs = [];
   S.surf.mesh = null; S.surf.info = null; S.tooth = { ...S.tooth, seeds: [], not: [], erase: [], roi: null, T: null, seg: null, rules: null, model: null, preview: null, hist: [], fitted: false };
   S.rep = { ...S.rep, mesh: null, info: null, fdi: '' }; dropCanal();
+  S.bone = { ...S.bone, T: null, keep: [], drop: [], cut: [], lim: { z: null, y: null, x: null }, seg: null, mesh: null, info: null, hist: [], stale: false, plane: undefined, ver: S.bone.ver + 1 }; try { boneControls(); } catch (_) {}
   for (const id of Object.keys(bufs)) delete bufs[id];
   for (const j of JAWS) if (S.io[j]) ioDrop(j); ioReset(); idcReset();
   if (box3) { viewer.remove(box3); box3.material.dispose(); box3 = null; } if (tex3) { tex3.dispose(); tex3 = null; } ds3 = null;
@@ -1673,7 +1804,7 @@ if (N.EMBED) setTimeout(() => {
 }, 0);
 
 setTools(); syncUI(); shell.goto(0);
-window.APP = { N, D, THREE, shell, viewer, S, views, resetCase, matchPending, fpAs, findCanal, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, r3objs, LUT: () => LUT };
+window.APP = { N, D, THREE, shell, viewer, S, views, resetCase, boneMake, boneTap, boneClear, boneCase, boneFromCase, r3objs, matchPending, fpAs, findCanal, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, r3objs, LUT: () => LUT };
 </script>
 </body>
 </html>
