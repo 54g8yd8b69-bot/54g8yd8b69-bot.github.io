@@ -34,6 +34,25 @@ function trueVolume(tt, h = 0.1) { const f = D.phantomToothField(tt), R = Math.m
   ok(f2.centre.every((v, a) => Math.abs(v - [10, 21, 27][a]) < 1e-9), 'the cube sits on the middle of the rules’ outline');
   const f5 = D.modelFrame(vol, seed, box([25, 20, 50], [8, 8, 22])), half = f5.n.map((n) => (n - 1) / 2 * H);
   ok(f5.centre.every((v, a) => Math.abs(seed[a] - v) <= half[a] - 3 + 1e-9), `an outline far from the tap does not carry the cube off it: the tap stays ${Math.min(...f5.centre.map((v, a) => half[a] - Math.abs(seed[a] - v))).toFixed(1)} mm inside`);
+  // a crown without its root (tapped near the biting edge, the rules stop at the neck) is no guide: the cube is the one round the tap
+  const f6 = D.modelFrame(vol, seed, box([10, 20, 34], [8, 8, 14]));
+  ok(f6.n.join() === f0.n.join() && f6.centre.join() === seed.join(), `an outline under 18 mm long every way (8 × 8 × 14 mm) does not size the cube: it is ${f6.n.join(' × ')} round the tap, as with no outline`);
+  // the second try: a tooth that ran out of the top of the cube round a tap near its biting edge
+  const g1 = D.modelFrameAgain(f0, { touches: [[false, false], [false, false], [false, true]], lo: [6, 16, 27], hi: [14, 24, 45.8] }, seed), top = (f) => f.centre[2] + (f.n[2] - 1) / 2 * H, bot = (f) => f.centre[2] - (f.n[2] - 1) / 2 * H;
+  ok(g1 && g1.n.join() === '128,128,176' && top(g1) - top(f0) >= 6 - 1e-9 && Math.abs(bot(g1) - 19) < 1e-6 && g1.centre[0] === f0.centre[0] && g1.centre[1] === f0.centre[1],
+    `a tooth that ran out of the top goes again in a taller cube (${g1 && g1.n.join(' × ')}) reaching ${g1 ? (top(g1) - top(f0)).toFixed(1) : '?'} mm higher, its foot 8 mm below the tooth (so that the tooth it bites on is not cut to a sliver)`);
+  const half1 = g1.n.map((n) => (n - 1) / 2 * H);
+  ok(g1.centre.every((v, a) => Math.abs(seed[a] - v) <= half1[a] - 2 + 1e-9), 'the tap is still inside the second cube');
+  const g5 = D.modelFrameAgain(f0, { touches: [[false, false], [false, false], [false, true]], lo: [6, 16, 40], hi: [14, 24, 45.8] }, seed);
+  ok(g5 && g5.n.join() === '128,128,176' && Math.abs(top(g5) - top(f0) - 6) < 1e-6, `… but a piece under 10 mm long (perhaps the tip of the tooth it bites on) only takes the cube 6 mm further (${g5 ? (top(g5) - top(f0)).toFixed(1) : '?'} mm), so that the tooth on the other side of the tap stays in it`);
+  const g4 = D.modelFrameAgain(f0, { touches: [[false, false], [false, false], [false, true]], lo: [6, 16, 27], hi: [14, 24, 45.8], parted: { at: 1, sizes: [400, 300] } }, seed);
+  ok(g4 && g4.n.join() === f0.n.join() && Math.abs(top(g4) - top(f0) - 6) < 1e-6, `… but one that had to be parted from another goes again in a cube of the same size moved 6 mm (${g4 ? (top(g4) - top(f0)).toFixed(1) : '?'} mm, ${g4 && g4.n.join(' × ')}), so that the same two are parted again`);
+  ok(D.modelFrameAgain({ centre: seed.slice(), n: [96, 96, 128] }, { touches: [[false, false], [false, false], [true, true]], parted: { at: 1, sizes: [400, 300] } }, seed) === null, '… and is not asked for again when it reached both sides');
+  const g2 = D.modelFrameAgain({ centre: seed.slice(), n: [96, 96, 128] }, { touches: [[false, false], [false, false], [true, true]] }, seed);
+  ok(g2 && g2.n.join() === '96,96,160' && g2.centre.join() === seed.join(), `a tooth that reached both the top and the bottom goes again in a cube 6.4 mm taller, on the same middle (${g2 && g2.n.join(' × ')})`);
+  const g3 = D.modelFrameAgain({ centre: seed.slice(), n: [128, 128, 176] }, { touches: [[false, false], [false, false], [false, true]] }, seed);
+  ok(g3 && g3.n.join() === '128,128,176' && Math.abs(g3.centre[2] - seed[2] - 6) < 1e-9, 'a cube that cannot grow is moved 6 mm towards the side reached');
+  ok(D.modelFrameAgain(f0, { touches: [[false, false], [false, false], [false, false]] }, seed) === null, 'a tooth all inside the cube is not asked for again');
 }
 // ── the grey scale
 {
@@ -135,6 +154,7 @@ for (const name of [45, 46, 41, 35]) {
   // a tooth that runs out of the top of the cube says which side
   const tall = paint((i, j, k) => (ell([48, 48, 150], [17, 17, 37], i, j, k) <= 1 ? 1 : ell([48, 48, 150], [20, 20, 40], i, j, k) <= 1 ? 2 : 0)), TT = D.modelTeeth(tall, n), ta = D.modelTooth(TT.ids, n, o, world([48, 48, 140]));
   ok(!ta.error && ta.touches[2][1] && !ta.touches[2][0] && !ta.touches[0][0] && !ta.touches[1][1], 'a tooth that runs out of the cube is said to reach that side (so the page can move the cube and ask again)');
+  ok(Math.abs(ta.hi[2] - (o[2] + (n[2] - 1) * H)) < 1e-6 && Math.abs(ta.lo[2] - (o[2] + 110 * H)) < 1e-6 && Math.abs(ta.lo[0] - (o[0] + 28 * H)) < 1e-6, `… and where it starts and ends (${ta.lo.map((v) => v.toFixed(1))} to ${ta.hi.map((v) => v.toFixed(1))} mm)`);
   // … and made into a tooth result it still is one
   const none = D.toothFromMask(vol, { n, o: [vol.origin[0] + 5, vol.origin[1] + 5, vol.origin[2] + 2], h: H }, new Uint8Array(N3));
   ok(/no tooth/.test(none.error || ''), 'an empty answer gives an error, not a tooth');

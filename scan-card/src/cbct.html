@@ -1109,11 +1109,9 @@ function modelDone(m) {
   const R = MODEL.run; if (!R || m.id !== R.id) return; const t = T();
   if (modelKey(t) !== R.key || MODEL.by !== 'model') { MODEL.run = null; clearInterval(MODEL.tick); MODEL.tick = null; syncModel(); return modelRun(); }
   const teeth = D.modelTeeth(m.lab, R.cube.n), one = D.modelTooth(teeth.ids, R.cube.n, R.cube.o, t.seeds[0]);
-  // a tooth that reaches one side of the cube was not all inside it: once more, with the cube moved 6 mm that way (the tap kept 2 mm inside)
-  if (!one.error && R.pass === 1 && one.touches.some((p) => p[0] !== p[1])) {
-    const c = R.fr.centre.slice(), s = t.seeds[0]; one.touches.forEach((p, a) => { if (p[0] !== p[1]) { const half = (R.fr.n[a] - 1) / 2 * R.cube.h - 2; c[a] = N.clamp(c[a] + (p[1] ? 6 : -6), s[a] - half, s[a] + half); } });
-    MODEL.run = null; return modelRun(2, { centre: c, n: R.fr.n });
-  }
+  // a tooth that reaches the sides of the cube was not all inside it: once more, with the cube made longer that way (or moved)
+  const again = !one.error && R.pass === 1 ? D.modelFrameAgain(R.fr, one, t.seeds[0]) : null;
+  if (again) { MODEL.run = null; return modelRun(2, again); }
   MODEL.run = null; clearInterval(MODEL.tick); MODEL.tick = null;
   t.model = one.error ? { key: R.key, error: one.error } : { key: R.key, cube: R.cube, ids: teeth.ids, teeth: teeth.count, secs: (performance.now() - R.t0) / 1000, net: m.secs, pass: R.pass, mapped: R.mapped, clipped: one.touches.some((p) => p[0] || p[1]), parted: one.parted, maskKey: '', mask: null };
   const secs = t.model.error ? 0 : t.model.secs;

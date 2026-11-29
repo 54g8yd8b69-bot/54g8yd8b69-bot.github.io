@@ -1930,7 +1930,9 @@ export function segmentCanal(vol, seg, o = {}) {
   // (round a wide hollow, as round a line, 0.6 mm counts as found already: the hollow's own shoulder dips too, and a line along it is not a second canal)
   const shell = o.shell === false ? 1 : Math.max(1, Math.round(0.6 / h));
   const by = new Uint8Array(n), rBy = Math.max(shell + 1, Math.round(1.4 / h));   // within 1.4 mm of what is found
-  const join = (L) => { if (!L || joined[L]) return; joined[L] = 1; for (const q of list[L].vox) { keep[q] = 1; mark(anch, q, Math.max(2, shell), 1); markN(q, shell, -1); mark(by, q, rBy); } };
+  // (and how deep what is found there dips: the deepest within 1.4 mm in the same slice)
+  const fby = new Float32Array(n), markBy = (q) => { const i = q % n0, j = ((q / n0) | 0) % n1, base = q - i - n0 * j, d = f[q]; for (let b = -rBy; b <= rBy; b++) { const jj = j + b; if (jj < 0 || jj >= n1) continue; for (let a = -rBy; a <= rBy; a++) { const ii = i + a; if (ii < 0 || ii >= n0 || a * a + b * b > rBy * rBy + 0.5) continue; const t = base + ii + n0 * jj; by[t] = 1; if (d > fby[t]) fby[t] = d; } } };
+  const join = (L) => { if (!L || joined[L]) return; joined[L] = 1; for (const q of list[L].vox) { keep[q] = 1; mark(anch, q, Math.max(2, shell), 1); markN(q, shell, -1); markBy(q); } };
   join(ch);
   // (the chamber's roof: the slice furthest towards the crown in which the chamber is at least a quarter as large as in its
   //  largest slice — a horn above that is not the roof. A canal leaves the chamber's floor, so no line has any part within
@@ -1950,10 +1952,18 @@ export function segmentCanal(vol, seg, o = {}) {
   //  outside it where the outline runs a little wide — not a canal, and it scores nothing)
   { const dR = disc(Math.max(1, Math.round(0.35 / h))); for (let k = 0; k < n2; k++) { const base = k * sl; for (let j = 0; j < n1; j++) for (let i = 0; i < n0; i++) { const q = base + i + n0 * j; if (!crest[q] || wide[q]) continue;
         for (let m = 0; m < dR.length; m += 2) { const ii = i + dR[m], jj = j + dR[m + 1]; if (ii < 0 || jj < 0 || ii >= n0 || jj >= n1 || ins[base + ii + n0 * jj] !== 1) { crest[q] = 0; break; } } } } }
+  // (how far each voxel lies inside the tooth's outline in its slice, in voxels — chamfer 3-4, so ¼ voxel or so out — and, below,
+  //  how far the deepest voxel within 2 mm lies: a canal runs down the middle of its root, a dip that keeps to the outer part of it
+  //  is the root's darker rim — the ligament's blur just inside the outline — however far it runs)
+  const din = new Float32Array(n); { const BIG = 1e6; for (let k = 0; k < n2; k++) { const base = k * sl;
+      for (let r = 0; r < sl; r++) din[base + r] = inT[base + r] ? BIG : 0;
+      for (let j = 0; j < n1; j++) for (let i = 0; i < n0; i++) { const q = base + i + n0 * j; if (!din[q]) continue; let m = din[q]; if (i > 0) m = Math.min(m, din[q - 1] + 3); else m = Math.min(m, 3); if (j > 0) m = Math.min(m, din[q - n0] + 3); else m = Math.min(m, 3); if (i > 0 && j > 0) m = Math.min(m, din[q - n0 - 1] + 4); if (i < n0 - 1 && j > 0) m = Math.min(m, din[q - n0 + 1] + 4); din[q] = m; }
+      for (let j = n1 - 1; j >= 0; j--) for (let i = n0 - 1; i >= 0; i--) { const q = base + i + n0 * j; if (!din[q]) continue; let m = din[q]; if (i < n0 - 1) m = Math.min(m, din[q + 1] + 3); else m = Math.min(m, 3); if (j < n1 - 1) m = Math.min(m, din[q + n0] + 3); else m = Math.min(m, 3); if (i < n0 - 1 && j < n1 - 1) m = Math.min(m, din[q + n0 + 1] + 4); if (i > 0 && j < n1 - 1) m = Math.min(m, din[q + n0 - 1] + 4); din[q] = m; } } }
+  const rDeep = Math.max(2, Math.round(2 / h)), deepAt = (p) => { const i = p % n0, j = ((p / n0) | 0) % n1, base = p - i - n0 * j; let m = 0; for (let b = -rDeep; b <= rDeep; b += 1) { const jj = j + b; if (jj < 0 || jj >= n1) continue; for (let a = -rDeep; a <= rDeep; a += 1) { const ii = i + a; if (ii < 0 || ii >= n0 || a * a + b * b > rDeep * rDeep) continue; const v = din[base + ii + n0 * jj]; if (v > m) m = v; } } return m; };
   // ── the canals: lines of dip from slice to slice (the best continuation worked out from the root end up), one after another ──
   const s = new Float32Array(n), V = new Float32Array(n), ptr = new Int8Array(n), paths = [], kA = fromTop ? 0 : n2 - 1, sup = Math.max(1, Math.round(0.6 / h)), minScore = (o.minScore ?? [2.2, 1.6, 1.2, 0.9, 0.65][Math.max(1, Math.min(5, Math.round(o.faint ?? 3))) - 1]) * (0.25 / h), maxPaths = o.maxPaths ?? 10, minRun = Math.max(2, Math.round((o.minRun ?? 1) / h)), twinRun = Math.max(minRun, Math.round(2 / h));
   for (let it = 0; it < maxPaths + 8 && paths.length < maxPaths; it++) {
-    for (let q = 0; q < n; q++) s[q] = !ins[q] ? -Infinity : near[q] ? (keep[q] ? 0 : -0.01) : crest[q] || wide[q] ? f[q] - delta : -0.5 * delta;   // (what is found already neither adds nor costs; a wide hollow not yet reached counts in full)
+    for (let q = 0; q < n; q++) s[q] = !ins[q] ? -Infinity : near[q] ? (keep[q] ? 0 : -0.01) : wide[q] || (crest[q] && !(o.flankGain === false && by[q] && f[q] < 0.5 * fby[q])) ? f[q] - delta : -0.5 * delta;   // (what is found already neither adds nor costs; a wide hollow not yet reached counts in full)
     for (let t = 0; t < n2; t++) { const k = kA - ap * t, kb = k + ap, base = k * sl;
       for (let j = 0; j < n1; j++) for (let i = 0; i < n0; i++) { const q = base + i + n0 * j; if (!ins[q]) { V[q] = -Infinity; ptr[q] = -1; continue; } let best = 0, bp = -1;
         if (kb >= 0 && kb < n2) for (let db = -1; db <= 1; db++) { const jj = j + db; if (jj < 0 || jj >= n1) continue; for (let da = -1; da <= 1; da++) { const ii = i + da; if (ii < 0 || ii >= n0) continue; const val = V[kb * sl + ii + n0 * jj] - (da || db ? 0.004 : 0); if (val > best) { best = val; bp = (da + 1) + 3 * (db + 1); } } }
@@ -1977,10 +1987,28 @@ export function segmentCanal(vol, seg, o = {}) {
     //  canals side by side in one narrow root, as in a lower incisor, lie hardly a millimetre apart all the way, and each dips
     //  about as deep as the other. Such a line is kept — if it runs 2 mm or more: a shorter dip close beside a canal is that
     //  canal's own width, a ribbon's other edge — where once it counted as a flank, and only a stray line was left to draw)
-    const flank = o.flankLines !== false && out > 0 && ((beside > 0.45 * out && own < 0.5 * theirs) || (beside > 0.7 * out && out < twinRun)), okRun = run.length >= minRun && gain >= minScore && !flank && !afloat; for (const p of run) markN(p, sup, okRun ? paths.length + 1 : 0);
-    if (o.trace) o.trace({ run, gain, ok: okRun, flank, afloat, first, pts, kTopLine, kRoof, ap, minScore, minRun, n0, n1, sl, beside, out, own, theirs, delta });
+    let flank = o.flankLines !== false && out > 0 && ((beside > 0.45 * out && own < 0.5 * theirs) || (beside > 0.7 * out && out < twinRun));
+    // (but a canal that carries on past the end of a hollow is not its flank: the search may bring it to the hollow along its side
+    //  rather than to its tip, and that stretch is beside it. What lies beyond — from where the line is first more than 1.4 mm
+    //  from all that is found — is judged on its own: as long as a line must be, as deep, and not itself beside anything)
+    let tailFrom = -1;
+    if (flank && o.flankTail !== false) { let lead = 0; while (lead < run.length && (near[run[lead]] || by[run[lead]])) lead++;
+      let tg = 0, tb = 0, to = 0; for (let a = lead; a < run.length; a++) { const p = run[a]; if (near[p]) continue; to++; if (by[p]) tb++; tg += crest[p] || wide[p] ? f[p] - delta : -0.5 * delta; }
+      if (lead > 0 && run.length - lead >= Math.max(minRun, twinRun) && tg >= minScore && tb <= 0.25 * to) { flank = false; tailFrom = lead; } }
+    // (a faint line that keeps to the outer part of its root — over half its new course less than 60% of the way in from the
+    //  outline to the root's middle, and its dip there under a fifth of the walls' contrast on average — is a shade in the
+    //  root's rim, not a canal. A plain canal is never set aside for where it lies: in a molar's root, beside the trunk it
+    //  leaves, the deepest point within 2 mm may be in the trunk)
+    let rim = false; if (o.rimLines !== false && out > 0) { let lo = 0, cnt = 0, sf = 0; for (const p of run) { if (near[p]) continue; cnt++; sf += f[p]; const dp = deepAt(p); if (dp > 0 && din[p] < 0.6 * dp) lo++; } rim = lo > 0.5 * cnt && sf < 0.2 * cnt; }
+    const okRun = run.length >= minRun && gain >= minScore && !flank && !afloat && !rim;
+    // (a line put down as a flank is set aside only where it is beside what is found. The search may have brought a canal to the
+    //  hollow it carries on from along that hollow's blurred side, not out of its end; set aside whole, it took the canal's true
+    //  course beyond with it, and that canal was then left to the presumed course — or found, or not, as the tooth's outline
+    //  shifted by a voxel with where it was tapped. What lies beyond stays free, to be found again, out of the hollow's end)
+    for (const p of run) if (okRun || !flank || o.flankKeepTail === false || by[p]) markN(p, sup, okRun ? paths.length + 1 : 0);
+    if (o.trace) o.trace({ run, gain, ok: okRun, flank, afloat, rim, first, pts, kTopLine, kRoof, ap, minScore, minRun, n0, n1, sl, beside, out, own, theirs, delta, tailFrom });
     if (!okRun) continue;
-    for (const p of run) { mark(anch, p, 2, 1); mark(by, p, rBy); if (id[p]) join(id[p]); else { const i = p % n0, j = ((p / n0) | 0) % n1; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < n0 && jj < n1) join(id[p + a + n0 * b]); } } }
+    for (const p of run) { mark(anch, p, 2, 1); markBy(p); if (id[p]) join(id[p]); else { const i = p % n0, j = ((p / n0) | 0) % n1; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < n0 && jj < n1) join(id[p + a + n0 * b]); } } }
     paths.push({ q: run, score: gain });
   }
   if (!ch && !paths.length) return { ...base0, grid, I, inT, f, error: 'No canal space shows inside this tooth: raise the canal threshold, or check the tooth was picked whole.' };
@@ -2025,7 +2053,7 @@ export function segmentCanal(vol, seg, o = {}) {
           if (best > -Infinity) { V[q] = sF(q) + best; ptr[q] = bp; } else { V[q] = -Infinity; ptr[q] = -1; } } } };
     const follow = (q0) => { const pts = []; let q = q0; for (;;) { pts.push(q); const bp = ptr[q]; if (bp < 0) break; const i = q % n0, j = ((q / n0) | 0) % n1, k = (q / sl) | 0; q = (i + (bp % 3) - 1) + n0 * (j + ((bp / 3) | 0) - 1) + sl * (k + ap); } return pts; };
     const hollowAt = (q, r) => { const i = q % n0, j = ((q / n0) | 0) % n1, k = (q / sl) | 0; for (let c = -1; c <= 1; c++) { const kk = k + c; if (kk < 0 || kk >= n2) continue; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= n0 || jj >= n1) continue; const t = ii + n0 * jj + sl * kk; if (keep[t] && id[t]) return id[t]; } } return 0; };
-    const lay = (run, idn) => { for (const p of run) { markN(p, sup, idn); mark(anch, p, 2, 1); mark(by, p, rBy); if (id[p]) join(id[p]); } };
+    const lay = (run, idn) => { for (const p of run) { markN(p, sup, idn); mark(anch, p, 2, 1); markBy(p); if (id[p]) join(id[p]); } };
     // 1. each line found, on to the tip of the root it is in (or into another canal, where that is the likelier course)
     for (let a = 0; a < paths.length; a++) { const P = paths[a], e = P.q[P.q.length - 1], ke = (e / sl) | 0, L0 = comp[e]; if (!L0) continue;
       const cands = [], seenC = new Set([L0]), stack = [L0]; while (stack.length) { const L = stack.pop(), tp = tipOf.get(L); if (tp && (tp.kS - ke) * ap > backN) cands.push(tp); for (const d of CP[L].down) if (!seenC.has(d)) { seenC.add(d); stack.push(d); } }
@@ -2639,15 +2667,48 @@ export function modelMap(vol, levels = null, P = null) {
  * round, so that a root the rules cut short is still inside; without, it is 25.6 × 25.6 × 32 mm round the tap. n = [n0, n1, n2]
  * voxels of 0.2 mm, in sizes the network takes (multiples of 32 across the slices, of 16 along them), about 2.9 million voxels
  * at most; the tap is kept at least 3 mm inside.
+ * A tooth the rules found less than 18 mm long every way is not a whole tooth — a cusp, or a crown without its root, when
+ * the tap was near the biting edge — and is no guide to the cube: the cube is then the one round the tap, as without rules
+ * (sized to such a piece it was too small for the tooth, and the tooth reached its sides even after the second try).
  */
 export function modelFrame(vol, seed, rules = null, o = {}) {
-  const h = TOOTH_MODEL.h, ok = !!(rules && !rules.error && rules.lo && rules.hi), pad = o.pad ?? 4.5;
+  const h = TOOTH_MODEL.h, ok = !!(rules && !rules.error && rules.lo && rules.hi && Math.max(...[0, 1, 2].map((a) => rules.hi[a] - rules.lo[a])) >= (o.minLength ?? 18)), pad = o.pad ?? 4.5;
   const ext = ok ? [0, 1, 2].map((a) => rules.hi[a] - rules.lo[a]) : [25.6 - 2 * pad, 25.6 - 2 * pad, 32 - 2 * pad];
   const centre = ok ? [0, 1, 2].map((a) => (rules.lo[a] + rules.hi[a]) / 2) : seed.slice(0, 3);
   const n = [0, 1, 2].map((a) => { const m = a === 2 ? 16 : 32; return Math.max(96, Math.min(a === 2 ? 176 : 160, Math.ceil((ext[a] + 2 * pad) / h / m - 1e-6) * m)); });
   while (n[0] * n[1] * n[2] > 2.9e6) { const a = n[2] > 128 ? 2 : n[0] >= n[1] ? 0 : 1; n[a] -= a === 2 ? 16 : 32; }
   for (let a = 0; a < 3; a++) { const half = Math.max(0, (n[a] - 1) / 2 * h - 3); centre[a] = Math.max(seed[a] - half, Math.min(seed[a] + half, centre[a])); }
   return { centre, n };
+}
+
+/**
+ * modelFrameAgain(fr, one, seed) → { centre, n } | null: the cube for the network's second try, when the tooth it found
+ * (one: modelTooth's result) reached the sides of the first one, fr (one.touches). Along each axis the tooth reached, the
+ * cube is made up to 6.4 mm longer — on the side it reached, or on both when it reached both — as far as the sizes
+ * modelFrame allows, and where it reached one side only and could not grow that far, it is also moved towards that side, so
+ * that that side goes out at least 6 mm — and further, when there is room, so that the opposite side is left 8 mm past the
+ * far end of the tooth (one.lo, one.hi): a tooth tapped near its biting edge has most of its length beyond the first cube,
+ * which was centred on the tap. (Only for a tooth found at least 10 mm long that way: a shorter piece at the tap may be the
+ * tip of the tooth it bites on, and the tapped tooth on the other side. 8 mm, not less: the tooth it bites on is just past
+ * that end, and a sliver of it at the cube's edge is taken by the network as part of this tooth, too small to part off.) A
+ * tooth that had to be parted from another (one.parted) is asked for again as it was before: the cube is not made bigger —
+ * more of the other tooth, or of a third, may join on at a narrower bridge than theirs and be parted off instead — nor
+ * taken further away than 6 mm (what was left of the other tooth may then be too small to part off, and be taken as part of
+ * this one). The tap is kept 2 mm inside.
+ * null when there is nothing to change (the tooth was all inside, or the cube can neither grow nor move).
+ */
+export function modelFrameAgain(fr, one, seed) {
+  const h = TOOTH_MODEL.h, c = fr.centre.slice(), n = fr.n.slice(), touches = one.touches; let moved = false;
+  touches.forEach((p, a) => {
+    if (!p[0] && !p[1]) return; const one1 = p[0] !== p[1], s = p[1] ? 1 : -1, m = a === 2 ? 16 : 32;
+    let g = one.parted ? 0 : Math.max(0, Math.min(32, (a === 2 ? 176 : 160) - n[a])); while (g > 0 && n[0] * n[1] * n[2] / n[a] * (n[a] + g) > 2.9e6) g -= m;
+    if (g > 0) { n[a] += g; moved = true; }
+    if (one1) { c[a] += s * (g / 2 * h + Math.max(0, 6 - g * h)); moved = true;
+      if (one.lo && one.hi && !one.parted && one.hi[a] - one.lo[a] >= 10) { const far = s > 0 ? one.lo[a] - 8 + (n[a] - 1) / 2 * h : one.hi[a] + 8 - (n[a] - 1) / 2 * h; if (s * (far - c[a]) > 0) c[a] = far; } }
+  });
+  if (!moved) return null;
+  for (let a = 0; a < 3; a++) { const half = Math.max(0, (n[a] - 1) / 2 * h - 2); c[a] = Math.max(seed[a] - half, Math.min(seed[a] + half, c[a])); }
+  return { centre: c, n };
 }
 
 /**
@@ -2712,13 +2773,13 @@ export function modelTeeth(lab, n, o = {}) {
 }
 
 /**
- * modelTooth(ids, n, o, seed) → { mask: Uint8Array, id, parted, touches } | { error }: the tooth of modelTeeth at the tap (seed,
+ * modelTooth(ids, n, o, seed) → { mask: Uint8Array, id, parted, touches, lo, hi } | { error }: the tooth of modelTeeth at the tap (seed,
  * patient mm; o the cube's first voxel) — the one the tap is in, else the nearest within 1½ mm.
  * Where two teeth touch (an upper and a lower tooth biting together) the network may give them one number. Such a tooth is
  * parted at the narrow bridge: it is shrunk by 0.6, 1.0, 1.4 and then 1.8 mm (city-block) until it falls into two or more
  * sizeable pieces (each 15% of what is left and 30 mm³), every voxel then goes to the piece that reaches it first, and the
- * piece at the tap is kept. parted: the sizes of the shrunken pieces (mm³), or null.
- * touches: for each axis, whether the tooth reaches the cube's first and last layer of voxels (the cube was too small or off-centre).
+ * piece at the tap is kept. parted: the sizes of the shrunken pieces (mm³), or null. touches: per axis, whether the tooth
+ * reaches the cube's [low, high] side; lo, hi: the patient mm of its first and last voxels along each axis.
  */
 export function modelTooth(ids, n, o, seed) {
   const [n0, n1, n2] = n, sl = n0 * n1, N = sl * n2, h = TOOTH_MODEL.h, q = [0, 1, 2].map((a) => Math.round((seed[a] - o[a]) / h));
@@ -2747,10 +2808,11 @@ export function modelTooth(ids, n, o, seed) {
     const m2 = new Uint8Array(N); for (let u = 0; u < N; u++) if (cl[u] === piece) m2[u] = 1; mask = m2;
     parted = { at: K * h, sizes: big.map((L) => Math.round(sizes[L] * vv)) }; break;
   }
-  const touches = [[false, false], [false, false], [false, false]];
+  const touches = [[false, false], [false, false], [false, false]], lo = [n0, n1, n2], hi = [-1, -1, -1];
   for (let u = 0; u < N; u++) { if (!mask[u]) continue; const i = u % n0, j = ((u / n0) | 0) % n1, k = (u / sl) | 0;
+    if (i < lo[0]) lo[0] = i; if (i > hi[0]) hi[0] = i; if (j < lo[1]) lo[1] = j; if (j > hi[1]) hi[1] = j; if (k < lo[2]) lo[2] = k; if (k > hi[2]) hi[2] = k;
     if (i === 0) touches[0][0] = true; if (i === n0 - 1) touches[0][1] = true; if (j === 0) touches[1][0] = true; if (j === n1 - 1) touches[1][1] = true; if (k === 0) touches[2][0] = true; if (k === n2 - 1) touches[2][1] = true; }
-  return { mask, id, parted, touches };
+  return { mask, id, parted, touches, lo: lo.map((v, a) => o[a] + v * h), hi: hi.map((v, a) => o[a] + v * h) };
 }
 
 /**
