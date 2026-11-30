@@ -102,7 +102,7 @@ run({name:'Landing page',fn:async()=>{
     await pg.click('[data-tab="dash"]');expect(await pg.innerText('#sOut')==='2'&&await pg.innerText('#sOver')==='1','dashboard counts wrong');
     expect(/A Asuni NP clinic/.test(await pg.innerText('#week')),'week strip should show the Wednesday clinics');
     await pg.click('[data-tab="letters"]');await pg.click('[data-lf="over"]');expect(/14:00 new patient/.test(await pg.innerText('#groups'))&&!/10:30 slot/.test(await pg.innerText('#groups')),'overdue filter wrong');
-    await pg.click('[data-lf="out"]');await pg.click('.item:has-text("10:30 slot") [data-st$="|sent"]');expect((await pg.evaluate(()=>taskCard.data())).letters.filter(l=>l.status!=='sent').length===1,'marking sent failed');
+    await pg.click('[data-lf="out"]');await pg.click('#groups .item:has-text("10:30 slot") [data-st$="|sent"]');expect((await pg.evaluate(()=>taskCard.data())).letters.filter(l=>l.status!=='sent').length===1,'marking sent failed');
     await pg.click('#toastUndo');expect((await pg.evaluate(()=>taskCard.data())).letters.filter(l=>l.status!=='sent').length===2,'undo failed');
     await pg.click('[data-tab="misc"]');await pg.fill('#miscText','Book study day');await pg.press('#miscText','Enter');expect(await pg.innerText('#nMisc')==='1','misc not added');
     await pg.fill('#miscText','call re 120 385 1234');await pg.press('#miscText','Enter');expect(await pg.isVisible('#miscErr'),'CHI-like number accepted in misc');
