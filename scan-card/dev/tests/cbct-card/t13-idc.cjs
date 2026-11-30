@@ -18,7 +18,7 @@ const fs = require('fs');
 
   // ── before a CBCT, and on a jaw with no canal
   const order = await page.evaluate(() => APP.shell.steps.map((s) => s.id).join());
-  ok(order === 'load,view,d3,pano,scans,idc,tooth,replica,canal', `“ID canal” is a step of its own, after the scans (${order})`);
+  ok(order === 'load,view,d3,bone,pano,scans,idc,tooth,replica,canal', `“ID canal” is a step of its own, after the scans (${order})`);
   await page.evaluate(() => APP.shell.goto('idc')); await settle(); let s = await st();
   ok(/Open the CBCT first/.test(s.lead) && s.dis.includes('nFind') && s.barHidden && !s.demoBtn, 'with no CBCT open the step says to open it first');
   await page.evaluate(() => APP.shell.goto('load')); await a.demo(); let t0 = Date.now(); await page.evaluate(() => APP.shell.goto('idc')); await page.waitForFunction(() => APP.S.idc.tried, null, { timeout: 180000 }); await done(); s = await st();

@@ -1,0 +1,56 @@
+// u11-measure.mjs — measuring the canals (shared/dicom.js canalMeasure, canalCurve, canalLine) (node):
+//   canalCurve on made-up canal middles of known shape — straight, a C-curve after a straight run, a curve all the way, an S,
+//   an apical hook — with and without noise: Schneider's angle, where the curve lies, S-shapes found and not imagined;
+//   canalMeasure on the demo phantom's teeth (straight canals of known length): from the crown's top to the root's tip within
+//   a millimetre, straight, a width read in each third; a reference point given; a root end given beyond the one found and short
+//   of it; then on the clinical phantom (blurred, noisy, tapering canals): a lower incisor with two canals side by side that
+//   join before the apex — both measured to that one root end, their widths split between them — and a molar's three canals.
+//                 node dev/tests/cbct-card/u11-measure.mjs
+import * as D from '../../../shared/dicom.js';
+let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) { fails++; process.exitCode = 1; } };
+// ── canalCurve ──
+let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+const build = (segs, noise) => { const P = [[0, 0, 0]]; let ang = 0; for (const [len, turn] of segs) { const n = Math.round(len / 0.05); for (let i = 0; i < n; i++) { ang += turn / n * Math.PI / 180; const q = P[P.length - 1]; P.push([q[0] + 0.05 * Math.sin(ang), q[1], q[2] - 0.05 * Math.cos(ang)]); } }
+  return P.filter((_, i) => i % 5 === 0).map((p) => [p[0] + noise * rnd(), p[1] + noise * rnd(), p[2] + noise * rnd()]); };
+const curve = (segs, noise) => { const L = D.canalLine(build(segs, noise)); return { L, c: D.canalCurve(L.P, L.step) }; };
+for (const noise of [0, 0.1]) {
+  const s = curve([[16, 0]], noise), c1 = curve([[9, 0], [5, 30], [2, 0]], noise), c2 = curve([[6, 0], [8, 20]], noise), sh = curve([[5, 0], [4, 25], [2, 0], [4, -25], [1, 0]], noise), hk = curve([[13, 0], [2, 40], [0.5, 0]], noise);
+  ok(Math.abs(s.L.length - 16) < 0.25 && s.c.angle < 3 && !s.c.sShape, `noise ${noise} mm: a straight canal is ${s.L.length.toFixed(2)} mm long (16) and bends ${s.c.angle.toFixed(1)}°`);
+  ok(c1.c.angle > 20 && c1.c.angle < 30 && c1.c.third === 'apical' && !c1.c.sShape && Math.abs(c1.c.from - 9.3) < 2.5, `9 mm straight then 30° over 5 mm: ${c1.c.angle.toFixed(1)}° from ${c1.c.from.toFixed(1)} mm, in the ${c1.c.third} third, not S-shaped`);
+  ok(c2.c.angle > 10 && c2.c.angle < 20 && !c2.c.sShape, `a gentle 20° over its last 8 mm: ${c2.c.angle.toFixed(1)}°`);
+  ok(sh.c.sShape && !hk.c.sShape && !c2.c.sShape, `+25° then −25° is S-shaped; a hook and a C are not`);
+  ok(hk.c.angle > 25 && hk.c.third === 'apical', `a 40° hook in the last 2 mm: ${hk.c.angle.toFixed(1)}°, apical`);
+}
+ok(D.canalCurve(D.canalLine(build([[3, 0]], 0)).P, 0.25) === null, 'a canal under 4 mm has no curve reading');
+// ── the demo phantom ──
+const tooth = (vol, tt, T = 1000) => { const seed = [0, 1, 2].map((a) => tt.base[a] + tt.w[a] * tt.crown * 0.5); return D.segmentTooth(vol, { seeds: [seed], roi: { shape: 'cyl', c: [seed[0], seed[1]], r: 7, z0: seed[2] - 20, z1: seed[2] + 14 }, T }); };
+const local = (tt, P) => [tt.u, tt.v, tt.w].map((e) => [0, 1, 2].reduce((s, k) => s + (P[k] - tt.base[k]) * e[k], 0));
+{ const { vol, truth } = D.makePhantom({ voxel: 0.3 }), by = Object.fromEntries(truth.teeth.map((t) => [t.name, t]));
+  for (const fdi of [45, 43, 31]) { const tt = by[fdi], cs = D.segmentCanal(vol, tooth(vol, tt), { outline: 'seen' }), M = D.canalMeasure(cs), c = M.canals[0], want = tt.crown + 0.1 + tt.root;
+    ok(M.canals.length === 1 && c.reaches && Math.abs(c.total - want) < 1.0 && c.curve && c.curve.angle < 8, `${fdi}: one canal, ${c.total.toFixed(2)} mm from the crown's top to the root's end (true ${want.toFixed(2)}), ${c.curve.angle.toFixed(1)}°`);
+    const r = local(tt, c.ref), e = local(tt, c.entrance), a = local(tt, c.apex);
+    ok(Math.abs(r[2] - (tt.crown + 0.1)) < 0.6 && e[2] < r[2] - 3 && e[2] > 0 && Math.abs(a[2] + tt.root) < 1 && Math.abs(c.total - (c.toEntrance + c.length)) < 1e-9, `${fdi}: reference at the crown's top (${r[2].toFixed(1)}), entrance below it in the chamber (${e[2].toFixed(1)}), root end at its tip (${a[2].toFixed(1)}); total = straight run + canal`);
+    ok(c.widths.length === 3 && c.widths.some((w) => w.seen), `${fdi}: a width read in ${c.widths.filter((w) => w.seen).length} of its thirds (${c.widths.map((w) => (w.seen ? (w.narrow ? 'narrow' : `${w.major.toFixed(2)}×${w.minor.toFixed(2)}`) : '–')).join(', ')} mm; the scan's limit ${M.limit.toFixed(2)})`);
+    if (fdi === 45) {
+      const ref = [0, 1, 2].map((k) => c.ref[k] + 1.5 * tt.w[k] + 1 * tt.u[k]), Mr = D.canalMeasure(cs, { ref }), cr = Mr.canals[0];
+      ok(!cr.refAuto && Math.abs(cr.total - (Math.hypot(...ref.map((x, k) => x - cr.entrance[k])) + cr.length)) < 1e-9 && cr.total > c.total + 1.2, `a reference point given: every length runs from it (${cr.total.toFixed(2)} mm)`);
+      const d = [0, 1, 2].map((k) => c.apex[k] - c.pts[c.pts.length - 9][k]), dl = Math.hypot(...d), on = [0, 1, 2].map((k) => c.apex[k] + d[k] / dl), Mo = D.canalMeasure(cs, { apex: [on] });
+      ok(Mo.canals[0].apexByHand && Math.abs(Mo.canals[0].total - (c.total + 1)) < 0.3, `a root end given 1 mm beyond the one found: ${Mo.canals[0].total.toFixed(2)} mm`);
+      const shortP = c.pts[c.pts.length - 1 - Math.round(2 / c.step)], Ms = D.canalMeasure(cs, { apex: [shortP] });
+      ok(Ms.canals[0].apexByHand && Math.abs(Ms.canals[0].total - (c.total - 2)) < 0.35, `a root end given 2 mm short of it, on the canal: ${Ms.canals[0].total.toFixed(2)} mm`);
+      const far = [0, 1, 2].map((k) => c.apex[k] + 6 * tt.u[k]); ok(!D.canalMeasure(cs, { apex: [far] }).canals[0].apexByHand, 'a root end given 6 mm away from any canal end is not used');
+    }
+  }
+  const t36 = by[36], M36 = D.canalMeasure(D.segmentCanal(vol, tooth(vol, t36), { outline: 'seen' })), w36 = t36.crown + 0.1 + t36.root;
+  ok(M36.canals.length === 2 && M36.canals.every((c) => c.reaches && Math.abs(c.total - w36) < 1.3) && M36.canals.every((c) => c.off) && M36.canals[0].off[0] * M36.canals[1].off[0] + M36.canals[0].off[1] * M36.canals[1].off[1] < 0, `36: two canals, ${M36.canals.map((c) => c.total.toFixed(1)).join(' and ')} mm (true about ${w36.toFixed(1)}), lying either side of the tooth's middle`);
+}
+// ── the clinical phantom ──
+{ const { vol, truth } = D.makePhantom({ clinical: true, twin: [31] }), by = Object.fromEntries(truth.teeth.map((t) => [t.name, t]));
+  const t31 = by[31], M = D.canalMeasure(D.segmentCanal(vol, tooth(vol, t31), { outline: 'seen' })), want = t31.crown + 0.1 + t31.root;
+  ok(M.canals.length === 2 && M.canals.every((c) => c.reaches && Math.abs(c.total - want) < 1.3) && Math.hypot(...M.canals[0].apex.map((x, k) => x - M.canals[1].apex[k])) < 0.01, `31 with two canals that join: both measured to the one root end, ${M.canals.map((c) => c.total.toFixed(1)).join(' and ')} mm (true about ${want.toFixed(1)})`);
+  const bl = M.canals.map((c) => local(t31, c.pts[Math.round(c.pts.length * 0.25)])[1]); ok(bl[0] * bl[1] < 0, `one towards the cheek and one towards the tongue (${bl.map((x) => x.toFixed(2)).join(', ')} mm)`);
+  ok(M.canals.some((c) => c.widths[0].joined), 'their widths near the top are split between them where their patches join');
+  const t36 = by[36], M36 = D.canalMeasure(D.segmentCanal(vol, tooth(vol, t36), { outline: 'seen' }));
+  ok(M36.canals.length === 3 && M36.canals.every((c) => c.reaches && c.total > 18.5 && c.total < 22.5 && c.curve), `36: three canals, ${M36.canals.map((c) => `${c.total.toFixed(1)} mm, ${c.curve.angle.toFixed(0)}°`).join('; ')}`);
+}
+console.log(fails ? `${fails} failed` : 'all passed');

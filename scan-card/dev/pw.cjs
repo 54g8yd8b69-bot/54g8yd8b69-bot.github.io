@@ -56,7 +56,7 @@ function startServer() {
 
 async function openApp(app, opts = {}) {
   const { srv, port } = await startServer();
-  const ctxOpts = { viewport: { width: opts.width || 1400, height: opts.height || 900 }, deviceScaleFactor: opts.dpr || 1, hasTouch: !!opts.touch, acceptDownloads: true };
+  const ctxOpts = { viewport: { width: opts.width || 1400, height: opts.height || 900 }, deviceScaleFactor: opts.dpr || 1, hasTouch: !!opts.touch, acceptDownloads: true, ...(opts.permissions && !WEBKIT ? { permissions: opts.permissions } : {}) };
   let browser, ctx, page;
   if (WEBKIT && process.env.WEBKIT_DISK) {
     // WEBKIT_DISK=1: a profile on disk, as Safari has. Playwright's in-memory WebKit contexts act like a private window (a Blob cannot be

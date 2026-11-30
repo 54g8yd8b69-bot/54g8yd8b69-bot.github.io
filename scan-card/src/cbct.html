@@ -56,6 +56,12 @@ html.embed #cbBar{padding-left:8px}
 .sum div{display:flex;padding:4px 9px;border-top:1px solid var(--line);font-size:12px;gap:8px}
 .sum div span{flex:1;color:var(--muted)}
 .sum div b{font-variant-numeric:tabular-nums;color:var(--navy);font-weight:600;text-align:right}
+.sum h5 .cdot{width:11px;height:11px;border-radius:50%;border:1px solid rgba(15,42,68,.45);flex:none}
+.sum h5 .cshow{margin-left:auto;font-size:11px;font-weight:600;padding:3px 9px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:var(--navy);cursor:pointer}
+.sum.cm.pick{border-color:var(--teal);box-shadow:0 0 0 2px rgba(20,184,166,.18)}
+.sum.cm div.wl b{font-size:13.5px}
+.sum.cm div.lost{color:#92400e;background:#fffbeb}
+#cCopyBox{width:100%;min-height:90px;font:12px/1.4 system-ui,sans-serif;margin-top:6px}
 .series{display:block;width:100%;text-align:left;border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;margin:5px 0;background:#fff;color:var(--ink);font-size:12px}
 .series.on{border-color:var(--teal);box-shadow:0 0 0 3px rgba(20,184,166,.15)}
 .series:disabled{opacity:.6;cursor:not-allowed}
@@ -85,7 +91,10 @@ html.embed #cbBar{padding-left:8px}
 //    "not tooth" taps and an eraser; a smooth closed replica, optionally enlarged for the ligament and with a handle, as STL.
 //  • Root canals: the pulp chamber and canals inside the picked tooth (the dark space shut inside its hard tissue, or open
 //    only at the root end), red in the slices and a bright solid inside a glass tooth in 3D; the slices can be turned to run
-//    along the tooth; as STL.
+//    along the tooth; as STL. Each canal measured as for a root canal treatment (dicom.js canalMeasure): from a reference
+//    point (the cusp tip over it, or one tapped) straight to where it leaves the chamber and along its middle to its root's
+//    end (found, or tapped) — the working length, its curve (Schneider's angle) and its width; named from where it lies
+//    (with the arch curve or the tooth number); drawn in the slices and in 3D; copied as text for the notes.
 //  • A bone model, for printing: the bone over a threshold, from a tap — parted from the other jaw where the teeth meet (the
 //    biting plane found from the enamel), from anything else tapped "leave out" where the two meet at their narrowest, cut by
 //    hand where it must be and kept to part of the scan if wanted; its pores shut and its inside filled; a closed STL.
@@ -130,7 +139,7 @@ const S = {
   bone: { T: null, keep: [], drop: [], cut: [], bite: 'auto', lim: { z: null, y: null, x: null }, close: 0.5, fill: true, smooth: 6, detail: 0.5, brush: 3, seg: null, mesh: null, info: null, hist: [], stale: false, plane: undefined, ver: 0 },
   tooth: { seeds: [], not: [], erase: [], roi: null, T: null, smooth: 0.15, brush: 1, seg: null, rules: null, model: null, preview: null, hist: [], fitted: false },
   rep: { pdl: 0, handle: false, hd: 3, hl: 8, fdi: '', mesh: null, info: null },
-  canal: { T: null, faint: 3, seg: null, mesh: null, meshP: null, show: 'glass', pres: 'show', ver: 0 },
+  canal: { T: null, faint: 3, seg: null, mesh: null, meshP: null, show: 'glass', pres: 'show', ver: 0, meas: null, mver: 0, refMode: 'auto', ref: null, apex: [], tapFor: null, short: 1, pick: -1 },
   io: { jaw: 'upper', upper: null, lower: null, ref: null, refLoads: -1, pick: null, saved: null },   // the intraoral scans: each { mesh, key, src, matrix (scan → CBCT), how, ok, fit, show, obj, ver, error }
   idc: { ctx: null, right: null, left: null, taps: { right: [], left: [] }, ends: { right: { front: null, back: null }, left: { front: null, back: null } }, order: [], follow: true, width: null, show: true, ver: 0, mesh: { right: null, left: null }, obj: { right: null, left: null }, tried: false },   // the ID canals: each side { points, radius, … } (idcSolve's answer) or { error }
   pending: null, demo: null, busy: false, loads: 0, caseGen: 0,   // caseGen: counts case changes (Scan Card opening another case): work finished after one is dropped
@@ -253,8 +262,13 @@ const shell = N.createShell({
       <div class="row"><label>Canal threshold</label><input type="range" id="cT" step="1"><span class="val"></span></div>
       <div class="row"><label>Faint canals</label><input type="range" id="cFaint" min="1" max="5" step="1" value="3" title="How faint a line of dip may be and still be drawn as a canal"><span class="val"></span></div>
       <div class="row"><label>Presumed course</label><div class="seg" id="cPres"><button data-v="show" type="button" title="Where a canal is not seen as far as the end of its root, its likely course on to the end is drawn in yellow">Shown</button><button data-v="hide" type="button" title="Only what the scan itself shows">Hidden</button></div></div>
+      <div class="row"><label>Measured from</label><div class="seg" id="cRef"><button data-v="auto" type="button" title="Each canal from the highest point of the crown over it: its cusp tip, or the incisal edge">Cusp over each</button><button data-v="tap" type="button" title="Every canal from one point you tap on the crown (a cusp tip, the incisal edge), with the Reference tool above the slices">A point I tap</button></div></div>
+      <div class="row"><label>Working length</label><div class="seg" id="cShort"><button data-v="0" type="button" title="To the root’s end as the scan shows it">To the end</button><button data-v="0.5" type="button" title="Half a millimetre short of the root’s end">½ mm short</button><button data-v="1" type="button" title="A millimetre short of the root’s end">1 mm short</button></div></div>
+      <div class="row"><label>Tooth</label><select id="cFdi" title="The tooth’s number: names its canals (mesio-buccal, palatal …) and goes in the copied measurements and file names">${fdiOpts}</select></div>
       <div class="row"><label>Tooth shown as</label><div class="seg" id="cShow"><button data-v="glass" type="button" title="The tooth as clear glass round the canals">Glass</button><button data-v="hide" type="button" title="The canals on their own">Hidden</button></div></div>
-      <div class="btns"><button class="btn pri" id="cFind" type="button" title="Find the pulp chamber and canals again, at the threshold worked out from this tooth">Find the canals</button><button class="btn" id="cAlign" type="button" title="Turn the slices to run along and across this tooth’s long axis">Slices along the tooth</button><button class="btn" id="cStl" type="button" title="Download the canals as an STL file, in the scan’s coordinates">Download STL</button></div>
+      <div class="btns"><button class="btn pri" id="cFind" type="button" title="Find the pulp chamber and canals again, at the threshold worked out from this tooth">Find the canals</button><button class="btn" id="cAlign" type="button" title="Turn the slices to run along and across this tooth’s long axis">Slices along the tooth</button><button class="btn" id="cStl" type="button" title="Download the canals as an STL file, in the scan’s coordinates">Download STL</button><button class="btn" id="cCopy" type="button" title="Copy each canal’s lengths and curve as text, to paste into notes">Copy measurements</button></div>
+      <div id="cCopyWrap"></div>
+      <div id="cMeas"></div>
       <div id="cOut"></div>
       <p class="tip">The canals are the hollows ringed by the tooth’s hard tissue: in each slice across the tooth, whatever lies well below the brightness of the walls round it, as far as the root end (so a wide-open apex is followed to its end). Each hollow is judged against its own walls, because on a CBCT the pulp deep in a root reads brighter than the pulp in the crown. The threshold sets where a hollow’s edge is cut: it starts half way between this tooth’s own pulp and dentine. Raise it to catch fainter canals, at the cost of specks; lower it if dentine is being taken. Check the red against the grey in the slices: “Slices along the tooth” turns them so the axial slice walks down the root.</p>
       <p class="tip">A canal narrower than the scan’s voxels only dims a voxel slightly and may not show, so a canal that is missing here is not proof that the tooth has none; canals filled with a bright root filling are not shown. This is a way of looking at the scan, not certified medical-device software.</p>` },
@@ -544,6 +558,7 @@ function overlays(v, g) {
   // the donor tooth: taps, eraser marks and the region
   if (['ax', 'co', 'sa'].includes(v.kind) && (shell.current === stepIx('tooth') || shell.current === stepIx('replica'))) toothOverlay(v);
   if (SLICE.has(v.kind) && shell.current === stepIx('bone')) boneOverlay(v);
+  if (SLICE.has(v.kind) && canalShown() && S.canal.meas) canalMeasureOverlay(v);
   // measurements on this view
   for (const m of S.measures.concat(S.draft ? [S.draft] : [])) {
     if (m.key !== g.key) continue; const P = m.pts.map((p) => sc(p[0], p[1]));
@@ -754,6 +769,7 @@ function hookView(v) {
     else if (d0.mode === 'erase') eraseDone();
     else if (d0.mode === 'bcut') boneChanged();
     else if ((d0.mode === 'bkeep' || d0.mode === 'bdrop') && !d0.moved && SLICE.has(v.kind)) boneTap(v, a, b, d0.mode);
+    else if ((d0.mode === 'cref' || d0.mode === 'capex') && !d0.moved && SLICE.has(v.kind)) canalTap(v, a, b, d0.mode);
     else if (d0.mode === 'match') { if (!d0.moved && SLICE.has(v.kind)) ioSliceTap(v, a, b); }
     else if (d0.mode === 'idc' || d0.mode === 'idcEnd') { if (!d0.moved && (SLICE.has(v.kind) || v.kind === 'xs')) idcTap(v, a, b, d0.mode === 'idcEnd'); else if (!d0.moved && v.kind === 'pan') setCursorFrom(v, a, b); }
     else if (d0.mode === 'pan' && !d0.moved && (v.kind === 'pan')) setCursorFrom(v, a, b);
@@ -783,10 +799,10 @@ function setCursorFrom(v, a, b) {
 }
 
 // ───────────── the tool bar ─────────────
-const TOOLS = { browse: ['Point', 'Tap to move the cross-hair; drag a round handle on its lines to turn them'], pan: ['Move', 'Drag to pan the view'], window: ['Window', 'Drag across for width, up and down for level'], dist: ['Distance', 'Tap two points'], angle: ['Angle', 'Tap three points: the angle is at the middle one'],
+const TOOLS = { browse: ['Point', 'Tap to move the cross-hair; drag a round handle on its lines to turn them'], pan: ['Move', 'Drag to pan the view'], window: ['Window', 'Drag across for width, up and down for level'], dist: ['Distance', 'Tap two points'], angle: ['Angle', 'Tap three points: the angle is at the middle one'], cref: ['Reference', 'Tap the cusp tip or incisal edge to measure every canal from'], capex: ['Root end', 'Tap where a root ends, near the end of its canal, to measure that canal to there'],
   arch: ['Arch', 'Tap along the arch on the axial slice; drag a point to move it'], tooth: ['Pick tooth', 'Tap the tooth'], bkeep: ['Keep', 'Tap the bone to keep'], bdrop: ['Leave out', 'Tap bone that came with it, to leave it out'], bcut: ['Cut', 'Drag across a bridge of bone to cut it'], add: ['Tooth', 'Tap a part that should be tooth'], not: ['Not tooth', 'Tap where the tooth leaked into bone or a neighbour'], erase: ['Eraser', 'Drag over a bridge to cut it'], match: ['Match point', 'Scroll to the spot that matches the point marked on the scan, and tap it'], idc: ['Canal point', 'Tap on the ID canal in a slice or cross-section: the line is run through your point'], idcEnd: ['Canal end', 'Tap where the canal should end: the mental foramen at the front, or as far back as you want it drawn'] };
 function setTools() {
-  const id = stepId(), extra = id === 'scans' && S.io.pick ? ['match'] : id === 'idc' ? ['idc', 'idcEnd'] : id === 'pano' ? ['arch'] : id === 'bone' ? ['bkeep', 'bdrop', 'bcut'] : id === 'tooth' ? (S.tooth.seg && !S.tooth.seg.error ? ['add', 'not', 'erase', 'tooth'] : ['tooth']) : [];
+  const id = stepId(), extra = id === 'scans' && S.io.pick ? ['match'] : id === 'idc' ? ['idc', 'idcEnd'] : id === 'pano' ? ['arch'] : id === 'bone' ? ['bkeep', 'bdrop', 'bcut'] : id === 'canal' ? (S.canal.meas && S.canal.meas.canals.length ? ['cref', 'capex'] : []) : id === 'tooth' ? (S.tooth.seg && !S.tooth.seg.error ? ['add', 'not', 'erase', 'tooth'] : ['tooth']) : [];
   const list = ['browse', 'pan', 'window', 'dist', 'angle', ...extra]; if (!list.includes(S.tool)) S.tool = 'browse';
   $('cbTool').innerHTML = list.map((t) => `<button type="button" data-v="${t}" title="${TOOLS[t][1]}"${t === S.tool ? ' class="on"' : ''}>${TOOLS[t][0]}</button>`).join('');
   for (const v of Object.values(views)) v.cv.style.cursor = S.tool === 'pan' ? 'grab' : S.tool === 'window' ? 'ns-resize' : 'crosshair';
@@ -965,6 +981,7 @@ function show3D() {
   if (r3objs.canal) r3objs.canal.visible = id === 'canal'; if (r3objs.canalP) r3objs.canalP.visible = id === 'canal' && S.canal.pres !== 'hide'; r3cell.classList.toggle('pulp', id === 'canal' && !!S.canal.mesh);
   if (r3objs.rep) r3objs.rep.visible = id === 'replica';
   if (r3objs.roi) r3objs.roi.visible = id === 'tooth';
+  draw3DMeasure();
   // the intraoral scans: where they were lined up; while matching points are marked, that scan alone
   const pk = S.io.pick; for (const jaw of JAWS) { const sc = S.io[jaw]; if (!sc) continue; const on = pk ? pk.jaw === jaw : !!sc.matrix && sc.show && !['tooth', 'replica', 'canal'].includes(id); sc.obj.visible = on; if (on) { sc.obj.matrix.copy(pk ? pk.M : sc.matrix); sc.obj.updateMatrixWorld(true); } }
   if (pk) { box3.visible = false; if (r3objs.surf) r3objs.surf.visible = false; }
@@ -1258,7 +1275,7 @@ function syncRoiSliders() { const R = T().roi, s = T().seeds[0]; if (!R || !s) r
 function roiFromSliders() { const t = T(), s = t.seeds[0]; if (!t.roi || !s) return; pushHist(); t.roi = { ...t.roi, shape: SEGV.shape, r: RB.dR.get(), z0: s[2] - RB.dDown.get(), z1: s[2] + RB.dUp.get() }; t.fitted = true; segment(); }
 
 // ───────────── the root canals ─────────────
-function dropCanal(keepT) { const C = S.canal; C.seg = null; C.mesh = null; C.meshP = null; if (!keepT) C.T = null; C.ver++; for (const k of ['canal', 'canalP']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; } }
+function dropCanal(keepT) { const C = S.canal; C.seg = null; C.mesh = null; C.meshP = null; C.meas = null; C.pick = -1; clear3DMeasure(); if (!keepT) C.T = null; C.ver++; for (const k of ['canal', 'canalP']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; } }
 /** find the pulp chamber and canals inside the picked tooth (auto: at the threshold worked out from the tooth itself) */
 async function findCanal(o = {}) {
   const t = T(), C = S.canal; if (!S.vol || !t.seg || t.seg.error) { dropCanal(); syncUI(); return; }
@@ -1270,7 +1287,7 @@ async function findCanal(o = {}) {
     if (S.vol !== V) return; C.seg = cs; C.T = cs.T; C.mesh = m; C.meshP = mP; C.ver++;
   });
   if (S.vol !== V || !C.seg) return;
-  const cs = C.seg; cs.seconds = (performance.now() - t0) / 1000;
+  const cs = C.seg; cs.seconds = (performance.now() - t0) / 1000; measureCanals(true);
   if (cs.pulp != null) { const sp = cs.dentine - cs.pulp, inp = $('cT'); inp.min = Math.min(Math.round(cs.pulp + 0.1 * sp), cs.T); inp.max = Math.max(Math.round(cs.pulp + 0.95 * sp), cs.T); RB.cT.set(cs.T); }
   for (const k of ['canal', 'canalP']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; }
   if (C.meshP) { r3objs.canalP = new THREE.Mesh(N.toGeometry(C.meshP), new THREE.MeshStandardMaterial({ color: 0xffe27a, emissive: 0xc9a200, emissiveIntensity: 0.45, roughness: 0.5, metalness: 0, side: THREE.DoubleSide })); r3objs.canalP.renderOrder = 1; r3objs.canalP.userData.noFit = true; viewer.add(r3objs.canalP); }
@@ -1286,6 +1303,148 @@ function alignToTooth() {
   const cs = S.canal.seg, c = cs && !cs.error ? cs.lo.map((x, i) => (x + cs.hi[i]) / 2) : sg.centre; S.cur = w2v(c); clampCur();
   for (const k of SL) { const vw = views[k]; if (vw.w < 20) continue; const [a, b] = fromVox(vw, ...S.cur); vw.z = Math.max(vw.z, Math.min(vw.w, vw.h) / (sg.length + 8)); vw.cx = a; vw.cy = b; vw.autoFit = false; vw.fitted = true; }
   crossChanged(); shell.status('Slices turned along the tooth: scroll the axial slice to walk down the root');
+}
+
+// ── measuring the canals: each canal's length from a reference point on the crown to its root's end, its curve and width ──
+const CCOL = ['#c4b5fd', '#93c5fd', '#f9a8d4', '#6ee7b7', '#fdba74', '#ffffff', '#a5b4fc', '#fecaca'];
+const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+/** which way is mesial and which buccal at the picked tooth (across the axial plane): from the arch curve where one is drawn
+ *  near the tooth, else from the tooth's number; null when neither is known */
+function canalDirs() {
+  const sg = T().seg; if (!sg || sg.error) return null; const c = sg.centre, A = S.arch.curve, fdi = S.rep.fdi;
+  if (A && A.pts.length > 3) { let bi = 0, bd = Infinity; A.pts.forEach((p, i) => { const d = Math.hypot(p[0] - c[0], p[1] - c[1]); if (d < bd) { bd = d; bi = i; } });
+    if (bd < 10) { const g = A.at(A.s[bi]); let ia = 0; A.pts.forEach((p, i) => { if (p[1] < A.pts[ia][1]) ia = i; });   // (the arch's front: its point furthest forwards; +y is the patient's back)
+      const sg2 = Math.sign(A.s[ia] - A.s[bi]) || 1, C = [A.pts[ia][0], A.pts[ia][1] + 20], nb = g.n[0] * (c[0] - C[0]) + g.n[1] * (c[1] - C[1]) >= 0 ? 1 : -1;   // (buccal: away from a point 20 mm behind the front teeth)
+      return { mesial: [g.t[0] * sg2, g.t[1] * sg2, 0], buccal: [g.n[0] * nb, g.n[1] * nb, 0], by: 'arch' }; } }
+  if (/^[1-4][1-8]$/.test(fdi || '')) { const q = +fdi[0], t = +fdi[1], sd = q === 2 || q === 3 ? 1 : -1, u2 = (x, y) => { const l = Math.hypot(x, y); return [x / l, y / l, 0]; };   // (+x is the patient's left)
+    if (t <= 2) return { mesial: [-sd, 0, 0], buccal: [0, -1, 0], by: 'number' };
+    if (t === 3) return { mesial: u2(-sd, -1), buccal: u2(sd, -1), by: 'number' };
+    if (t <= 5) return { mesial: u2(-0.3 * sd, -1), buccal: u2(sd, -0.3), by: 'number' };
+    return { mesial: [0, -1, 0], buccal: [sd, 0, 0], by: 'number' }; }
+  return null;
+}
+/** names for the canals (mesio-buccal, palatal …) from where each lies across the tooth, and the order they are listed in.
+ *  Each canal's place is an angle round the tooth's middle (0° mesial, 90° buccal); the canals are matched, as a whole, to the
+ *  pattern a tooth of that kind has — a molar's three (upper: MB, DB, P; lower: MB, ML, D) or four (upper: MB, MB2, DB, P; lower:
+ *  MB, ML, DB, DL), or two either side of the middle (buccal and lingual, or mesial and distal) — whichever fits best; any
+ *  other number of canals is named by the eighth of the circle each lies in. */
+function nameCanals(M) {
+  const dirs = canalDirs(), sg = T().seg, upper = !(sg && sg.crown > 0), fdi = S.rep.fdi, kind = /^[1-4][1-3]$/.test(fdi || '') ? 'front' : /^[1-4][45]$/.test(fdi || '') ? 'premolar' : /^[1-4][6-8]$/.test(fdi || '') ? 'molar' : null;
+  const WORD = { M: 'mesial', MB: 'mesio-buccal', B: 'buccal', DB: 'disto-buccal', D: 'distal', DL: 'disto-lingual', L: 'lingual', ML: 'mesio-lingual', MB2: 'second mesio-buccal' };
+  const ANG = { M: 0, MB: 45, B: 90, DB: 135, D: 180, DL: -135, L: -90, ML: -45, MB2: 10 };
+  M.canals.forEach((c, i) => { c.n = i + 1; c.abbr = String(i + 1); c.name = ''; });
+  M.dirs = dirs ? dirs.by : null; const C = M.canals.filter((c) => c.off); if (!dirs || M.canals.length < 2 || C.length !== M.canals.length) return;
+  for (const c of C) { c.mb = [dot3(c.off, dirs.mesial), dot3(c.off, dirs.buccal)]; c.ang = Math.atan2(c.mb[1], c.mb[0]) * 180 / Math.PI; }
+  const gap = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  const fit = (names) => { let best = null, bc = Infinity; const perm = (left, got) => { if (!left.length) { const cost = got.reduce((s2, n, i) => s2 + gap(C[i].ang, ANG[n]), 0); if (cost < bc) { bc = cost; best = got.slice(); } return; } for (let i = 0; i < left.length; i++) perm(left.slice(0, i).concat(left.slice(i + 1)), got.concat(left[i])); }; perm(names, []); return { names: best, cost: bc }; };
+  let pick = null;
+  if (C.length === 2) { const d = [C[0].mb[0] - C[1].mb[0], C[0].mb[1] - C[1].mb[1]]; pick = Math.abs(d[1]) >= Math.abs(d[0]) ? (d[1] > 0 ? ['B', 'L'] : ['L', 'B']) : (d[0] > 0 ? ['M', 'D'] : ['D', 'M']); }
+  else if ((C.length === 3 || C.length === 4) && kind !== 'front' && kind !== 'premolar') pick = fit(C.length === 3 ? (upper ? ['MB', 'DB', 'L'] : ['MB', 'ML', 'D']) : (upper ? ['MB', 'MB2', 'DB', 'L'] : ['MB', 'ML', 'DB', 'DL'])).names;
+  else pick = C.map((c) => ['M', 'MB', 'B', 'DB', 'D', 'DL', 'L', 'ML'][((Math.round(c.ang / 45) % 8) + 8) % 8]);
+  const pal = (t) => (upper ? t.replace('lingual', 'palatal') : t), lab = (t) => (kind === 'front' ? t.replace('buccal', 'labial') : t);
+  C.forEach((c, i) => { const a = pick[i]; c.abbr = upper ? a.replace('L', 'P') : a; c.name = lab(pal(WORD[a])); });
+  // (one name twice — by the eighths: the one nearer the cheek keeps it, the next is the second)
+  const by = {}; for (const c of C) (by[c.abbr] = by[c.abbr] || []).push(c);
+  for (const k in by) if (by[k].length > 1) by[k].sort((a, b) => b.mb[1] - a.mb[1]).forEach((c, j) => { if (j) { c.abbr += j + 1; c.name = `${['', 'second', 'third', 'fourth'][j] || 'another'} ${c.name}`; } });
+  const ORDER = ['MB', 'MB2', 'ML', 'MP', 'M', 'B', 'L', 'DB', 'D', 'DL', 'DP', 'P'], rank = (a) => { const i = ORDER.indexOf(a); return i >= 0 ? i : ORDER.indexOf(a.replace(/\d+$/, '')) >= 0 ? ORDER.indexOf(a.replace(/\d+$/, '')) + 0.5 : 99; };
+  M.canals.sort((a, b) => rank(a.abbr) - rank(b.abbr)); M.canals.forEach((c, i) => { c.n = i + 1; });
+}
+const canalTitle = (c) => (c.name ? `${cap1(c.name)} canal` : S.canal.meas && S.canal.meas.canals.length > 1 ? `Canal ${c.n}` : 'The canal');
+/** measure the canals found (again: after a tap, or a change of tooth number) */
+function measureCanals(quiet) {
+  const C = S.canal, cs = C.seg;
+  if (!cs || cs.error) { C.meas = null; clear3DMeasure(); if (!quiet) syncUI(); return; }
+  const s0 = T().seeds[0]; if (C.tapFor && (!s0 || Math.hypot(s0[0] - C.tapFor[0], s0[1] - C.tapFor[1], s0[2] - C.tapFor[2]) > 3)) { C.ref = null; C.refMode = 'auto'; C.apex = []; C.tapFor = null; SEG.cref('auto'); }   // (taps made on another tooth)
+  const M = D.canalMeasure(cs, { ref: C.refMode === 'tap' && C.ref ? C.ref : null, apex: C.apex });
+  nameCanals(M); C.meas = M; C.mver++; if (C.pick >= M.canals.length) C.pick = -1;
+  draw3DMeasure(); if (stepId() === 'canal') setTools(); invalidate(); if (!quiet) syncUI();
+}
+/** a tap with the Reference or Root end tool, on a slice */
+function canalTap(v, a, b, mode) {
+  const C = S.canal; if (!C.meas) return; const q = toVox(v, a, b); if (!q) return; if (!obl(v)) { const ax = axisOf(v.kind); q[ax] = Math.round(q[ax]); }
+  const P = v2w(q); C.tapFor = (T().seeds[0] || P).slice();
+  if (mode === 'cref') { C.ref = P; C.refMode = 'tap'; SEG.cref('tap'); measureCanals(); shell.status('Every canal is now measured from the point tapped'); return; }
+  const i = C.apex.findIndex((p) => Math.hypot(p[0] - P[0], p[1] - P[1], p[2] - P[2]) <= 4); if (i >= 0) C.apex.splice(i, 1); C.apex.push(P); measureCanals(true);
+  const c = C.meas.canals.find((x) => x.apexByHand && x.apex && Math.hypot(x.apex[0] - P[0], x.apex[1] - P[1], x.apex[2] - P[2]) < 0.01);
+  if (!c) { C.apex.pop(); measureCanals(true); }
+  syncUI(); shell.status(c ? `${canalTitle(c)} now runs to the root end tapped: ${mm(c.total)} from the reference` : 'No canal ends within 4 mm of that point: tap nearer the end of the canal (its red dot)', !c);
+}
+/** the measured canals on a slice: each canal's middle where it runs within about a voxel of the slice, its entrance (ring),
+ *  its root's end (dot and name) and its reference point (square) */
+function canalMeasureOverlay(v) {
+  const M = S.canal.meas, ctx = v.ctx, sc = (p) => { const q = w2v(p), [a, b] = fromVox(v, q[0], q[1], q[2]); return toScreen(v, a, b); }, tol = Math.max(0.6, 1.2 * Math.min(...S.vol.spacing));
+  M.canals.forEach((c, i) => { const col = CCOL[i % CCOL.length], pick = S.canal.pick === i, P = c.pts, near = P.map((p) => planeDist(v, p) <= tol);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const [w, st] of [[pick ? 5 : 3.5, 'rgba(8,19,31,.75)'], [pick ? 2.6 : 1.6, col]]) { ctx.strokeStyle = st; ctx.lineWidth = w; ctx.beginPath(); let on = false; for (let k = 0; k < P.length; k++) { if (!near[k]) { on = false; continue; } const s2 = sc(P[k]); if (on) ctx.lineTo(s2[0], s2[1]); else { ctx.moveTo(s2[0], s2[1]); on = true; } } ctx.stroke(); }
+    if (planeDist(v, c.entrance) <= 1.5) { const e = sc(c.entrance); ctx.strokeStyle = 'rgba(8,19,31,.8)'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(e[0], e[1], 5, 0, 7); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke(); }
+    if (planeDist(v, c.ref) <= 1.5) { const r = sc(c.ref); ctx.strokeStyle = 'rgba(8,19,31,.8)'; ctx.lineWidth = 3.5; ctx.strokeRect(r[0] - 4.5, r[1] - 4.5, 9, 9); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.strokeRect(r[0] - 4.5, r[1] - 4.5, 9, 9); }
+    ctx.restore();
+    if (c.apex && planeDist(v, c.apex) <= 1.5) { const s2 = sc(c.apex); dot(ctx, s2, col, 3.5); if (M.canals.length > 1) tag(ctx, c.abbr, [s2[0], s2[1] + 15]); }
+  });
+}
+/** turn the slices to a canal: the coronal slice holds its curve (the plane it best lies in), the sagittal the view square to
+ *  that, the axial slice runs across it */
+function alignToCanal(i) {
+  const M = S.canal.meas, c = M && M.canals[i], sg = T().seg; if (!c || !sg) return; S.canal.pick = i;
+  const P = c.pts, n = P.length, m = [0, 1, 2].map((d) => P.reduce((s2, p) => s2 + p[d], 0) / n), C6 = [0, 0, 0, 0, 0, 0];
+  for (const p of P) { const x = p[0] - m[0], y = p[1] - m[1], z = p[2] - m[2]; C6[0] += x * x; C6[1] += x * y; C6[2] += x * z; C6[3] += y * y; C6[4] += y * z; C6[5] += z * z; }
+  const E = N.eigSym3(C6).vectors; let w = E[0]; if (dot3(w, sg.axis) < 0) w = w.map((x) => -x);
+  let u = E[1].map((x, d) => x - dot3(E[1], w) * w[d]); const ul = Math.hypot(...u) || 1; u = u.map((x) => x / ul); const v = cross3(w, u), neg = (a) => a.map((x) => -x);
+  S.fr = { ax: { u, v, n: w }, co: { u: u.slice(), v: neg(w), n: v.slice() }, sa: { u: v.slice(), v: neg(w), n: u.slice() } }; tidyFrames(); S.frVer++;
+  const end = c.apex || P[n - 1], mid = [0, 1, 2].map((d) => (c.ref[d] + end[d]) / 2), span = Math.hypot(...c.ref.map((x, d) => x - end[d])) + 6;
+  S.cur = w2v(m); clampCur();
+  for (const k of SL) { const vw = views[k]; if (vw.w < 20) continue; const [a, b] = fromVox(vw, ...w2v(mid)); vw.z = Math.max(0.05, Math.min(vw.w, vw.h) / span); vw.cx = a; vw.cy = b; vw.autoFit = false; vw.fitted = true; }
+  crossChanged(); draw3DMeasure(); syncUI(); shell.status(`${canalTitle(c)}: the coronal slice shows its curve, the sagittal the view square to it; scroll the axial slice to walk down it`);
+}
+function clear3DMeasure() { const o = r3objs.cm; if (!o) return; for (const x of o.items) { if (x.dispose) x.dispose(); else viewer.scene.remove(x); } for (const l of o.labels) l.remove(); r3objs.cm = null; viewer.invalidate(); }
+/** the measured canals in 3D (on the Root canals step): each canal's middle, the straight run to it from its reference (dashed), its root's end */
+function draw3DMeasure() {
+  const M = S.canal.meas, on = stepId() === 'canal' && !!M && M.canals.length > 0, key = `${S.canal.mver}|${S.canal.pick}`;
+  if (r3objs.cm && (r3objs.cm.key !== key || !on)) clear3DMeasure();
+  if (!on || r3objs.cm) return;
+  const items = [], labels = [], V = (p) => new THREE.Vector3(p[0], p[1], p[2]);
+  M.canals.forEach((c, i) => { const col = new THREE.Color(CCOL[i % CCOL.length]).getHex();
+    items.push(viewer.line(c.pts.map(V), { color: col, width: S.canal.pick === i ? 3.5 : 2, depthTest: false }));
+    items.push(viewer.line([V(c.ref), V(c.entrance)], { color: col, width: 1.2, depthTest: false, dashed: true, opacity: 0.85 }));
+    items.push(viewer.marker(V(c.ref), { color: col, px: 8, depthTest: false }));
+    if (c.apex) { items.push(viewer.marker(V(c.apex), { color: col, px: 9, depthTest: false })); if (M.canals.length > 1) labels.push(viewer.label(c.abbr, V(c.apex), { dy: 14 })); } });
+  r3objs.cm = { key, items, labels }; viewer.invalidate();
+}
+/** the measurements as text, to paste into notes */
+function canalText() {
+  const M = S.canal.meas; if (!M || !M.canals.length) return ''; const sh = S.canal.short, fdi = S.rep.fdi, tap = S.canal.refMode === 'tap';
+  const lines = [`Root canal measurements from the CBCT${fdi ? `, tooth ${fdi}` : ''} (reference: ${tap ? 'a point chosen on the crown' : 'the cusp tip or incisal edge over each canal'}):`];
+  for (const c of M.canals) {
+    const nm = c.name ? cap1(c.name) : M.canals.length > 1 ? `Canal ${c.n}` : 'Canal', cv = c.curve;
+    if (!c.reaches) { lines.push(`${nm}: followed for ${mm(c.total)} from the reference, then lost before the end of its root — no working length.`); continue; }
+    lines.push(`${nm}: ${mm(c.total)} from the reference to the root end${sh ? `; working length ${mm(c.total - sh)} (${sh === 1 ? '1' : '½'} mm short)` : ''}${cv ? `; curve ${Math.round(cv.angle)}°${cv.angle >= 10 ? ` (${cv.angle <= 30 ? 'moderate' : 'extreme'}), in the ${cv.third} third` : ' (slight)'}${cv.sShape ? ', S-shaped' : ''}` : ''}.`);
+  }
+  lines.push('Estimated from the scan; confirm the working length with an apex locator and a radiograph.');
+  return lines.join('\n');
+}
+async function copyCanals() {
+  const t = canalText(); if (!t) return shell.status('Find the canals first', true); let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch (_) { try { const ta = N.el('textarea', { style: 'position:fixed;left:-9999px;top:0' }); ta.value = t; document.body.append(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (_) { ok = false; } }
+  const wrap = $('cCopyWrap'); if (ok) { wrap.innerHTML = ''; shell.status('Measurements copied: paste them into the notes'); return; }
+  wrap.innerHTML = '<textarea id="cCopyBox" readonly aria-label="The measurements, to copy"></textarea>'; $('cCopyBox').value = t; $('cCopyBox').select(); shell.status('Copying was not allowed here: select the text below and copy it', true);
+}
+/** each canal's measurements, for the step's panel */
+function canalMeasureHtml() {
+  const M = S.canal.meas; if (!M) return ''; if (!M.canals.length) return '<p class="note warn">No canal could be followed from the chamber to a root’s end, so there is nothing to measure.</p>';
+  const sh = S.canal.short, lim = M.limit, wd = (x) => (!x.seen ? '–' : x.narrow || x.major <= lim * 1.05 ? `≤${lim.toFixed(1)}` : `${x.major.toFixed(1)}×${x.minor <= lim * 1.05 ? '≤' + lim.toFixed(1) : x.minor.toFixed(1)}`);
+  let h = '';
+  M.canals.forEach((c, i) => { const cv = c.curve, band = !cv ? '' : cv.angle < 10 ? 'slight' : cv.angle <= 30 ? 'moderate' : 'extreme';
+    h += `<div class="sum cm${S.canal.pick === i ? ' pick' : ''}" data-ci="${i}"><h5><i class="cdot" style="background:${CCOL[i % CCOL.length]}"></i>${N.esc(c.name ? `${cap1(c.name)} (${c.abbr})` : M.canals.length > 1 ? `Canal ${c.n}` : 'The canal')}<button class="cshow" type="button" data-cshow="${i}" title="Turn the slices to this canal: the coronal slice then shows its curve">Show</button></h5>`;
+    if (!c.reaches) h += `<div class="lost"><span>Lost before the end of its root: measured only as far as it was followed — no working length. Set its end with the Root end tool if the root’s end shows.</span></div>`;
+    else h += `<div class="wl"><span>Working length${sh ? ` (${sh === 1 ? '1' : '½'} mm short)` : ''}</span><b>${mm(c.total - sh)}</b></div>${sh ? `<div><span>To the root end</span><b>${mm(c.total)}${c.apexByHand ? ' (end tapped)' : ''}</b></div>` : c.apexByHand ? '<div><span>Root end</span><b>tapped</b></div>' : ''}`;
+    h += `<div><span>Reference to canal entrance</span><b>${mm(c.toEntrance)}</b></div><div><span>Canal, entrance to ${c.reaches ? 'root end' : 'where lost'}</span><b>${mm(c.length)}</b></div>`;
+    if (c.reaches) h += `<div><span>Seen in the scan to within</span><b>${mm(c.seenTo)} of the end</b></div>`;
+    if (cv) h += `<div><span>Curve (Schneider)</span><b>${Math.round(cv.angle)}° ${band}${cv.angle >= 10 ? `, ${cv.third} third` : ''}${cv.sShape ? ' · S-shaped' : ''}</b></div>`;
+    if (c.reaches && c.total > 25) h += '<div><span>Over 25 mm</span><b>a very long tooth</b></div>';
+    h += `<div><span>Width, coronal · middle · apical third</span><b>${c.widths.map(wd).join(' · ')} mm</b></div></div>`; });
+  h += `<p class="note">Lengths run from the reference point (a square in the slices) straight down to where the canal leaves the pulp chamber (a ring), then along the middle of the canal (its line in the slices) to the end of its root (a dot): the root’s outline as the scan shows it, the last stretch drawn yellow where it is presumed. ${S.canal.apex.length ? 'Root ends you tapped are used where one lies within 4 mm of a canal’s end. <button class="cshow" type="button" id="cApexX">Back to the root ends found</button> ' : 'Where the root’s end shows more clearly than it was found, set it with the Root end tool above the slices (“Show” first turns the slices along the canal). '}A root’s tip fades on a scan and its outline can stop short of it, so <b>check each end against the grey</b>, and confirm the working length with an apex locator and a radiograph.</p>`;
+  h += `<p class="note">Curve: Schneider’s angle — between the line of the canal’s coronal third and the line from where it leaves that line for good to its end — taken in three dimensions, so it can be more than a radiograph shows (one sees a curve flattened onto its film). Bands as on the AAE case difficulty form: under 10° slight, 10–30° moderate, over 30° extreme (where an S-shaped curve and a tooth over 25 mm long also count as high difficulty). Width: as the scan shows the canal, widest × narrowest, across it at the middle of each third; a canal narrower than about ${mm(lim, 1)} on this scan shows as about that wide (≤).${M.dirs ? ` Canals are named from where they lie in the tooth (${M.dirs === 'arch' ? 'with the arch curve for mesial and buccal' : 'by the tooth number chosen'}): check them against the slices.` : M.canals.length > 1 ? ' Choose the tooth’s number to have the canals named.' : ''}</p>`;
+  return h;
 }
 
 // the replica
@@ -1588,6 +1747,12 @@ $('sStl').addEventListener('click', async () => { const jaw = S.io.jaw, sc = S.i
 if (N.EMBED) setInterval(() => { if (stepId() === 'scans') hubBtn(); }, 800);   // (the Scans tab may have a scan to lend by now: its frames stay laid out while another tab is in front, so nothing else tells this one)
 $('cbScans').addEventListener('click', (e) => { const b = e.target.closest('[data-j]'); if (!b) return; if (b.dataset.j === 'idc') { idcShow(!S.idc.show); syncUI(); } else if (S.io[b.dataset.j]) { ioShow(b.dataset.j, !S.io[b.dataset.j].show); syncUI(); } });
 SEG.cshow = N.segBind($('cShow'), (v) => { S.canal.show = v; show3D(); }, 'glass');
+SEG.cref = N.segBind($('cRef'), (v) => { const C = S.canal; C.refMode = v; if (v === 'tap' && !C.ref) { S.tool = 'cref'; setTools(); shell.hint(TOOLS.cref[1]); } measureCanals(); }, 'auto');
+SEG.cshort = N.segBind($('cShort'), (v) => { S.canal.short = +v; syncUI(); }, '1');
+$('cFdi').addEventListener('change', (e) => { S.rep.fdi = /^[1-4][1-8]$/.test(e.target.value) ? e.target.value : ''; $('rFdi').value = S.rep.fdi; if (S.canal.meas) measureCanals(); });
+$('cCopy').addEventListener('click', () => copyCanals().catch(() => {}));
+$('cMeas').addEventListener('click', (e) => { const b = e.target.closest('[data-cshow]'); if (b) { alignToCanal(+b.dataset.cshow); return; } if (e.target.closest('#cApexX')) { S.canal.apex = []; measureCanals(); shell.status('Back to the root ends found'); return; }
+  const box = e.target.closest('.sum.cm'); if (box) { const i = +box.dataset.ci; S.canal.pick = S.canal.pick === i ? -1 : i; draw3DMeasure(); invalidate(); syncUI(); } });
 SEG.cpres = N.segBind($('cPres'), (v) => { S.canal.pres = v; S.canal.ver++; show3D(); invalidate(); viewer.invalidate(); syncUI(); }, 'show');
 try { const v = parseFloat(localStorage.getItem('notile.cbct.sharp')); if (Number.isFinite(v) && v) setSharp(v); } catch (_) { /* no storage here */ }
 const SEGV = { shape: 'cyl', setShape: null };
@@ -1617,7 +1782,7 @@ $('cAlign').addEventListener('click', alignToTooth); $('dAlign').addEventListene
 function canalFileMesh() { const A = S.canal.mesh, B = S.canal.pres !== 'hide' ? S.canal.meshP : null; if (!A || !B) return A || B; const P = new Float32Array(A.positions.length + B.positions.length), I = new Uint32Array(A.indices.length + B.indices.length), off = A.positions.length / 3; P.set(A.positions); P.set(B.positions, A.positions.length); I.set(A.indices); for (let q = 0; q < B.indices.length; q++) I[A.indices.length + q] = B.indices[q] + off; return { positions: P, indices: I }; }
 $('cStl').addEventListener('click', () => { if (!S.canal.mesh) return shell.status('Find the canals first', true); const pres = S.canal.pres !== 'hide' && !!S.canal.meshP; download(`root-canals${S.rep.fdi ? '-' + S.rep.fdi : ''}.stl`, canalFileMesh(), `Notile CBCT root canals${S.rep.fdi ? ' ' + S.rep.fdi : ''}${pres ? ' with presumed stretches' : ''}, LPS mm`); });
 $('rHandle').addEventListener('change', (e) => { S.rep.handle = e.target.checked; syncUI(); if (S.rep.mesh) makeReplica(); });
-$('rFdi').addEventListener('change', (e) => { S.rep.fdi = /^[1-4][1-8]$/.test(e.target.value) ? e.target.value : ''; });
+$('rFdi').addEventListener('change', (e) => { S.rep.fdi = /^[1-4][1-8]$/.test(e.target.value) ? e.target.value : ''; $('cFdi').value = S.rep.fdi; if (S.canal.meas) measureCanals(); });
 $('rMake').addEventListener('click', () => makeReplica().catch(() => {}));
 $('rStl').addEventListener('click', () => { if (!S.rep.mesh) return shell.status('Make the replica first', true); download(`tooth-replica${S.rep.fdi ? '-' + S.rep.fdi : ''}.stl`, S.rep.mesh, `Notile CBCT tooth replica${S.rep.fdi ? ' ' + S.rep.fdi : ''}, LPS mm`); });
 
@@ -1668,7 +1833,7 @@ function syncUI() {
   // the root canals
   const cs = S.canal.seg, toothOk = !!(sg && !sg.error), vx = has ? Math.min(...S.vol.spacing) : 0;
   $('cFind').disabled = $('cAlign').disabled = $('dAlign').disabled = !toothOk; $('cStl').disabled = !S.canal.mesh; $('cT').disabled = !cs || cs.pulp == null; $('cFaint').disabled = !toothOk;
-  $('cLead').textContent = !toothOk ? 'Pick the tooth first, on the “Pick a tooth” step: tap it in a slice.' : cs && cs.error ? cs.error : (standIn() ? 'The tooth’s outline is still the rules’ stand-in: the model’s is on its way, and the canals will be found again inside it. ' : MODEL.by === 'model' && MODEL.state === 'ask' && !sg.model ? 'This tooth is outlined by the rules: download the model on the “Pick a tooth” step for a fuller, smoother outline, inside which more of the canals are found. ' : '') + 'The pulp chamber and canals inside the picked tooth: red in the slices where the scan shows them, a bright solid inside the glass tooth in 3D. A narrow canal is only a faint dip in the dentine’s grey: it is followed from slice to slice while that dip stands above the noise, and in each slice it is drawn the shape of the darker patch round it — oval, a ribbon, two canals joined by a web — out to where it is half as dark as in its middle. Where it is lost before the end of its root, its likely course on to the end is drawn in yellow: presumed, not seen. Check the colours against the grey of the slices (“Image” above the slices sharpens them).';
+  $('cLead').textContent = !toothOk ? 'Pick the tooth first, on the “Pick a tooth” step: tap it in a slice.' : cs && cs.error ? cs.error : (standIn() ? 'The tooth’s outline is still the rules’ stand-in: the model’s is on its way, and the canals will be found again inside it. ' : MODEL.by === 'model' && MODEL.state === 'ask' && !sg.model ? 'This tooth is outlined by the rules: download the model on the “Pick a tooth” step for a fuller, smoother outline, inside which more of the canals are found. ' : '') + 'The pulp chamber and canals inside the picked tooth: red in the slices where the scan shows them, a bright solid inside the glass tooth in 3D. A narrow canal is only a faint dip in the dentine’s grey: it is followed from slice to slice while that dip stands above the noise, and in each slice it is drawn the shape of the darker patch round it — oval, a ribbon, two canals joined by a web — out to where it is half as dark as in its middle. Where it is lost before the end of its root, its likely course on to the end is drawn in yellow: presumed, not seen. Check the colours against the grey of the slices (“Image” above the slices sharpens them). Below, each canal is measured: its working length, curve and width.';
   let co = '';
   if (cs && !cs.error) {
     co = `<div class="sum"><h5>Canals found<span class="okb${cs.pieces > 1 ? ' warn' : ''}">${cs.pieces === 1 ? 'one piece' : cs.pieces + ' pieces'}</span></h5><div><span>Volume</span><b>${cs.volume.toFixed(1)} mm³</b></div><div><span>Length along the tooth</span><b>${mm(cs.length)}</b></div><div><span>Seen to within this of the root end</span><b>${mm(Math.max(0, cs.apexGap))}</b></div><div><span>Canals side by side in the root</span><b>${cs.canals}</b></div><div><span>Followed by their faint dip alone</span><b>${mm(cs.faint)}</b></div><div><span>Presumed, not seen (yellow)</span><b>${mm(cs.presumed || 0)}</b></div><div><span>Roots · canal lines</span><b>${cs.roots} · ${cs.paths.length}</b></div><div><span>Threshold</span><b>${cs.T}${cs.T === cs.auto ? ' (worked out)' : ''}</b></div><div><span>This tooth’s pulp · dentine</span><b>${cs.pulp} · ${cs.dentine}</b></div><div><span>Scan’s voxels</span><b>${mm(vx, 2)}</b></div></div>`;
@@ -1678,6 +1843,8 @@ function syncUI() {
     if (cs.pieces > 1) co += '<p class="note">In more than one piece: a wide stretch of canal with nothing to be followed between it and the rest.</p>';
   }
   $('cOut').innerHTML = co; shell.markDone('canal', !!S.canal.mesh);
+  $('cMeas').innerHTML = cs && !cs.error ? canalMeasureHtml() : ''; const hasM = !!(S.canal.meas && S.canal.meas.canals.length); $('cCopy').disabled = !hasM; if (!hasM) $('cCopyWrap').innerHTML = '';
+  for (const x of [...$('cRef').querySelectorAll('button'), ...$('cShort').querySelectorAll('button')]) x.disabled = !hasM; $('cFdi').value = S.rep.fdi || '';
   ioSync(); idcSync();
 }
 shell.onStepChange(() => {
@@ -1725,7 +1892,7 @@ function extendCase(c) {
   const has = S.vol || S.rep.mesh; if (!has) { delete c.data.cbct; return; }
   const t = T();
   c.data.cbct = { version: 2, volume: fingerprint(), flipped: S.vol ? !!S.vol.flipped : undefined, window: S.win, sharp: S.sharp, frames: allStraight() ? undefined : S.fr, arch: S.arch.points, slab: S.arch.slab, measures: S.measures.map((m) => ({ kind: m.kind, key: m.key, view: m.view, pts: m.pts, value: m.value })),
-    tooth: t.seeds.length ? { seeds: t.seeds, not: t.not, erase: t.erase, roi: t.roi, T: t.T, smooth: t.smooth, outline: MODEL.by } : null, canal: S.canal.seg && !S.canal.seg.error ? { T: S.canal.T, auto: S.canal.seg.auto, presumed: S.canal.pres, faint: S.canal.faint } : null, replica: S.rep.mesh ? { pdl: S.rep.pdl, handle: S.rep.handle, hd: S.rep.hd, hl: S.rep.hl, fdi: S.rep.fdi, volume: S.rep.info.volume } : null,
+    tooth: t.seeds.length ? { seeds: t.seeds, not: t.not, erase: t.erase, roi: t.roi, T: t.T, smooth: t.smooth, outline: MODEL.by } : null, canal: S.canal.seg && !S.canal.seg.error ? { T: S.canal.T, auto: S.canal.seg.auto, presumed: S.canal.pres, faint: S.canal.faint, ref: S.canal.refMode === 'tap' && S.canal.ref ? S.canal.ref : undefined, apex: S.canal.apex.length ? S.canal.apex : undefined, tapFor: S.canal.tapFor || undefined, short: S.canal.short, fdi: S.rep.fdi || undefined } : null, replica: S.rep.mesh ? { pdl: S.rep.pdl, handle: S.rep.handle, hd: S.rep.hd, hl: S.rep.hl, fdi: S.rep.fdi, volume: S.rep.info.volume } : null,
     scans: ioCase(), idc: idcCase(), bone: boneCase() };
   if (S.rep.mesh) c.add({ role: 'cbct-replica', name: `tooth-replica${S.rep.fdi ? '-' + S.rep.fdi : ''}`, mesh: S.rep.mesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: fingerprint() } });
 }
@@ -1772,7 +1939,9 @@ function applyPending() {
   if (d.frames && SL.every((k) => d.frames[k] && ['u', 'v', 'n'].every((e) => Array.isArray(d.frames[k][e]) && d.frames[k][e].length === 3 && d.frames[k][e].every(Number.isFinite)))) { S.fr = { ax: d.frames.ax, co: d.frames.co, sa: d.frames.sa }; tidyFrames(); S.frVer++; crossChanged(); }
   if (Array.isArray(d.arch) && d.arch.length >= 2) { S.arch.points = d.arch; S.arch.slab = d.slab ?? S.arch.slab; RB.slab.set(S.arch.slab); archChanged(); }
   if (Array.isArray(d.measures)) S.measures = d.measures.filter((m) => m && (m.kind === 'dist' || m.kind === 'angle') && Array.isArray(m.pts));
-  if (d.tooth && d.tooth.seeds && d.tooth.seeds.length) { Object.assign(S.tooth, { seeds: d.tooth.seeds, not: d.tooth.not || [], erase: d.tooth.erase || [], roi: d.tooth.roi, T: d.tooth.T, smooth: d.tooth.smooth ?? 0.15, fitted: true }); RB.dT.set(S.tooth.T); RB.dSmooth.set(S.tooth.smooth); syncRoiSliders(); if (d.tooth.outline === 'model' && MODEL.by !== 'model') { MODEL.by = 'model'; SEG.by('model'); } if (d.canal && Number.isFinite(d.canal.T) && d.canal.T !== d.canal.auto) S.canal.T = d.canal.T; if (d.canal && (d.canal.presumed === 'hide' || d.canal.presumed === 'show')) { S.canal.pres = d.canal.presumed; SEG.cpres(S.canal.pres); } if (d.canal && d.canal.faint >= 1 && d.canal.faint <= 5) { S.canal.faint = Math.round(d.canal.faint); RB.cFaint.set(S.canal.faint); } segment({ fit: false, keepCanalT: true }); }
+  if (d.tooth && d.tooth.seeds && d.tooth.seeds.length) { Object.assign(S.tooth, { seeds: d.tooth.seeds, not: d.tooth.not || [], erase: d.tooth.erase || [], roi: d.tooth.roi, T: d.tooth.T, smooth: d.tooth.smooth ?? 0.15, fitted: true }); RB.dT.set(S.tooth.T); RB.dSmooth.set(S.tooth.smooth); syncRoiSliders(); if (d.tooth.outline === 'model' && MODEL.by !== 'model') { MODEL.by = 'model'; SEG.by('model'); } if (d.canal && Number.isFinite(d.canal.T) && d.canal.T !== d.canal.auto) S.canal.T = d.canal.T; if (d.canal && (d.canal.presumed === 'hide' || d.canal.presumed === 'show')) { S.canal.pres = d.canal.presumed; SEG.cpres(S.canal.pres); } if (d.canal && d.canal.faint >= 1 && d.canal.faint <= 5) { S.canal.faint = Math.round(d.canal.faint); RB.cFaint.set(S.canal.faint); }
+    if (d.canal) { const pt = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite), C = S.canal; C.ref = pt(d.canal.ref) ? d.canal.ref.slice() : null; C.refMode = C.ref ? 'tap' : 'auto'; SEG.cref(C.refMode); C.apex = Array.isArray(d.canal.apex) ? d.canal.apex.filter(pt).map((p) => p.slice()) : []; C.tapFor = pt(d.canal.tapFor) ? d.canal.tapFor.slice() : null;
+      if ([0, 0.5, 1].includes(d.canal.short)) { C.short = d.canal.short; SEG.cshort(String(C.short)); } if (/^[1-4][1-8]$/.test(d.canal.fdi || '')) { S.rep.fdi = d.canal.fdi; $('rFdi').value = S.rep.fdi; } } segment({ fit: false, keepCanalT: true }); }
   if (d.replica) { Object.assign(S.rep, { pdl: d.replica.pdl, handle: d.replica.handle, hd: d.replica.hd, hl: d.replica.hl, fdi: d.replica.fdi || '' }); RB.rPdl.set(S.rep.pdl); $('rHandle').checked = S.rep.handle; RB.rHd.set(S.rep.hd); RB.rHl.set(S.rep.hl); $('rFdi').value = S.rep.fdi; }
   if (d.scans && typeof d.scans === 'object') { S.io.saved = d.scans; ioRestore().catch(() => {}); }
   if (d.idc && typeof d.idc === 'object') { idcFromCase(d.idc); show3D(); crossChanged(); }
@@ -1788,7 +1957,7 @@ function resetCase() {
   S.cur = [0, 0, 0]; S.measures = []; S.draft = null; S.fr = frames0(); S.frVer++; S.rotating = null; S.rotTag = null; S.max = null;
   S.arch = { ...S.arch, points: [], curve: null, ver: S.arch.ver + 1, s: 0 }; S.pano = null; S.xs = [];
   S.surf.mesh = null; S.surf.info = null; S.tooth = { ...S.tooth, seeds: [], not: [], erase: [], roi: null, T: null, seg: null, rules: null, model: null, preview: null, hist: [], fitted: false };
-  S.rep = { ...S.rep, mesh: null, info: null, fdi: '' }; dropCanal();
+  S.rep = { ...S.rep, mesh: null, info: null, fdi: '' }; dropCanal(); Object.assign(S.canal, { refMode: 'auto', ref: null, apex: [], tapFor: null, short: 1 }); try { SEG.cref('auto'); SEG.cshort('1'); $('cFdi').value = ''; } catch (_) {}
   S.bone = { ...S.bone, T: null, keep: [], drop: [], cut: [], lim: { z: null, y: null, x: null }, seg: null, mesh: null, info: null, hist: [], stale: false, plane: undefined, ver: S.bone.ver + 1 }; try { boneControls(); } catch (_) {}
   for (const id of Object.keys(bufs)) delete bufs[id];
   for (const j of JAWS) if (S.io[j]) ioDrop(j); ioReset(); idcReset();
@@ -1813,7 +1982,7 @@ if (N.EMBED) setTimeout(() => {
 }, 0);
 
 setTools(); syncUI(); shell.goto(0);
-window.APP = { N, D, THREE, shell, viewer, S, views, resetCase, boneMake, boneTap, boneClear, boneCase, boneFromCase, r3objs, matchPending, fpAs, findCanal, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, r3objs, LUT: () => LUT };
+window.APP = { N, D, THREE, shell, viewer, S, views, resetCase, boneMake, boneTap, boneClear, boneCase, boneFromCase, r3objs, matchPending, fpAs, findCanal, measureCanals, alignToCanal, canalText, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, r3objs, LUT: () => LUT };
 </script>
 </body>
 </html>
