@@ -592,6 +592,128 @@ export function reorient(vol, dirs) {
   return { ...vol, data: out, dims: nn, spacing: [S[m[0]], S[m[1]], S[m[2]]], origin };
 }
 
+// ───────────────────────────── NRRD ─────────────────────────────
+// teem's "nearly raw raster data" (https://teem.sourceforge.net/nrrd/format.html), as 3D Slicer, ITK and others write a volume:
+// a short text header, then the samples, in the same file (".nrrd") or another one (".nhdr" naming it in "data file:").
+/** looksLikeNrrd(file) → whether it is an NRRD header: named .nrrd or .nhdr, or starting "NRRD000" */
+export async function looksLikeNrrd(f) {
+  if (/\.(nrrd|nhdr)$/i.test((f && f.name) || '')) return true; if (!f || !f.slice) return false;
+  const b = new Uint8Array(await f.slice(0, 7).arrayBuffer()); return b.length === 7 && String.fromCharCode(...b) === 'NRRD000';
+}
+const NRRD_TYPES = { i1: ['int8', 'signed char', 'int8_t'], u1: ['uchar', 'unsigned char', 'uint8', 'uint8_t'], i2: ['short', 'short int', 'signed short', 'signed short int', 'int16', 'int16_t'],
+  u2: ['ushort', 'unsigned short', 'unsigned short int', 'uint16', 'uint16_t'], i4: ['int', 'signed int', 'int32', 'int32_t'], u4: ['uint', 'unsigned int', 'uint32', 'uint32_t'], f4: ['float'], f8: ['double'] };
+/**
+ * parseNrrdHeader(bytes) → { fields, end } | null: the header's fields by name (lower case; key/value pairs "key:=value" and
+ * comments are passed over — they may carry anything, a name included) and where the samples start (just after the blank line
+ * that ends the header; the length of what was given when it has none, as a detached header need not).
+ */
+export function parseNrrdHeader(bytes) {
+  if (bytes.length < 8 || String.fromCharCode(...bytes.subarray(0, 7)) !== 'NRRD000') return null;
+  const fields = {}; let p = 0, end = bytes.length;
+  while (p < bytes.length) {
+    let q = p; while (q < bytes.length && bytes[q] !== 10) q++;
+    const line = new TextDecoder('latin1').decode(bytes.subarray(p, q)).replace(/\r$/, ''); p = q + 1;
+    if (q >= bytes.length && p > bytes.length) { if (line.trim()) { const m = /^([^:#][^:]*?):\s(.*)$/.exec(line); if (m && !line.includes(':=')) fields[m[1].trim().toLowerCase()] = m[2].trim(); } break; }
+    if (!line.trim()) { end = p; break; }
+    if (line.startsWith('#') || line.startsWith('NRRD000') || /^[^:]*:=/.test(line)) continue;
+    const m = /^([^:]+?):\s+(.*)$/.exec(line); if (m) fields[m[1].trim().toLowerCase()] = m[2].trim();
+  }
+  return { fields, end };
+}
+/**
+ * loadNrrd(file, others, onProgress(done, total)) → the volume, as loadVolume gives it, from an NRRD file: attached or detached
+ * samples ("data file:" is looked for among others by its name), raw, gzip or text encoding, either byte order, 8, 16 or 32-bit
+ * integers or 32 or 64-bit floats, a byte skip and a line skip. Where "space directions" and "space origin" are given in a named
+ * space (left-posterior-superior, right-anterior-superior, …) they are turned into the patient's (LPS) and the volume is turned
+ * as a DICOM one is (reorient); values are kept as they are (an NRRD has no rescale), in 16 bits with one shift if they need
+ * more, floats rounded — or stretched, with a warning, if all of them lie within a hundred.
+ */
+export async function loadNrrd(file, others = [], onProgress) {
+  let head = new Uint8Array(await file.slice(0, 65536).arrayBuffer()), hd = parseNrrdHeader(head);
+  for (let n = 262144; hd && hd.end === head.length && head.length < file.size && n <= 4194304; n *= 4) { head = new Uint8Array(await file.slice(0, n).arrayBuffer()); hd = parseNrrdHeader(head); }
+  if (!hd) throw new Error('This is not an NRRD file (it does not start “NRRD000”).');
+  const F = hd.fields, fail = (m) => { throw new Error('This NRRD cannot be opened: ' + m + '.'); }, warnings = [];
+  const tname = (F.type || '').toLowerCase().replace(/\s+/g, ' '), type = Object.keys(NRRD_TYPES).find((k) => NRRD_TYPES[k].includes(tname));
+  // (nothing from the header is shown back — not its type, space, units or file names: a header can hold anything)
+  if (!type) fail(/long|64/.test(tname) ? '64-bit integers are not read here' : tname === 'block' ? 'its samples are blocks, not numbers' : 'its sample type is missing or not one read here');
+  const dim = +F.dimension, sizes = (F.sizes || '').split(/\s+/).map(Number); if (!(dim >= 3) || sizes.length !== dim || sizes.some((n) => !(n >= 1) || !Number.isInteger(n))) fail('its sizes are missing or do not match its dimension');
+  // the axes in space: those with a direction ("none" for any other axis); without "space directions", three axes and no more
+  const dirTxt = F['space directions'], dirs0 = dirTxt ? (dirTxt.match(/\([^)]*\)|none/gi) || []) : null;
+  if (dirs0 && dirs0.length !== dim) fail('its space directions do not match its dimension');
+  const spatial = []; for (let a = 0; a < dim; a++) if (dirs0 ? !/^none$/i.test(dirs0[a]) : true) spatial.push(a);
+  if (spatial.length !== 3) fail(dirs0 ? 'it does not have three axes in space' : `it has ${dim} axes and no space directions to say which three are in space`);
+  if (sizes.some((n, a) => !spatial.includes(a) && n > 1)) fail('it has more than one value at each point (colour, several channels or a time series): only a single grey-scale volume can be opened');
+  const nx = sizes[spatial[0]], ny = sizes[spatial[1]], nz = sizes[spatial[2]], total = nx * ny * nz;
+  if (nz < 2) fail('it has only one slice');
+  if (total > MAX_VOXELS) throw new Error(`This scan is too large to open here (${Math.round(total / 1e6)} million voxels; the limit is ${MAX_VOXELS / 1e6} million).`);
+  // the space: its three words give each axis's sign towards the patient's left, back and top (DICOM's LPS)
+  const space = (F.space || '').toLowerCase().trim(), named = { lps: 'left-posterior-superior', ras: 'right-anterior-superior', las: 'left-anterior-superior', rps: 'right-posterior-superior', lpi: 'left-posterior-inferior', rai: 'right-anterior-inferior', lai: 'left-anterior-inferior', rpi: 'right-posterior-inferior' };
+  const words = (named[space] || space).split('-'); let sign = [1, 1, 1];
+  if (words.length === 3 && /^(left|right)$/.test(words[0]) && /^(posterior|anterior)$/.test(words[1]) && /^(superior|inferior)$/.test(words[2])) sign = [words[0] === 'left' ? 1 : -1, words[1] === 'posterior' ? 1 : -1, words[2] === 'superior' ? 1 : -1];
+  else if (dirs0) warnings.push(space ? 'The file’s space is not one tied to the patient (left or right, front or back): it is taken as left-posterior-superior (DICOM’s), so left and right or front and back may be the wrong way round.' : 'The file does not name its space: it is taken as left-posterior-superior (DICOM’s), so left and right or front and back may be the wrong way round.');
+  const unit = ((F['space units'] || '').match(/"([^"]*)"/) || [])[1] || 'mm', toMm = { mm: 1, millimeter: 1, millimeters: 1, cm: 10, m: 1000, um: 0.001, 'µm': 0.001, micron: 0.001 }[unit.toLowerCase()];
+  if (!toMm) warnings.push('The file gives its sizes in a unit other than millimetres, centimetres or metres: they are taken as millimetres.');
+  const k = toMm || 1, vec = (t) => (t.match(/-?[\d.]+(?:e[-+]?\d+)?/gi) || []).map(Number);
+  let dirs, spacing, origin = [0, 0, 0];
+  if (dirs0) {
+    const V = spatial.map((a) => vec(dirs0[a]).map((x, c) => x * sign[c] * k)); if (V.some((v) => v.length !== 3 || v.some((x) => !Number.isFinite(x)))) fail('its space directions cannot be read');
+    spacing = V.map((v) => Math.hypot(...v)); if (spacing.some((s) => !(s > 0))) fail('one of its axes has no length'); dirs = V.map((v, a) => v.map((x) => x / spacing[a]));
+    if (F['space origin']) { const o = vec(F['space origin']); if (o.length === 3 && o.every(Number.isFinite)) origin = o.map((x, c) => x * sign[c] * k); }
+  } else {
+    const sp = F.spacings ? F.spacings.split(/\s+/).map(Number) : [], mins = F['axis mins'] ? F['axis mins'].split(/\s+/).map(Number) : [];
+    spacing = spatial.map((a) => (sp[a] > 0 ? sp[a] * k : NaN)); if (spacing.some((s) => !Number.isFinite(s))) { spacing = spacing.map((s) => (Number.isFinite(s) ? s : 1)); warnings.push('The file does not give a voxel size: 1 mm is assumed, so measurements are not in real millimetres.'); }
+    origin = spatial.map((a) => (Number.isFinite(mins[a]) ? mins[a] * k : 0)); dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+    warnings.push('The file does not say which way the scan faces: left/right and front/back are assumed.');
+  }
+  // where the samples are
+  const enc = (F.encoding || 'raw').toLowerCase(), size = { i1: 1, u1: 1, i2: 2, u2: 2, i4: 4, u4: 4, f4: 4, f8: 8 }[type], nBytes = total * size;
+  if (/^(bz2|bzip2)$/.test(enc)) fail('its samples are compressed with bzip2, which a browser cannot undo: save it with gzip or raw encoding');
+  if (!/^(raw|gz|gzip|txt|text|ascii)$/.test(enc)) fail('its encoding is not one read here (raw, gzip and text are)');
+  let src = file, off = hd.end; const df = F['data file'] || F.datafile;
+  if (df) {
+    if (/^LIST/i.test(df) || /%/.test(df) || /\s\d+\s+\d+/.test(df)) fail('its samples are spread over several files');
+    const want = df.replace(/\\/g, '/').split('/').pop().toLowerCase(), hit = others.find((f) => f !== file && (f.name || '').split('/').pop().toLowerCase() === want);
+    if (!hit) throw new Error('This NRRD header keeps its samples in a separate file: open that file together with the header (choose both, or the folder they are in).');
+    src = hit; off = 0;
+  }
+  const lineSkip = +(F['line skip'] || F.lineskip || 0), byteSkip = +(F['byte skip'] || F.byteskip || 0);
+  if (lineSkip > 0) { const b = new Uint8Array(await src.slice(off, off + 1048576).arrayBuffer()); let n = 0, q = 0; while (q < b.length && n < lineSkip) if (b[q++] === 10) n++; off += q; }
+  const gz = /^(gz|gzip)$/.test(enc), text = /^(txt|text|ascii)$/.test(enc);
+  if (!gz && !text) { if (byteSkip === -1) off = src.size - nBytes; else if (byteSkip > 0) off += byteSkip; if (src.size - off < nBytes) fail(`its data are ${src.size - off} bytes, short of the ${nBytes} its sizes need`); }
+  // every sample in turn, as a number, to fn(value, index): streamed, so a large file is never held whole
+  const little = !/^big/i.test(F.endian || 'little');
+  const each = async (fn) => {
+    if (text) { const t = await src.slice(off).text(), toks = t.split(/\s+/).filter(Boolean); if (toks.length < total) fail(`it has ${toks.length} numbers, short of the ${total} its sizes need`); for (let i = 0; i < total; i++) fn(+toks[i], i); return; }
+    let stream = src.slice(off).stream(); if (gz) stream = stream.pipeThrough(new DecompressionStream('gzip'));
+    const rd = stream.getReader(), carry = new Uint8Array(8); let nc = 0, i = 0, skip = gz ? Math.max(0, byteSkip) : 0, last = 0;
+    const get = { i1: (v, o) => v.getInt8(o), u1: (v, o) => v.getUint8(o), i2: (v, o) => v.getInt16(o, little), u2: (v, o) => v.getUint16(o, little), i4: (v, o) => v.getInt32(o, little), u4: (v, o) => v.getUint32(o, little), f4: (v, o) => v.getFloat32(o, little), f8: (v, o) => v.getFloat64(o, little) }[type];
+    while (i < total) {
+      const { value, done } = await rd.read(); if (done) break; let c = value, p = 0;
+      if (skip) { const s2 = Math.min(skip, c.length); skip -= s2; p = s2; }
+      if (nc) { while (nc < size && p < c.length) carry[nc++] = c[p++]; if (nc === size) { fn(get(new DataView(carry.buffer), 0), i++); nc = 0; } }
+      const dv = new DataView(c.buffer, c.byteOffset, c.byteLength), endAt = c.length - ((c.length - p) % size);
+      for (; p < endAt && i < total; p += size) fn(get(dv, p), i++);
+      while (p < c.length && i < total) carry[nc++] = c[p++];
+      if (onProgress && i - last > 4e6) { last = i; onProgress(i, total); await tick(); }
+    }
+    try { rd.cancel(); } catch (_) {}
+    if (i < total) fail(`its data end after ${i} of the ${total} samples its sizes need`);
+  };
+  // the values: kept as they are where they fit 16 signed bits; otherwise one shift for all (and clipping beyond), floats rounded
+  let data; try { data = new Int16Array(total); } catch (_) { throw new Error('Not enough memory to open this scan on this device: close other tabs and try again, or use a computer with more memory.'); }
+  let shift = 0, scale = 1, clipped = false, min = 32767, max = -32768;
+  if (!['i1', 'u1', 'i2'].includes(type)) {
+    let a = Infinity, b = -Infinity, frac = false; await each((v) => { if (v < a) a = v; if (v > b) b = v; if (!frac && v !== Math.round(v)) frac = true; });
+    if (type[0] === 'f' && frac && b - a < 100 && b > a) { scale = 3800 / (b - a); warnings.push('The values all lie within a narrow range of fractions (not CT numbers): they were stretched to be shown, so a value read off the scan is not the file’s own.'); }
+    if (a * scale < -32000 || b * scale > 32000) shift = Math.round((a + b) * scale / 2);
+  }
+  await each((v, i) => { let x = Math.round(v * scale) - shift; if (x > 32767) { x = 32767; clipped = true; } else if (x < -32768) { x = -32768; clipped = true; } else if (Number.isNaN(x)) x = 0; data[i] = x; if (x < min) min = x; if (x > max) max = x; });
+  if (onProgress) onProgress(total, total);
+  if (clipped) warnings.push('Some values were outside the range that can be shown and were clipped.');
+  let vol = { data, dims: [nx, ny, nz], spacing, origin, min, max, shift, modality: '', date: '', compression: `NRRD, ${gz ? 'gzip' : text ? 'text' : 'raw'}${df ? ' (separate data file)' : ''}`, warnings, calibration: 'none', source: 'nrrd' };
+  return reorient(vol, dirs);
+}
+
 // ───────────────────────────── the phantom: a made-up lower jaw ─────────────────────────────
 // A horseshoe of bone (cortex over spongy bone) with fourteen teeth: enamel caps, dentine, a pulp chamber and canal, roots
 // in sockets with a thin dark periodontal ligament space and a bright socket lining. All of it is plain geometry, so the

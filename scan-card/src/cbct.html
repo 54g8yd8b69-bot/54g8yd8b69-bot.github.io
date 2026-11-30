@@ -73,6 +73,8 @@ html.embed #cbBar{padding-left:8px}
 // CBCT Card — a CBCT viewer, donor-tooth replicas and root canals, part of Scan Card (its CBCT tab) or on its own.
 //  • Opens DICOM on this device (several files, a folder, a .zip, multi-frame files; see dicom.js). Only technical tags are
 //    read: the patient's details are stepped over by the reader and never reach this page, a saved case or an export.
+//    Opens NRRD too (.nrrd, or a .nhdr with its data file; raw, gzip or text): only the fields that say how the samples lie
+//    are read, never its comments or key/value pairs, and no file name is shown.
 //  • Axial, coronal and sagittal slices with a linked cross-hair that can be turned (oblique slices, square to each other),
 //    windows, zoom and pan; a 3D view (maximum intensity or a
 //    threshold surface, raymarched in a 3D texture) and a surface model as STL.
@@ -113,7 +115,7 @@ const FR0 = { ax: { u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] }, co: { u: [1, 0, 
 const frames0 = () => JSON.parse(JSON.stringify(FR0));
 const COL = { ax: '#f59e0b', co: '#22d3ee', sa: '#e879f9', pan: '#a3e635', xs: '#a3e635', tooth: '#2dd4bf', not: '#f87171', meas: '#fde047', roi: '#38bdf8', upper: '#ff9f6b', lower: '#4ade80', idc: '#ff4d8d' };
 const TITLE = { ax: 'Axial', co: 'Coronal', sa: 'Sagittal', pan: 'Panoramic', xs: 'Cross-section', r3: '3D' };
-const EMPTY = '<div><b>Open a CBCT scan</b>Drop the DICOM folder, files or a .zip here, or use “Open the scan”. It stays on this device.</div>';
+const EMPTY = '<div><b>Open a CBCT scan</b>Drop the DICOM folder, files or a .zip (or an NRRD file) here, or use “Open the scan”. It stays on this device.</div>';
 
 // ───────────── state ─────────────
 const S = {
@@ -140,8 +142,8 @@ const shell = N.createShell({
   name: 'CBCT Card', tagline: 'CBCT viewer, bone models, donor-tooth replicas and root canals', title: document.title, emptyHtml: EMPTY,
   steps: [
     { id: 'load', title: 'Open the scan', html: `
-      <p class="lead">Open the CBCT’s DICOM files: the folder they are in, a .zip, or the files themselves.</p>
-      <div class="btns"><button class="btn pri" id="lFolder" type="button" title="Choose the folder that holds the scan’s DICOM files">Choose a folder…</button><button class="btn" id="lFiles" type="button" title="Choose DICOM files, a multi-frame file or a .zip">Choose files…</button><button class="btn" id="lDemo" type="button" title="Open a made-up CBCT of a lower jaw to try the tool">Try the demo CBCT</button></div>
+      <p class="lead">Open the CBCT’s DICOM files: the folder they are in, a .zip, or the files themselves. An NRRD file opens too (.nrrd, or a .nhdr with its data file).</p>
+      <div class="btns"><button class="btn pri" id="lFolder" type="button" title="Choose the folder that holds the scan’s DICOM files">Choose a folder…</button><button class="btn" id="lFiles" type="button" title="Choose DICOM files, a multi-frame file, a .zip, or an NRRD file (.nrrd; or a .nhdr together with its data file)">Choose files…</button><button class="btn" id="lDemo" type="button" title="Open a made-up CBCT of a lower jaw to try the tool">Try the demo CBCT</button></div>
       <input type="file" id="lFolderIn" webkitdirectory multiple hidden><input type="file" id="lFilesIn" multiple hidden>
       <div class="prog" id="lProg" hidden><i></i></div>
       <div id="lSeries"></div><div id="lInfo"></div>
@@ -814,15 +816,22 @@ const isScanFile = (f) => /\.(stl|ply|obj)$/i.test((f && f.name) || '');
 async function openFiles(files) {
   if (S.busy) return; const gen = S.caseGen;
   if (files.length && files.every(isScanFile)) { if (!S.vol) return shell.status('Open the CBCT first: the scans are lined up with it', true); if (stepId() !== 'scans') shell.goto('scans'); return ioOpenFiles(files); }
-  S.busy = true;
+  S.busy = true; let nrrd = null, all = [];
   try {
     await shell.busy('Reading the files…', async () => {
       const list = [];
       for (const f of files) { if (/\.zip$/i.test(f.name || '') || await D.looksLikeZip(f)) { try { list.push(...await D.zipEntries(f)); } catch (err) { shell.status(err.message, true); } } else list.push(f); }
+      // an NRRD (known by its name; by its first bytes too when only a few files were given): opened instead of a DICOM series
+      const heads = []; for (const f of list) if (/\.(nrrd|nhdr)$/i.test(f.name || '') || (list.length <= 4 && await D.looksLikeNrrd(f))) heads.push(f);
+      if (heads.length) { nrrd = heads[0]; all = list; if (heads.length > 1) shell.status(`${heads.length} NRRD files were given: the first is opened`); return; }
       const set = await D.scanSeries(list, (a, b) => { progress(a / b); shell.setBusyText(`Reading the files… ${a} of ${b}`); });
       S.series = set.series; S.skipped = set.skipped; S.dupes = set.duplicates || 0; S.files = list.length; progress(null);
       if (!set.series.length) throw new Error(`No CBCT or CT images were found in the ${list.length} file${list.length === 1 ? '' : 's'}.`);
     });
+    if (nrrd) {
+      let v; try { v = await shell.busy('Opening the scan…', async () => D.loadNrrd(nrrd, all, (a, b) => { progress(a / b); shell.setBusyText(`Opening the scan… ${Math.round(100 * a / b)}%`); })); } catch (err) { return; } finally { progress(null); }
+      if (gen !== S.caseGen) return; S.series = []; S.seriesId = null; S.skipped = 0; S.dupes = 0; S.files = all.length; syncSeries(); S.demo = null; setVolume(v); return;
+    }
     if (gen !== S.caseGen) { S.series = []; syncSeries(); return; }   // (the case changed while the files were read)
     const first = S.series.find((s) => !s.reason); syncSeries();
     if (first) await loadSeries(first.id); else shell.status('This scan cannot be opened here: ' + S.series[0].reason, true);
