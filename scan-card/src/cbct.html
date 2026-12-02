@@ -139,7 +139,7 @@ const S = {
   bone: { T: null, keep: [], drop: [], cut: [], bite: 'auto', lim: { z: null, y: null, x: null }, close: 0.5, fill: true, smooth: 6, detail: 0.5, brush: 3, seg: null, mesh: null, info: null, hist: [], stale: false, plane: undefined, ver: 0 },
   tooth: { seeds: [], not: [], erase: [], roi: null, T: null, smooth: 0.15, brush: 1, seg: null, rules: null, model: null, preview: null, hist: [], fitted: false },
   rep: { pdl: 0, handle: false, hd: 3, hl: 8, fdi: '', mesh: null, info: null },
-  canal: { T: null, faint: 3, seg: null, mesh: null, meshP: null, show: 'glass', pres: 'show', ver: 0, meas: null, mver: 0, refMode: 'auto', ref: null, apex: [], tapFor: null, short: 1, pick: -1 },
+  canal: { T: null, faint: 3, seg: null, mesh: null, meshP: null, show: 'glass', pres: 'show', ver: 0, meas: null, mver: 0, refMode: 'auto', ref: null, refFor: [], apex: [], tapFor: null, short: 1, pick: -1 },
   io: { jaw: 'upper', upper: null, lower: null, ref: null, refLoads: -1, pick: null, saved: null },   // the intraoral scans: each { mesh, key, src, matrix (scan → CBCT), how, ok, fit, show, obj, ver, error }
   idc: { ctx: null, right: null, left: null, taps: { right: [], left: [] }, ends: { right: { front: null, back: null }, left: { front: null, back: null } }, order: [], follow: true, width: null, show: true, ver: 0, mesh: { right: null, left: null }, obj: { right: null, left: null }, tried: false },   // the ID canals: each side { points, radius, … } (idcSolve's answer) or { error }
   pending: null, demo: null, busy: false, loads: 0, caseGen: 0,   // caseGen: counts case changes (Scan Card opening another case): work finished after one is dropped
@@ -262,7 +262,7 @@ const shell = N.createShell({
       <div class="row"><label>Canal threshold</label><input type="range" id="cT" step="1"><span class="val"></span></div>
       <div class="row"><label>Faint canals</label><input type="range" id="cFaint" min="1" max="5" step="1" value="3" title="How faint a line of dip may be and still be drawn as a canal"><span class="val"></span></div>
       <div class="row"><label>Presumed course</label><div class="seg" id="cPres"><button data-v="show" type="button" title="Where a canal is not seen as far as the end of its root, its likely course on to the end is drawn in yellow">Shown</button><button data-v="hide" type="button" title="Only what the scan itself shows">Hidden</button></div></div>
-      <div class="row"><label>Measured from</label><div class="seg" id="cRef"><button data-v="auto" type="button" title="Each canal from the highest point of the crown over it: its cusp tip, or the incisal edge">Cusp over each</button><button data-v="tap" type="button" title="Every canal from one point you tap on the crown (a cusp tip, the incisal edge), with the Reference tool above the slices">A point I tap</button></div></div>
+      <div class="row"><label>Measured from</label><div class="seg" id="cRef"><button data-v="auto" type="button" title="Each canal from its own cusp tip — an MB canal from the MB cusp — or the incisal edge">Nearest cusp</button><button data-v="tap" type="button" title="From a point you tap on the crown with the Reference tool above the slices: for the canal chosen in the list (tap its box first), or for every canal when none is chosen">A point I tap</button></div></div>
       <div class="row"><label>Working length</label><div class="seg" id="cShort"><button data-v="0" type="button" title="To the root’s end as the scan shows it">To the end</button><button data-v="0.5" type="button" title="Half a millimetre short of the root’s end">½ mm short</button><button data-v="1" type="button" title="A millimetre short of the root’s end">1 mm short</button></div></div>
       <div class="row"><label>Tooth</label><select id="cFdi" title="The tooth’s number: names its canals (mesio-buccal, palatal …) and goes in the copied measurements and file names">${fdiOpts}</select></div>
       <div class="row"><label>Tooth shown as</label><div class="seg" id="cShow"><button data-v="glass" type="button" title="The tooth as clear glass round the canals">Glass</button><button data-v="hide" type="button" title="The canals on their own">Hidden</button></div></div>
@@ -799,7 +799,7 @@ function setCursorFrom(v, a, b) {
 }
 
 // ───────────── the tool bar ─────────────
-const TOOLS = { browse: ['Point', 'Tap to move the cross-hair; drag a round handle on its lines to turn them'], pan: ['Move', 'Drag to pan the view'], window: ['Window', 'Drag across for width, up and down for level'], dist: ['Distance', 'Tap two points'], angle: ['Angle', 'Tap three points: the angle is at the middle one'], cref: ['Reference', 'Tap the cusp tip or incisal edge to measure every canal from'], capex: ['Root end', 'Tap where a root ends, near the end of its canal, to measure that canal to there'],
+const TOOLS = { browse: ['Point', 'Tap to move the cross-hair; drag a round handle on its lines to turn them'], pan: ['Move', 'Drag to pan the view'], window: ['Window', 'Drag across for width, up and down for level'], dist: ['Distance', 'Tap two points'], angle: ['Angle', 'Tap three points: the angle is at the middle one'], cref: ['Reference', 'Tap a cusp tip or the incisal edge to measure from: for the canal chosen in the list (tap its box first), or for every canal when none is chosen'], capex: ['Root end', 'Tap where a root ends, near the end of its canal, to measure that canal to there'],
   arch: ['Arch', 'Tap along the arch on the axial slice; drag a point to move it'], tooth: ['Pick tooth', 'Tap the tooth'], bkeep: ['Keep', 'Tap the bone to keep'], bdrop: ['Leave out', 'Tap bone that came with it, to leave it out'], bcut: ['Cut', 'Drag across a bridge of bone to cut it'], add: ['Tooth', 'Tap a part that should be tooth'], not: ['Not tooth', 'Tap where the tooth leaked into bone or a neighbour'], erase: ['Eraser', 'Drag over a bridge to cut it'], match: ['Match point', 'Scroll to the spot that matches the point marked on the scan, and tap it'], idc: ['Canal point', 'Tap on the ID canal in a slice or cross-section: the line is run through your point'], idcEnd: ['Canal end', 'Tap where the canal should end: the mental foramen at the front, or as far back as you want it drawn'] };
 function setTools() {
   const id = stepId(), extra = id === 'scans' && S.io.pick ? ['match'] : id === 'idc' ? ['idc', 'idcEnd'] : id === 'pano' ? ['arch'] : id === 'bone' ? ['bkeep', 'bdrop', 'bcut'] : id === 'canal' ? (S.canal.meas && S.canal.meas.canals.length ? ['cref', 'capex'] : []) : id === 'tooth' ? (S.tooth.seg && !S.tooth.seg.error ? ['add', 'not', 'erase', 'tooth'] : ['tooth']) : [];
@@ -1349,13 +1349,23 @@ function nameCanals(M) {
   const ORDER = ['MB', 'MB2', 'ML', 'MP', 'M', 'B', 'L', 'DB', 'D', 'DL', 'DP', 'P'], rank = (a) => { const i = ORDER.indexOf(a); return i >= 0 ? i : ORDER.indexOf(a.replace(/\d+$/, '')) >= 0 ? ORDER.indexOf(a.replace(/\d+$/, '')) + 0.5 : 99; };
   M.canals.sort((a, b) => rank(a.abbr) - rank(b.abbr)); M.canals.forEach((c, i) => { c.n = i + 1; });
 }
+/** what a canal is measured from, in words: its cusp named by where it lies round the crown (with the arch or the tooth number) */
+function refWords(M, c) {
+  if (c.refHow === 'tap') return 'the point tapped for it'; if (c.refHow === 'tap-all') return 'the point tapped'; if (c.refHow === 'top' || c.cusp < 0) return 'the top of the crown over it';
+  const fdi = S.rep.fdi || '', t = +fdi[1] || 0, upper = !(T().seg && T().seg.crown > 0), dirs = canalDirs(), Cs = M.cusps;
+  if (Cs.length < 2) return t && t <= 2 ? 'the incisal edge' : 'the cusp tip';
+  if (!dirs) return 'its nearest cusp tip';
+  const cc = [0, 1, 2].map((a) => Cs.reduce((s2, p) => s2 + p[a], 0) / Cs.length), d = Cs[c.cusp].map((x, a) => x - cc[a]), m = dot3(d, dirs.mesial), b = dot3(d, dirs.buccal);
+  let w = Cs.length === 2 ? (Math.abs(b) >= Math.abs(m) ? (b > 0 ? 'buccal' : 'lingual') : (m > 0 ? 'mesial' : 'distal')) : ['mesial', 'mesio-buccal', 'buccal', 'disto-buccal', 'distal', 'disto-lingual', 'lingual', 'mesio-lingual'][((Math.round(Math.atan2(b, m) / (Math.PI / 4)) % 8) + 8) % 8];
+  if (upper) w = w.replace('lingual', 'palatal'); return `the ${w} cusp tip`;
+}
 const canalTitle = (c) => (c.name ? `${cap1(c.name)} canal` : S.canal.meas && S.canal.meas.canals.length > 1 ? `Canal ${c.n}` : 'The canal');
 /** measure the canals found (again: after a tap, or a change of tooth number) */
 function measureCanals(quiet) {
   const C = S.canal, cs = C.seg;
   if (!cs || cs.error) { C.meas = null; clear3DMeasure(); if (!quiet) syncUI(); return; }
-  const s0 = T().seeds[0]; if (C.tapFor && (!s0 || Math.hypot(s0[0] - C.tapFor[0], s0[1] - C.tapFor[1], s0[2] - C.tapFor[2]) > 3)) { C.ref = null; C.refMode = 'auto'; C.apex = []; C.tapFor = null; SEG.cref('auto'); }   // (taps made on another tooth)
-  const M = D.canalMeasure(cs, { ref: C.refMode === 'tap' && C.ref ? C.ref : null, apex: C.apex });
+  const s0 = T().seeds[0]; if (C.tapFor && (!s0 || Math.hypot(s0[0] - C.tapFor[0], s0[1] - C.tapFor[1], s0[2] - C.tapFor[2]) > 3)) { C.ref = null; C.refFor = []; C.refMode = 'auto'; C.apex = []; C.tapFor = null; SEG.cref('auto'); }   // (taps made on another tooth)
+  const tap = C.refMode === 'tap', M = D.canalMeasure(cs, { ref: tap && C.ref ? C.ref : null, refs: tap ? C.refFor : [], apex: C.apex });
   nameCanals(M); C.meas = M; C.mver++; if (C.pick >= M.canals.length) C.pick = -1;
   draw3DMeasure(); if (stepId() === 'canal') setTools(); invalidate(); if (!quiet) syncUI();
 }
@@ -1363,7 +1373,10 @@ function measureCanals(quiet) {
 function canalTap(v, a, b, mode) {
   const C = S.canal; if (!C.meas) return; const q = toVox(v, a, b); if (!q) return; if (!obl(v)) { const ax = axisOf(v.kind); q[ax] = Math.round(q[ax]); }
   const P = v2w(q); C.tapFor = (T().seeds[0] || P).slice();
-  if (mode === 'cref') { C.ref = P; C.refMode = 'tap'; SEG.cref('tap'); measureCanals(); shell.status('Every canal is now measured from the point tapped'); return; }
+  if (mode === 'cref') { const one = C.pick >= 0 && C.meas.canals[C.pick]; C.refMode = 'tap'; SEG.cref('tap');
+    if (one) { C.refFor = C.refFor.filter((x) => Math.hypot(...x.at.map((v, k) => v - one.entrance[k])) > 2); C.refFor.push({ p: P, at: one.entrance.slice() }); }
+    else { C.ref = P; C.refFor = []; }
+    measureCanals(); shell.status(one ? `${canalTitle(C.meas.canals[C.pick] || one)} is now measured from the point tapped` : 'Every canal is now measured from the point tapped (choose a canal in the list first to set its own)'); return; }
   const i = C.apex.findIndex((p) => Math.hypot(p[0] - P[0], p[1] - P[1], p[2] - P[2]) <= 4); if (i >= 0) C.apex.splice(i, 1); C.apex.push(P); measureCanals(true);
   const c = C.meas.canals.find((x) => x.apexByHand && x.apex && Math.hypot(x.apex[0] - P[0], x.apex[1] - P[1], x.apex[2] - P[2]) < 0.01);
   if (!c) { C.apex.pop(); measureCanals(true); }
@@ -1418,11 +1431,11 @@ function draw3DMeasure() {
 /** the measurements as text, to paste into notes */
 function canalText() {
   const M = S.canal.meas; if (!M || !M.canals.length) return ''; const sh = S.canal.short, fdi = S.rep.fdi, tap = S.canal.refMode === 'tap';
-  const lines = [`Root canal measurements from the CBCT${fdi ? `, tooth ${fdi}` : ''} (reference: ${tap ? 'a point chosen on the crown' : 'the cusp tip or incisal edge over each canal'}):`];
+  const lines = [`Root canal measurements from the CBCT${fdi ? `, tooth ${fdi}` : ''}:`];
   for (const c of M.canals) {
     const nm = c.name ? cap1(c.name) : M.canals.length > 1 ? `Canal ${c.n}` : 'Canal', cv = c.curve;
-    if (!c.reaches) { lines.push(`${nm}: followed for ${mm(c.total)} from the reference, then lost before the end of its root — no working length.`); continue; }
-    lines.push(`${nm}: ${mm(c.total)} from the reference to the root end${sh ? `; working length ${mm(c.total - sh)} (${sh === 1 ? '1' : '½'} mm short)` : ''}${cv ? `; curve ${Math.round(cv.angle)}°${Math.round(cv.angle) >= 10 ? ` (${Math.round(cv.angle) <= 30 ? 'moderate' : 'extreme'}), in the ${cv.third} third` : ' (slight)'}${cv.sShape ? ', S-shaped' : ''}` : ''}.`);
+    if (!c.reaches) { lines.push(`${nm}: followed for ${mm(c.total)} from ${refWords(M, c)}, then lost before the end of its root — no working length.`); continue; }
+    lines.push(`${nm}: ${mm(c.total)} from ${refWords(M, c)} to the root end${sh ? `; working length ${mm(c.total - sh)} (${sh === 1 ? '1' : '½'} mm short)` : ''}${cv ? `; curve ${Math.round(cv.angle)}°${Math.round(cv.angle) >= 10 ? ` (${Math.round(cv.angle) <= 30 ? 'moderate' : 'extreme'}), in the ${cv.third} third` : ' (slight)'}${cv.sShape ? ', S-shaped' : ''}` : ''}.`);
   }
   lines.push('Estimated from the scan; confirm the working length with an apex locator and a radiograph.');
   return lines.join('\n');
@@ -1442,12 +1455,12 @@ function canalMeasureHtml() {
     h += `<div class="sum cm${S.canal.pick === i ? ' pick' : ''}" data-ci="${i}"><h5><i class="cdot" style="background:${CCOL[i % CCOL.length]}"></i>${N.esc(c.name ? `${cap1(c.name)} (${c.abbr})` : M.canals.length > 1 ? `Canal ${c.n}` : 'The canal')}<button class="cshow" type="button" data-cshow="${i}" title="Turn the slices to this canal: the coronal slice then shows its curve">Show</button></h5>`;
     if (!c.reaches) h += `<div class="lost"><span>Lost before the end of its root: measured only as far as it was followed — no working length. Set its end with the Root end tool if the root’s end shows.</span></div>`;
     else h += `<div class="wl"><span>Working length${sh ? ` (${sh === 1 ? '1' : '½'} mm short)` : ''}</span><b>${mm(c.total - sh)}</b></div>${sh ? `<div><span>To the root end</span><b>${mm(c.total)}${c.apexByHand ? ' (end tapped)' : ''}</b></div>` : c.apexByHand ? '<div><span>Root end</span><b>tapped</b></div>' : ''}`;
-    h += `<div><span>Reference to canal entrance</span><b>${mm(c.toEntrance)}</b></div><div><span>Canal, entrance to ${c.reaches ? 'root end' : 'where lost'}</span><b>${mm(c.length)}</b></div>`;
+    h += `<div><span>Measured from</span><b>${N.esc(refWords(M, c))}</b></div><div><span>Reference to canal entrance</span><b>${mm(c.toEntrance)}</b></div><div><span>Canal, entrance to ${c.reaches ? 'root end' : 'where lost'}</span><b>${mm(c.length)}</b></div>`;
     if (c.reaches) h += `<div${c.seenTo > 3 ? ' class="lost"' : ''}><span>Seen in the scan to within</span><b>${mm(c.seenTo)} of the end${c.seenTo > 3 ? (c.how && c.how.into === 'canal' ? ': presumed beyond, joining the canal that reaches that root’s end' : ': presumed beyond') : ''}</b></div>`;
     if (cv) h += `<div><span>Curve (Schneider)</span><b>${ang}° ${band}${ang >= 10 ? `, ${cv.third} third` : ''}${cv.sShape ? ' · S-shaped' : ''}</b></div>`;
     if (c.reaches && c.total > 25) h += '<div><span>Over 25 mm</span><b>a very long tooth</b></div>';
     h += `<div><span>Width, coronal · middle · apical third</span><b>${c.widths.map(wd).join(' · ')} mm</b></div></div>`; });
-  h += `<p class="note">Lengths run from the reference point (a square in the slices) straight down to where the canal leaves the pulp chamber (a ring), then along the middle of the canal (its line in the slices, centred in the canal’s dark patch of each slice) to the end of its root (a dot): the root’s outline as the scan shows it, the line dashed where it is presumed. A canal seen in the slices that the canal finder drew no line down is measured too; where it fades before its root’s end it is taken on to that end, joining the canal that reaches it. ${S.canal.apex.length ? 'Root ends you tapped are used where one lies within 4 mm of a canal’s end. <button class="cshow" type="button" id="cApexX">Back to the root ends found</button> ' : 'Where the root’s end shows more clearly than it was found, set it with the Root end tool above the slices (“Show” first turns the slices along the canal). '}A root’s tip fades on a scan and its outline can stop short of it, so <b>check each end against the grey</b>, and confirm the working length with an apex locator and a radiograph.</p>`;
+  h += `<p class="note">Each canal is measured from its own cusp tip — the cusp lying the same way round the crown as the canal lies among the canals, the nearest of those to its entrance (an MB canal from the MB cusp) — or a point tapped with the Reference tool: for one canal, chosen first by tapping its box above, or for all. Lengths run from that point (a square in the slices) straight down to where the canal leaves the pulp chamber (a ring), then along the middle of the canal (its line in the slices, centred in the canal’s dark patch of each slice) to the end of its root (a dot): the root’s outline as the scan shows it, the line dashed where it is presumed. A canal seen in the slices that the canal finder drew no line down is measured too; where it fades before its root’s end it is taken on to that end, joining the canal that reaches it. ${S.canal.apex.length ? 'Root ends you tapped are used where one lies within 4 mm of a canal’s end. <button class="cshow" type="button" id="cApexX">Back to the root ends found</button> ' : 'Where the root’s end shows more clearly than it was found, set it with the Root end tool above the slices (“Show” first turns the slices along the canal). '}A root’s tip fades on a scan and its outline can stop short of it, so <b>check each end against the grey</b>, and confirm the working length with an apex locator and a radiograph.</p>`;
   h += `<p class="note">Curve: Schneider’s angle — between the line of the canal’s coronal third and the line from where it leaves that line for good to its end — taken in three dimensions, so it can be more than a radiograph shows (one sees a curve flattened onto its film). Bands as on the AAE case difficulty form: under 10° slight, 10–30° moderate, over 30° extreme (where an S-shaped curve and a tooth over 25 mm long also count as high difficulty). Width: as the scan shows the canal, widest × narrowest, across it at the middle of each third; a canal narrower than about ${mm(lim, 1)} on this scan shows as about that wide (≤).${M.dirs ? ` Canals are named from where they lie in the tooth (${M.dirs === 'arch' ? 'with the arch curve for mesial and buccal' : 'by the tooth number chosen'}): check them against the slices.` : M.canals.length > 1 ? ' Choose the tooth’s number to have the canals named.' : ''}</p>`;
   return h;
 }
@@ -1752,7 +1765,7 @@ $('sStl').addEventListener('click', async () => { const jaw = S.io.jaw, sc = S.i
 if (N.EMBED) setInterval(() => { if (stepId() === 'scans') hubBtn(); }, 800);   // (the Scans tab may have a scan to lend by now: its frames stay laid out while another tab is in front, so nothing else tells this one)
 $('cbScans').addEventListener('click', (e) => { const b = e.target.closest('[data-j]'); if (!b) return; if (b.dataset.j === 'idc') { idcShow(!S.idc.show); syncUI(); } else if (S.io[b.dataset.j]) { ioShow(b.dataset.j, !S.io[b.dataset.j].show); syncUI(); } });
 SEG.cshow = N.segBind($('cShow'), (v) => { S.canal.show = v; show3D(); }, 'glass');
-SEG.cref = N.segBind($('cRef'), (v) => { const C = S.canal; C.refMode = v; if (v === 'tap' && !C.ref) { S.tool = 'cref'; setTools(); shell.hint(TOOLS.cref[1]); } measureCanals(); }, 'auto');
+SEG.cref = N.segBind($('cRef'), (v) => { const C = S.canal; C.refMode = v; if (v === 'auto') { C.ref = null; C.refFor = []; } if (v === 'tap' && !C.ref && !C.refFor.length) { S.tool = 'cref'; setTools(); shell.hint(TOOLS.cref[1]); } measureCanals(); }, 'auto');
 SEG.cshort = N.segBind($('cShort'), (v) => { S.canal.short = +v; syncUI(); }, '1');
 $('cFdi').addEventListener('change', (e) => { S.rep.fdi = /^[1-4][1-8]$/.test(e.target.value) ? e.target.value : ''; $('rFdi').value = S.rep.fdi; if (S.canal.meas) measureCanals(); });
 $('cCopy').addEventListener('click', () => copyCanals().catch(() => {}));
@@ -1897,7 +1910,7 @@ function extendCase(c) {
   const has = S.vol || S.rep.mesh; if (!has) { delete c.data.cbct; return; }
   const t = T();
   c.data.cbct = { version: 2, volume: fingerprint(), flipped: S.vol ? !!S.vol.flipped : undefined, window: S.win, sharp: S.sharp, frames: allStraight() ? undefined : S.fr, arch: S.arch.points, slab: S.arch.slab, measures: S.measures.map((m) => ({ kind: m.kind, key: m.key, view: m.view, pts: m.pts, value: m.value })),
-    tooth: t.seeds.length ? { seeds: t.seeds, not: t.not, erase: t.erase, roi: t.roi, T: t.T, smooth: t.smooth, outline: MODEL.by } : null, canal: S.canal.seg && !S.canal.seg.error ? { T: S.canal.T, auto: S.canal.seg.auto, presumed: S.canal.pres, faint: S.canal.faint, ref: S.canal.refMode === 'tap' && S.canal.ref ? S.canal.ref : undefined, apex: S.canal.apex.length ? S.canal.apex : undefined, tapFor: S.canal.tapFor || undefined, short: S.canal.short, fdi: S.rep.fdi || undefined } : null, replica: S.rep.mesh ? { pdl: S.rep.pdl, handle: S.rep.handle, hd: S.rep.hd, hl: S.rep.hl, fdi: S.rep.fdi, volume: S.rep.info.volume } : null,
+    tooth: t.seeds.length ? { seeds: t.seeds, not: t.not, erase: t.erase, roi: t.roi, T: t.T, smooth: t.smooth, outline: MODEL.by } : null, canal: S.canal.seg && !S.canal.seg.error ? { T: S.canal.T, auto: S.canal.seg.auto, presumed: S.canal.pres, faint: S.canal.faint, ref: S.canal.refMode === 'tap' && S.canal.ref ? S.canal.ref : undefined, refFor: S.canal.refMode === 'tap' && S.canal.refFor.length ? S.canal.refFor : undefined, apex: S.canal.apex.length ? S.canal.apex : undefined, tapFor: S.canal.tapFor || undefined, short: S.canal.short, fdi: S.rep.fdi || undefined } : null, replica: S.rep.mesh ? { pdl: S.rep.pdl, handle: S.rep.handle, hd: S.rep.hd, hl: S.rep.hl, fdi: S.rep.fdi, volume: S.rep.info.volume } : null,
     scans: ioCase(), idc: idcCase(), bone: boneCase() };
   if (S.rep.mesh) c.add({ role: 'cbct-replica', name: `tooth-replica${S.rep.fdi ? '-' + S.rep.fdi : ''}`, mesh: S.rep.mesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: fingerprint() } });
 }
@@ -1945,7 +1958,7 @@ function applyPending() {
   if (Array.isArray(d.arch) && d.arch.length >= 2) { S.arch.points = d.arch; S.arch.slab = d.slab ?? S.arch.slab; RB.slab.set(S.arch.slab); archChanged(); }
   if (Array.isArray(d.measures)) S.measures = d.measures.filter((m) => m && (m.kind === 'dist' || m.kind === 'angle') && Array.isArray(m.pts));
   if (d.tooth && d.tooth.seeds && d.tooth.seeds.length) { Object.assign(S.tooth, { seeds: d.tooth.seeds, not: d.tooth.not || [], erase: d.tooth.erase || [], roi: d.tooth.roi, T: d.tooth.T, smooth: d.tooth.smooth ?? 0.15, fitted: true }); RB.dT.set(S.tooth.T); RB.dSmooth.set(S.tooth.smooth); syncRoiSliders(); if (d.tooth.outline === 'model' && MODEL.by !== 'model') { MODEL.by = 'model'; SEG.by('model'); } if (d.canal && Number.isFinite(d.canal.T) && d.canal.T !== d.canal.auto) S.canal.T = d.canal.T; if (d.canal && (d.canal.presumed === 'hide' || d.canal.presumed === 'show')) { S.canal.pres = d.canal.presumed; SEG.cpres(S.canal.pres); } if (d.canal && d.canal.faint >= 1 && d.canal.faint <= 5) { S.canal.faint = Math.round(d.canal.faint); RB.cFaint.set(S.canal.faint); }
-    if (d.canal) { const pt = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite), C = S.canal; C.ref = pt(d.canal.ref) ? d.canal.ref.slice() : null; C.refMode = C.ref ? 'tap' : 'auto'; SEG.cref(C.refMode); C.apex = Array.isArray(d.canal.apex) ? d.canal.apex.filter(pt).map((p) => p.slice()) : []; C.tapFor = pt(d.canal.tapFor) ? d.canal.tapFor.slice() : null;
+    if (d.canal) { const pt = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite), C = S.canal; C.ref = pt(d.canal.ref) ? d.canal.ref.slice() : null; C.refFor = Array.isArray(d.canal.refFor) ? d.canal.refFor.filter((x) => x && pt(x.p) && pt(x.at)).map((x) => ({ p: x.p.slice(), at: x.at.slice() })) : []; C.refMode = C.ref || C.refFor.length ? 'tap' : 'auto'; SEG.cref(C.refMode); C.apex = Array.isArray(d.canal.apex) ? d.canal.apex.filter(pt).map((p) => p.slice()) : []; C.tapFor = pt(d.canal.tapFor) ? d.canal.tapFor.slice() : null;
       if ([0, 0.5, 1].includes(d.canal.short)) { C.short = d.canal.short; SEG.cshort(String(C.short)); } if (/^[1-4][1-8]$/.test(d.canal.fdi || '')) { S.rep.fdi = d.canal.fdi; $('rFdi').value = S.rep.fdi; } } segment({ fit: false, keepCanalT: true }); }
   if (d.replica) { Object.assign(S.rep, { pdl: d.replica.pdl, handle: d.replica.handle, hd: d.replica.hd, hl: d.replica.hl, fdi: d.replica.fdi || '' }); RB.rPdl.set(S.rep.pdl); $('rHandle').checked = S.rep.handle; RB.rHd.set(S.rep.hd); RB.rHl.set(S.rep.hl); $('rFdi').value = S.rep.fdi; }
   if (d.scans && typeof d.scans === 'object') { S.io.saved = d.scans; ioRestore().catch(() => {}); }
@@ -1962,7 +1975,7 @@ function resetCase() {
   S.cur = [0, 0, 0]; S.measures = []; S.draft = null; S.fr = frames0(); S.frVer++; S.rotating = null; S.rotTag = null; S.max = null;
   S.arch = { ...S.arch, points: [], curve: null, ver: S.arch.ver + 1, s: 0 }; S.pano = null; S.xs = [];
   S.surf.mesh = null; S.surf.info = null; S.tooth = { ...S.tooth, seeds: [], not: [], erase: [], roi: null, T: null, seg: null, rules: null, model: null, preview: null, hist: [], fitted: false };
-  S.rep = { ...S.rep, mesh: null, info: null, fdi: '' }; dropCanal(); Object.assign(S.canal, { refMode: 'auto', ref: null, apex: [], tapFor: null, short: 1 }); try { SEG.cref('auto'); SEG.cshort('1'); $('cFdi').value = ''; } catch (_) {}
+  S.rep = { ...S.rep, mesh: null, info: null, fdi: '' }; dropCanal(); Object.assign(S.canal, { refMode: 'auto', ref: null, refFor: [], apex: [], tapFor: null, short: 1 }); try { SEG.cref('auto'); SEG.cshort('1'); $('cFdi').value = ''; } catch (_) {}
   S.bone = { ...S.bone, T: null, keep: [], drop: [], cut: [], lim: { z: null, y: null, x: null }, seg: null, mesh: null, info: null, hist: [], stale: false, plane: undefined, ver: S.bone.ver + 1 }; try { boneControls(); } catch (_) {}
   for (const id of Object.keys(bufs)) delete bufs[id];
   for (const j of JAWS) if (S.io[j]) ioDrop(j); ioReset(); idcReset();

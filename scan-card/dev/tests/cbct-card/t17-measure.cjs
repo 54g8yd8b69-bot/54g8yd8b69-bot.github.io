@@ -4,7 +4,8 @@
 // working length following "½ mm short"; "Show" turns the slices so the coronal slice holds the whole canal; the Reference tool
 // moves where it is measured from (the total follows the tap); the Root end tool carries the canal on to a root end tapped a
 // millimetre further, and "Back to the root ends found" undoes it; the measurements copy as text with the tooth number;
-// they are kept in a saved case. Molar 36: two canals, named mesial and distal once the tooth number is chosen.
+// they are kept in a saved case. Molar 36: two canals, named mesial and distal once the tooth number is chosen; a Reference
+// tap with one canal chosen sets that canal's point alone.
 const { open, ok, OUT, screenOf } = require('./lib.cjs');
 let D;
 (async () => {
@@ -41,11 +42,11 @@ let D;
   // the Reference tool: tap 2 mm above the crown's top, on the coronal slice
   await page.click('#cbTool button[data-v="cref"]');
   const refP = [0, 1, 2].map((k) => L.ref[k] + 2 * t45.w[k]); let [x, y] = await screenOf(page, 'co', refP); await page.mouse.click(x, y); await page.waitForTimeout(400);
-  m = await meas(); const tapped = await page.evaluate(() => ({ mode: APP.S.canal.refMode, ref: APP.S.canal.ref }));
+  m = await meas(); const tapped = await page.evaluate(() => ({ mode: APP.S.canal.refMode, ref: APP.S.canal.meas.canals[0].ref, how: APP.S.canal.meas.canals[0].refHow }));   // (after “Show” the canal is the one chosen: the tap is its own)
   const exp = Math.hypot(...tapped.ref.map((v, k) => v - m[0].entrance[k])) + m[0].length;
-  ok(tapped.mode === 'tap' && Math.hypot(...tapped.ref.map((v, k) => v - refP[k])) < 1.2 && Math.abs(m[0].total - exp) < 0.01 && Math.abs(m[0].total - (L.total + 2)) < 0.4, `a tap with the Reference tool 2 mm above the crown: measured from there (${m[0].total.toFixed(2)} mm, was ${L.total.toFixed(2)})`);
+  ok(tapped.mode === 'tap' && tapped.how === 'tap' && Math.hypot(...tapped.ref.map((v, k) => v - refP[k])) < 1.2 && Math.abs(m[0].total - exp) < 0.01 && Math.abs(m[0].total - (L.total + 2)) < 0.4, `a tap with the Reference tool 2 mm above the crown: measured from there (${m[0].total.toFixed(2)} mm, was ${L.total.toFixed(2)})`);
   await page.click('#cRef button[data-v="auto"]'); await page.waitForTimeout(250); m = await meas();
-  ok(Math.abs(m[0].total - L.total) < 0.01, '“Cusp over each” goes back to the crown’s top');
+  ok(Math.abs(m[0].total - L.total) < 0.01, '“Nearest cusp” goes back to the crown’s top (this phantom’s crowns have no cusps)');
   // the Root end tool: a root end 1 mm on from the one found
   await page.click('#cbTool button[data-v="capex"]');
   const dir = [0, 1, 2].map((k) => L.apex[k] - L.pts[L.pts.length - 9][k]), dl = Math.hypot(...dir), endP = [0, 1, 2].map((k) => L.apex[k] + dir[k] / dl);
@@ -60,7 +61,7 @@ let D;
   // kept in a saved case
   await page.click('#cbTool button[data-v="cref"]'); [x, y] = await screenOf(page, 'co', refP); await page.mouse.click(x, y); await page.waitForTimeout(300);
   const kept = await page.evaluate(() => { const cc = new APP.N.DentalCase(); APP.extendCase(cc); window.__c = cc; return cc.data.cbct.canal; }), total1 = (await meas())[0].total;
-  ok(kept && Array.isArray(kept.ref) && kept.short === 0.5 && kept.fdi === '45', `a saved case keeps the reference tapped, the working length setting and the tooth number (${JSON.stringify({ ref: !!kept.ref, short: kept.short, fdi: kept.fdi })})`);
+  ok(kept && (Array.isArray(kept.ref) || (Array.isArray(kept.refFor) && kept.refFor.length === 1)) && kept.short === 0.5 && kept.fdi === '45', `a saved case keeps the reference tapped, the working length setting and the tooth number (${JSON.stringify({ ref: !!kept.ref, refFor: kept.refFor ? kept.refFor.length : 0, short: kept.short, fdi: kept.fdi })})`);
   await page.click('#cRef button[data-v="auto"]'); await page.click('#cShort button[data-v="1"]'); await page.evaluate(() => APP.readCase(window.__c));
   await page.waitForFunction(() => APP.S.tooth.seg && !APP.S.tooth.seg.error, null, { timeout: 120000 }); await a.idle(); await page.waitForFunction(() => APP.S.canal.meas, null, { timeout: 120000 }); await page.waitForTimeout(400);
   const back2 = await page.evaluate(() => ({ mode: APP.S.canal.refMode, short: APP.S.canal.short, fdi: APP.S.rep.fdi, total: APP.S.canal.meas.canals[0].total, wl: document.querySelector('#cMeas').innerText }));
@@ -74,6 +75,14 @@ let D;
   const fit = m.map((c) => ({ total: c.total, want: along(c.ref) - ends[side(c.apex)] }));
   ok(m.length === 2 && names.join(',') === 'distal,mesial' && m.every((c) => c.reaches) && fit.every((f) => Math.abs(f.total - f.want) < 1.0), `36: two canals, named ${names.join(' and ')} with the tooth number, ${fit.map((f) => `${f.total.toFixed(1)} mm (crown top to the outline's end ${f.want.toFixed(1)} mm)`).join(' and ')}`);
   const ref2 = await page.evaluate(() => APP.S.canal.refMode); ok(ref2 === 'auto', 'picking another tooth drops the reference tapped on the first');
+  // a reference tapped for one canal: choose the canal's box, then tap with the Reference tool
+  const before = await page.evaluate(() => APP.S.canal.meas.canals.map((c) => ({ ref: c.ref, how: c.refHow })));
+  await page.click('#cMeas .sum.cm[data-ci="0"] h5'); await page.waitForTimeout(200); await page.click('#cbTool button[data-v="cref"]');
+  const m0 = (await meas())[0], top0 = [0, 1, 2].map((k) => m0.ref[k] + 1.5 * t36.w[k]); await page.evaluate(() => APP.alignToCanal(0)); await page.waitForTimeout(300);
+  const [x6, y6] = await screenOf(page, 'co', top0); await page.mouse.click(x6, y6); await page.waitForTimeout(400);
+  const after = await page.evaluate(() => APP.S.canal.meas.canals.map((c) => ({ ref: c.ref, how: c.refHow, from: document.querySelector('#cMeas').innerText }))), txt = after[0].from;
+  ok(after[0].how === 'tap' && after[1].how === before[1].how && Math.hypot(...after[1].ref.map((v, k) => v - before[1].ref[k])) < 1e-6 && /Measured from\s*the point tapped for it/.test(txt), `with the first canal chosen, a Reference tap sets its point alone; the other canal keeps ${before[1].how === 'cusp' ? 'its cusp' : 'the crown’s top over it'}`);
+  await page.click('#cRef button[data-v="auto"]'); await page.waitForTimeout(250); ok((await page.evaluate(() => APP.S.canal.meas.canals.every((c) => c.refHow !== 'tap'))), '“Nearest cusp” takes it back');
   await page.screenshot({ path: OUT + 't17-molar.png' });
   ok(!errs.length, `no page errors${errs.length ? ': ' + errs.join(' | ') : ''}`);
   await a.close();

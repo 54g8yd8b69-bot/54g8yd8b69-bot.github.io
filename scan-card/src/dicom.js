@@ -2609,9 +2609,13 @@ export function canalCurve(P, ds = 0.25) {
  *     stays in the tooth);
  *   · every course is moved to the middle of its own patch of each slice below the floor (split from a neighbouring
  *     course's half way between them; within 2½ mm), its moves evened out along it over a millimetre either way;
- *   · the reference point is o.ref when given (the same for every canal); otherwise, for each canal, the highest point of the
- *     crown within 2½ mm of the canal's own course carried on straight up through the crown (or of the tooth's axis there,
- *     where that course leans more than 25° from it): the cusp tip or incisal edge over it;
+ *   · the reference point for each canal: one given for it (o.refs: [{ p, at }], the one whose at lies within 2 mm of the
+ *     canal's entrance), or one given for every canal (o.ref); otherwise its cusp tip, as an MB canal is measured from the MB
+ *     cusp: of the crown's cusp tips (its highest points, each the highest within 1½ mm of the crown's height over the tooth's
+ *     axis, no more than 3 mm below its top, standing 0.35 mm above the crown round it), those lying the same way round the crown as the canal lies among the canals (within
+ *     30° of the nearest in direction, from the cusps' middle), and of those the nearest its entrance seen down the axis
+ *     (within 6 mm); for a lone canal, the cusp tip nearest its entrance (within 4½ mm); failing one, the crown's highest
+ *     point within 2½ mm of the axis through the entrance;
  *   · lengths run along the middle of the canal evened out over ½ mm; the width across it is the canal's own patch of the slice
  *     as the scan shows it (split from a neighbour's half way between them), seen square to the canal, at the middle of each
  *     of its thirds: the widest and narrowest it measures across. A canal narrower than the scan's blur (limit, its width at
@@ -2622,11 +2626,12 @@ export function canalCurve(P, ds = 0.25) {
  *     lead (its middle from the chamber's floor or its first line, crown first, to the entrance), entrance, end (where the
  *     canal drawn ends), apex (the root's end; null when none was found for it), ref, refAuto, toEntrance (mm, straight), length
  *     (mm, entrance to root end), total (reference to root end), presumed (mm), seenTo (mm from the last of it seen to the end),
+ *     refHow ('cusp' | 'top' | 'tap' | 'tap-all'), cusp (index into cusps, or -1),
  *     reaches (whether a root's end was found for it), apexByHand, how: { from, into, led, seenOnly (found from the slices,
  *     not from a line) }, curve, widths: [{ third, at (mm from the entrance), major, minor, seen,
  *     joined }], off (where it lies across the tooth from the middle of all the canals, square to the tooth's axis; null for a
  *     single canal: for naming them), lines (indices of cs.paths it follows) }], up (the tooth's axis, towards the crown),
- *     limit (mm), floor (the chamber floor's level: a point on the axis there, or null) }
+ *     cusps (the crown's cusp tips found), limit (mm), floor (the chamber floor's level: a point on the axis there, or null) }
  */
 export function canalMeasure(cs, o = {}) {
   if (!cs || cs.error || !cs.paths || !cs.grid) return { canals: [], error: (cs && cs.error) || 'Find the canals first.' };
@@ -2796,11 +2801,6 @@ export function canalMeasure(cs, o = {}) {
     for (const q of tooth) { const i = q % n0, j = ((q / n0) | 0) % n1, k = (q / sl) | 0, x = h * (i * u[0] + j * v[0] + k * w[0]) - e0, y = h * (i * u[1] + j * v[1] + k * w[1]) - e1, z = h * (i * u[2] + j * v[2] + k * w[2]) - e2, t = x * d[0] + y * d[1] + z * d[2];
       if (t <= bt) continue; if (x * x + y * y + z * z - t * t > R2) continue; bt = t; best = [i, j, k]; }
     return best ? wp(...best).map((x, a) => x + 0.5 * h * d[a]) : null; };
-  for (const c of canals) {
-    let d = up; const C = c.pts, j = Math.min(C.length - 1, Math.round(Math.min(3, c.length / 3) / c.step)); if (j > 0) { const e = unit3(sub3(C[0], C[j])); if (dot(e, up) > Math.cos(25 * Math.PI / 180)) d = e; }
-    const ref = o.ref || crownOver(c.entrance, d) || crownOver(c.entrance, up) || c.entrance;
-    c.ref = ref; c.refAuto = !o.ref; c.toEntrance = len3(sub3(ref, c.entrance)); c.total = c.toEntrance + c.length;
-  }
   // the width across each canal at the middle of its thirds
   const atLevel = (c, k) => { let bi = -1, bd = Infinity; c.pts.forEach((p, i) => { const d = Math.abs(toG(p)[2] - k); if (d < bd) { bd = d; bi = i; } }); return bd <= 0.6 ? c.pts[bi] : null; };
   const reachW = Math.ceil(2.5 / h), wst = new Int32Array(sl), wq = []; let wsv = 0;
@@ -2835,10 +2835,45 @@ export function canalMeasure(cs, o = {}) {
     //  upper molar's palatal canal lies far from the two buccal ones, and their own middle would drag towards it)
     let m = [0, 1, 2].map((d) => bestP.reduce((s, p) => s + p[d], 0) / bestP.length);
     if (inT && bestK != null) { const kq = Math.max(0, Math.min(n2 - 1, Math.round(bestK))); let si = 0, sj = 0, cnt = 0; for (let r = 0; r < sl; r++) if (inT[kq * sl + r]) { si += r % n0; sj += (r / n0) | 0; cnt++; } if (cnt) m = wp(si / cnt, sj / cnt, kq); }
-    canals.forEach((c, i) => { c.off = flat(sub3(bestP[i], m)); });
+    const mc = [0, 1, 2].map((d) => bestP.reduce((s2, p) => s2 + p[d], 0) / bestP.length); canals.forEach((c, i) => { c.off = flat(sub3(bestP[i], m)); c.offRel = flat(sub3(bestP[i], mc)); });   // (offRel: from the canals' own middle — two canals that share an entrance and part lower down lie either side of it)
     canals.sort((a, b) => Math.atan2(dot(a.off, v), dot(a.off, u)) - Math.atan2(dot(b.off, v), dot(b.off, u)));
   } else canals.forEach((c) => { c.off = null; });
-  return { canals, up, limit, floor: floorK == null ? null : wp(n0 / 2, n1 / 2, floorK) };
+  // the crown's cusp tips: the height of the crown over each column of the grid (along the tooth's axis, evened out over 0.4 mm),
+  // its highest points — each the highest within 1½ mm, no more than 3 mm below the crown's top, standing 0.35 mm or more above
+  // the crown 1½ mm round it — those within 1.2 mm of one another taken as one
+  const cusps = [];
+  if (tooth.length) { const top = new Float64Array(sl).fill(-Infinity); for (const q of tooth) { const r = q % sl, hh = -ap * ((q / sl) | 0); if (hh > top[r]) top[r] = hh; }
+    let hmax = -Infinity; for (const x of top) if (x > hmax) hmax = x;
+    const sm = new Float64Array(sl).fill(-Infinity), rs = Math.max(1, Math.round(0.4 / h)), rS = 2 * rs;
+    for (let j = 0; j < n1; j++) for (let i = 0; i < n0; i++) { const r = i + n0 * j; if (!(top[r] > hmax - 4 / h)) continue; let sw = 0, sv = 0;
+      for (let b = -rS; b <= rS; b++) for (let a = -rS; a <= rS; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= n0 || jj >= n1) continue; const t2 = top[ii + n0 * jj]; if (!(t2 > hmax - 4 / h)) continue; const wt = Math.exp(-0.5 * (a * a + b * b) / (rs * rs)); sw += wt; sv += wt * t2; }
+      sm[r] = sv / sw; }
+    const R = Math.ceil(1.5 / h), found = [];
+    for (let j = 0; j < n1; j++) for (let i = 0; i < n0; i++) { const r = i + n0 * j, t = sm[r]; if (!(t > hmax - 3 / h) || !(top[r] > -Infinity)) continue; let isMax = true;
+      for (let b = -R; b <= R && isMax; b++) for (let a = -R; a <= R; a++) { if (a * a + b * b > R * R) continue; const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= n0 || jj >= n1) continue; if (sm[ii + n0 * jj] > t) { isMax = false; break; } }
+      if (!isMax) continue;
+      // (and standing up as a cusp does: the crown 1½ mm round it at least 0.35 mm lower on the whole — not the top of a dome)
+      let ring = 0, nr = 0; for (let a2 = 0; a2 < 12; a2++) { const ii = Math.round(i + (1.5 / h) * Math.cos(a2 * Math.PI / 6)), jj = Math.round(j + (1.5 / h) * Math.sin(a2 * Math.PI / 6)); const t2 = ii >= 0 && jj >= 0 && ii < n0 && jj < n1 && sm[ii + n0 * jj] > -Infinity ? sm[ii + n0 * jj] : hmax - 4 / h; ring += t2; nr++; }
+      if (t - ring / nr >= 0.35 / h) found.push({ i, j, t: top[r] }); }
+    const merged = []; for (const c of found) { const m = merged.find((x) => Math.hypot(x.i - c.i, x.j - c.j) * h < 1.2); if (m) { if (c.t > m.t) Object.assign(m, c); } else merged.push({ ...c }); }
+    for (const m of merged) cusps.push(wp(m.i, m.j, -m.t / ap).map((x, a) => x + 0.5 * h * up[a])); }
+  // the reference point for each canal: one given for it (o.refs: [{ p, at }] — the canal whose entrance lies within 2 mm of at),
+  // or for every canal (o.ref); else the cusp tip nearest its entrance, seen down the tooth's axis (within 4½ mm); else the
+  // crown's highest point over it
+  const flatD = (a, b) => { const d = sub3(a, b), t = dot(d, w); return Math.hypot(d[0] - t * w[0], d[1] - t * w[1], d[2] - t * w[2]); };
+  for (const c of canals) {
+    let ref = null, how = 'cusp', cusp = -1;
+    const mine = (o.refs || []).filter((x) => len3(sub3(x.at, c.entrance)) <= 2).sort((a, b) => len3(sub3(a.at, c.entrance)) - len3(sub3(b.at, c.entrance)))[0];
+    if (mine) { ref = mine.p; how = 'tap'; } else if (o.ref) { ref = o.ref; how = 'tap-all'; }
+    else if ((c.offRel || c.off) && len3(c.offRel || c.off) > 0.2 && cusps.length >= 2) {   // (the cusps lying the same way round the crown as the canal lies in the root — within 30° of the nearest in direction — and of those the nearest its entrance)
+      const cc = [0, 1, 2].map((a) => cusps.reduce((s2, p) => s2 + p[a], 0) / cusps.length), flatV = (x) => { const t = dot(x, w); return [x[0] - t * w[0], x[1] - t * w[1], x[2] - t * w[2]]; };
+      const dir = c.offRel || c.off, ang = cusps.map((p) => { const a = flatV(sub3(p, cc)), la = len3(a), lb = len3(dir); return la < 1e-6 ? 180 : Math.acos(Math.max(-1, Math.min(1, dot(a, dir) / (la * lb)))) * 180 / Math.PI; }), amin = Math.min(...ang);
+      let bd = 6; cusps.forEach((p, i) => { if (ang[i] > amin + 30) return; const d = flatD(p, c.entrance); if (d < bd) { bd = d; cusp = i; } }); if (cusp >= 0) ref = cusps[cusp]; }
+    else { let bd = 4.5; cusps.forEach((p, i) => { const d = flatD(p, c.entrance); if (d < bd && dot(sub3(p, c.entrance), up) > 0) { bd = d; cusp = i; } }); if (cusp >= 0) ref = cusps[cusp]; }
+    if (!ref) { how = 'top'; ref = crownOver(c.entrance, up) || c.entrance; }
+    c.ref = ref; c.refAuto = how === 'cusp' || how === 'top'; c.refHow = how; c.cusp = cusp; c.toEntrance = len3(sub3(ref, c.entrance)); c.total = c.toEntrance + c.length;
+  }
+  return { canals, cusps, up, limit, floor: floorK == null ? null : wp(n0 / 2, n1 / 2, floorK) };
 }
 /** vertex normals of a closed mesh (area-weighted, outwards for an outward-facing mesh) */
 export function vertexNormalsOf(mesh) {

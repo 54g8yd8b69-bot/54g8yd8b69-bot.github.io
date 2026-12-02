@@ -6,7 +6,7 @@
 //   of it; its middle down the canal's own middle, even from a line drawn to one side; then on the clinical phantom (blurred,
 //   noisy, tapering canals): a lower incisor with two canals side by side that join before the apex — both measured to that one
 //   root end, their widths split between them — and a molar's three; on the demo's molar, a canal still found from the slices when
-//   its line is taken away.
+//   its line is taken away, and, with four cusp tips raised on its crown, each canal measured from a cusp on its own side.
 //                 node dev/tests/cbct-card/u11-measure.mjs
 import * as D from '../../../shared/dicom.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) { fails++; process.exitCode = 1; } };
@@ -26,6 +26,7 @@ for (const noise of [0, 0.1]) {
 ok(D.canalCurve(D.canalLine(build([[3, 0]], 0)).P, 0.25) === null, 'a canal under 4 mm has no curve reading');
 // ── the demo phantom ──
 const tooth = (vol, tt, T = 1000) => { const seed = [0, 1, 2].map((a) => tt.base[a] + tt.w[a] * tt.crown * 0.5); return D.segmentTooth(vol, { seeds: [seed], roi: { shape: 'cyl', c: [seed[0], seed[1]], r: 7, z0: seed[2] - 20, z1: seed[2] + 14 }, T }); };
+const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const local = (tt, P) => [tt.u, tt.v, tt.w].map((e) => [0, 1, 2].reduce((s, k) => s + (P[k] - tt.base[k]) * e[k], 0));
 { const { vol, truth } = D.makePhantom({ voxel: 0.3 }), by = Object.fromEntries(truth.teeth.map((t) => [t.name, t]));
   for (const fdi of [45, 43, 31]) { const tt = by[fdi], cs = D.segmentCanal(vol, tooth(vol, tt), { outline: 'seen' }), M = D.canalMeasure(cs), c = M.canals[0], want = tt.crown + 0.1 + tt.root;
@@ -57,6 +58,17 @@ const local = (tt, P) => [tt.u, tt.v, tt.w].map((e) => [0, 1, 2].reduce((s, k) =
     // (and with its root's end gone too, so that no hollow is followed to it: found from the slices alone, and lost where they end)
     const M2 = D.canalMeasure({ ...cs36, paths: cs36.paths.filter((_, i) => i !== drop), tips: cs36.tips.filter((_, i) => i !== ti) }), so = M2.canals.find((c) => c.how.seenOnly);
     ok(M2.canals.length === 2 && so && so.length > 8, `… and with its root's end taken away as well: still found from the slices (${so ? `${so.length.toFixed(1)} mm of canal, ${so.reaches ? 'presumed on to a root’s end' : 'lost where they end'}` : 'not found'})`); }
+  // each canal from its own cusp: four cusp tips raised on the crown (it has none of its own), mesio-buccal, mesio-lingual, disto-buccal
+  // and disto-lingual — each canal measured from a cusp on its own side of the tooth, the nearest
+  { const cs = D.segmentCanal(vol, tooth(vol, t36), { outline: 'seen' }), G = cs.grid, [n0, n1, n2] = G.n, inT = Uint8Array.from(cs.inT), tips4 = [[2.3, 2], [2.3, -2], [-2.3, 2], [-2.3, -2]], top = t36.crown + 0.1;
+    for (let k = 0; k < n2; k++) for (let j = 0; j < n1; j++) for (let i = 0; i < n0; i++) { const P = [0, 1, 2].map((d) => G.O[d] + G.h * (i * G.u[d] + j * G.v[d] + k * G.w[d])), L = local(t36, P);
+      if (L[2] > top - 2.5 && L[2] < top + 1 && tips4.some(([a, b]) => Math.hypot(L[0] - a, L[1] - b) < 0.8)) inT[i + n0 * (j + n1 * k)] = 1; }
+    const Mc = D.canalMeasure({ ...cs, inT }), found = Mc.cusps.map((p) => local(t36, p)), side = (P) => Math.sign(local(t36, P)[0]);
+    const hit = tips4.every(([a, b]) => found.some((f) => Math.hypot(f[0] - a, f[1] - b) < 0.6 && Math.abs(f[2] - (top + 1)) < 0.4));
+    ok(Mc.cusps.length === 4 && hit, `the four cusp tips raised on 36's crown are found (${found.map((f) => f.map((x) => x.toFixed(1)).join(',')).join(' | ')})`);
+    ok(Mc.canals.length === 2 && Mc.canals.every((c) => c.refHow === 'cusp' && side(c.ref) === side(c.apex)) && Mc.canals[0].cusp !== Mc.canals[1].cusp, `each canal is measured from a cusp on its own side — mesial from a mesial cusp, distal from a distal one (${Mc.canals.map((c) => local(t36, c.ref).map((x) => x.toFixed(1)).join(',')).join(' and ')})`);
+    const one = Mc.canals[0], Mt = D.canalMeasure({ ...cs, inT }, { refs: [{ p: Mc.canals[1].ref, at: one.entrance }] });
+    ok(Mt.canals.find((c) => len(c.entrance, one.entrance) < 0.01).refHow === 'tap' && Mt.canals.find((c) => len(c.entrance, one.entrance) >= 0.01).refHow === 'cusp', 'a point given for one canal is used for that canal alone'); }
   ok(M36.canals.length === 2 && M36.canals.every((c) => c.reaches && Math.abs(c.total - w36) < 1.3) && M36.canals.every((c) => c.off) && M36.canals[0].off[0] * M36.canals[1].off[0] + M36.canals[0].off[1] * M36.canals[1].off[1] < 0, `36: two canals, ${M36.canals.map((c) => c.total.toFixed(1)).join(' and ')} mm (true about ${w36.toFixed(1)}), lying either side of the tooth's middle`);
 }
 // ── the clinical phantom ──
