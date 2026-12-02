@@ -1375,7 +1375,11 @@ function canalMeasureOverlay(v) {
   const M = S.canal.meas, ctx = v.ctx, sc = (p) => { const q = w2v(p), [a, b] = fromVox(v, q[0], q[1], q[2]); return toScreen(v, a, b); }, tol = Math.max(0.6, 1.2 * Math.min(...S.vol.spacing));
   M.canals.forEach((c, i) => { const col = CCOL[i % CCOL.length], pick = S.canal.pick === i, P = c.pts, near = P.map((p) => planeDist(v, p) <= tol);
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (const [w, st] of [[pick ? 5 : 3.5, 'rgba(8,19,31,.75)'], [pick ? 2.6 : 1.6, col]]) { ctx.strokeStyle = st; ctx.lineWidth = w; ctx.beginPath(); let on = false; for (let k = 0; k < P.length; k++) { if (!near[k]) { on = false; continue; } const s2 = sc(P[k]); if (on) ctx.lineTo(s2[0], s2[1]); else { ctx.moveTo(s2[0], s2[1]); on = true; } } ctx.stroke(); }
+    for (const seen of [1, 0]) for (const [w, st] of [[pick ? 5 : 3.5, 'rgba(8,19,31,.75)'], [pick ? 2.6 : 1.6, col]]) {   // (seen solid, presumed dashed)
+      ctx.setLineDash(seen ? [] : [5, 4]); ctx.strokeStyle = st; ctx.lineWidth = w; ctx.beginPath(); let on = false;
+      for (let k = 0; k < P.length; k++) { const mine = k > 0 && (seen ? c.seen[k] && c.seen[k - 1] : !(c.seen[k] && c.seen[k - 1])); if (!near[k] || (k > 0 && !mine)) { on = false; if (!near[k]) continue; } const s2 = sc(P[k]); if (on) ctx.lineTo(s2[0], s2[1]); else { ctx.moveTo(s2[0], s2[1]); on = true; } }
+      ctx.stroke(); }
+    ctx.setLineDash([]);
     if (planeDist(v, c.entrance) <= 1.5) { const e = sc(c.entrance); ctx.strokeStyle = 'rgba(8,19,31,.8)'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(e[0], e[1], 5, 0, 7); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke(); }
     if (planeDist(v, c.ref) <= 1.5) { const r = sc(c.ref); ctx.strokeStyle = 'rgba(8,19,31,.8)'; ctx.lineWidth = 3.5; ctx.strokeRect(r[0] - 4.5, r[1] - 4.5, 9, 9); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.strokeRect(r[0] - 4.5, r[1] - 4.5, 9, 9); }
     ctx.restore();
@@ -1404,7 +1408,8 @@ function draw3DMeasure() {
   if (!on || r3objs.cm) return;
   const items = [], labels = [], V = (p) => new THREE.Vector3(p[0], p[1], p[2]);
   M.canals.forEach((c, i) => { const col = new THREE.Color(CCOL[i % CCOL.length]).getHex();
-    items.push(viewer.line(c.pts.map(V), { color: col, width: S.canal.pick === i ? 3.5 : 2, depthTest: false }));
+    const segSeen = (k) => !!(c.seen[k] && c.seen[k - 1]); let k0 = 0;   // (seen solid, presumed dashed)
+    for (let k = 2; k <= c.pts.length; k++) { if (k < c.pts.length && segSeen(k) === segSeen(k0 + 1)) continue; const run = c.pts.slice(k0, k); if (run.length > 1) items.push(viewer.line(run.map(V), { color: col, width: S.canal.pick === i ? 3.5 : 2, depthTest: false, ...(segSeen(k0 + 1) ? {} : { dashed: true }) })); k0 = k - 1; }
     items.push(viewer.line([V(c.ref), V(c.entrance)], { color: col, width: 1.2, depthTest: false, dashed: true, opacity: 0.85 }));
     items.push(viewer.marker(V(c.ref), { color: col, px: 8, depthTest: false }));
     if (c.apex) { items.push(viewer.marker(V(c.apex), { color: col, px: 9, depthTest: false })); if (M.canals.length > 1) labels.push(viewer.label(c.abbr, V(c.apex), { dy: 14 })); } });
@@ -1417,7 +1422,7 @@ function canalText() {
   for (const c of M.canals) {
     const nm = c.name ? cap1(c.name) : M.canals.length > 1 ? `Canal ${c.n}` : 'Canal', cv = c.curve;
     if (!c.reaches) { lines.push(`${nm}: followed for ${mm(c.total)} from the reference, then lost before the end of its root — no working length.`); continue; }
-    lines.push(`${nm}: ${mm(c.total)} from the reference to the root end${sh ? `; working length ${mm(c.total - sh)} (${sh === 1 ? '1' : '½'} mm short)` : ''}${cv ? `; curve ${Math.round(cv.angle)}°${cv.angle >= 10 ? ` (${cv.angle <= 30 ? 'moderate' : 'extreme'}), in the ${cv.third} third` : ' (slight)'}${cv.sShape ? ', S-shaped' : ''}` : ''}.`);
+    lines.push(`${nm}: ${mm(c.total)} from the reference to the root end${sh ? `; working length ${mm(c.total - sh)} (${sh === 1 ? '1' : '½'} mm short)` : ''}${cv ? `; curve ${Math.round(cv.angle)}°${Math.round(cv.angle) >= 10 ? ` (${Math.round(cv.angle) <= 30 ? 'moderate' : 'extreme'}), in the ${cv.third} third` : ' (slight)'}${cv.sShape ? ', S-shaped' : ''}` : ''}.`);
   }
   lines.push('Estimated from the scan; confirm the working length with an apex locator and a radiograph.');
   return lines.join('\n');
@@ -1433,16 +1438,16 @@ function canalMeasureHtml() {
   const M = S.canal.meas; if (!M) return ''; if (!M.canals.length) return '<p class="note warn">No canal could be followed from the chamber to a root’s end, so there is nothing to measure.</p>';
   const sh = S.canal.short, lim = M.limit, wd = (x) => (!x.seen ? '–' : x.narrow || x.major <= lim * 1.05 ? `≤${lim.toFixed(1)}` : `${x.major.toFixed(1)}×${x.minor <= lim * 1.05 ? '≤' + lim.toFixed(1) : x.minor.toFixed(1)}`);
   let h = '';
-  M.canals.forEach((c, i) => { const cv = c.curve, band = !cv ? '' : cv.angle < 10 ? 'slight' : cv.angle <= 30 ? 'moderate' : 'extreme';
+  M.canals.forEach((c, i) => { const cv = c.curve, ang = cv ? Math.round(cv.angle) : 0, band = !cv ? '' : ang < 10 ? 'slight' : ang <= 30 ? 'moderate' : 'extreme';
     h += `<div class="sum cm${S.canal.pick === i ? ' pick' : ''}" data-ci="${i}"><h5><i class="cdot" style="background:${CCOL[i % CCOL.length]}"></i>${N.esc(c.name ? `${cap1(c.name)} (${c.abbr})` : M.canals.length > 1 ? `Canal ${c.n}` : 'The canal')}<button class="cshow" type="button" data-cshow="${i}" title="Turn the slices to this canal: the coronal slice then shows its curve">Show</button></h5>`;
     if (!c.reaches) h += `<div class="lost"><span>Lost before the end of its root: measured only as far as it was followed — no working length. Set its end with the Root end tool if the root’s end shows.</span></div>`;
     else h += `<div class="wl"><span>Working length${sh ? ` (${sh === 1 ? '1' : '½'} mm short)` : ''}</span><b>${mm(c.total - sh)}</b></div>${sh ? `<div><span>To the root end</span><b>${mm(c.total)}${c.apexByHand ? ' (end tapped)' : ''}</b></div>` : c.apexByHand ? '<div><span>Root end</span><b>tapped</b></div>' : ''}`;
     h += `<div><span>Reference to canal entrance</span><b>${mm(c.toEntrance)}</b></div><div><span>Canal, entrance to ${c.reaches ? 'root end' : 'where lost'}</span><b>${mm(c.length)}</b></div>`;
-    if (c.reaches) h += `<div><span>Seen in the scan to within</span><b>${mm(c.seenTo)} of the end</b></div>`;
-    if (cv) h += `<div><span>Curve (Schneider)</span><b>${Math.round(cv.angle)}° ${band}${cv.angle >= 10 ? `, ${cv.third} third` : ''}${cv.sShape ? ' · S-shaped' : ''}</b></div>`;
+    if (c.reaches) h += `<div${c.seenTo > 3 ? ' class="lost"' : ''}><span>Seen in the scan to within</span><b>${mm(c.seenTo)} of the end${c.seenTo > 3 ? (c.how && c.how.into === 'canal' ? ': presumed beyond, joining the canal that reaches that root’s end' : ': presumed beyond') : ''}</b></div>`;
+    if (cv) h += `<div><span>Curve (Schneider)</span><b>${ang}° ${band}${ang >= 10 ? `, ${cv.third} third` : ''}${cv.sShape ? ' · S-shaped' : ''}</b></div>`;
     if (c.reaches && c.total > 25) h += '<div><span>Over 25 mm</span><b>a very long tooth</b></div>';
     h += `<div><span>Width, coronal · middle · apical third</span><b>${c.widths.map(wd).join(' · ')} mm</b></div></div>`; });
-  h += `<p class="note">Lengths run from the reference point (a square in the slices) straight down to where the canal leaves the pulp chamber (a ring), then along the middle of the canal (its line in the slices) to the end of its root (a dot): the root’s outline as the scan shows it, the last stretch drawn yellow where it is presumed. ${S.canal.apex.length ? 'Root ends you tapped are used where one lies within 4 mm of a canal’s end. <button class="cshow" type="button" id="cApexX">Back to the root ends found</button> ' : 'Where the root’s end shows more clearly than it was found, set it with the Root end tool above the slices (“Show” first turns the slices along the canal). '}A root’s tip fades on a scan and its outline can stop short of it, so <b>check each end against the grey</b>, and confirm the working length with an apex locator and a radiograph.</p>`;
+  h += `<p class="note">Lengths run from the reference point (a square in the slices) straight down to where the canal leaves the pulp chamber (a ring), then along the middle of the canal (its line in the slices, centred in the canal’s dark patch of each slice) to the end of its root (a dot): the root’s outline as the scan shows it, the line dashed where it is presumed. A canal seen in the slices that the canal finder drew no line down is measured too; where it fades before its root’s end it is taken on to that end, joining the canal that reaches it. ${S.canal.apex.length ? 'Root ends you tapped are used where one lies within 4 mm of a canal’s end. <button class="cshow" type="button" id="cApexX">Back to the root ends found</button> ' : 'Where the root’s end shows more clearly than it was found, set it with the Root end tool above the slices (“Show” first turns the slices along the canal). '}A root’s tip fades on a scan and its outline can stop short of it, so <b>check each end against the grey</b>, and confirm the working length with an apex locator and a radiograph.</p>`;
   h += `<p class="note">Curve: Schneider’s angle — between the line of the canal’s coronal third and the line from where it leaves that line for good to its end — taken in three dimensions, so it can be more than a radiograph shows (one sees a curve flattened onto its film). Bands as on the AAE case difficulty form: under 10° slight, 10–30° moderate, over 30° extreme (where an S-shaped curve and a tooth over 25 mm long also count as high difficulty). Width: as the scan shows the canal, widest × narrowest, across it at the middle of each third; a canal narrower than about ${mm(lim, 1)} on this scan shows as about that wide (≤).${M.dirs ? ` Canals are named from where they lie in the tooth (${M.dirs === 'arch' ? 'with the arch curve for mesial and buccal' : 'by the tooth number chosen'}): check them against the slices.` : M.canals.length > 1 ? ' Choose the tooth’s number to have the canals named.' : ''}</p>`;
   return h;
 }

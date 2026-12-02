@@ -3,8 +3,10 @@
 //   an apical hook — with and without noise: Schneider's angle, where the curve lies, S-shapes found and not imagined;
 //   canalMeasure on the demo phantom's teeth (straight canals of known length): from the crown's top to the root's tip within
 //   a millimetre, straight, a width read in each third; a reference point given; a root end given beyond the one found and short
-//   of it; then on the clinical phantom (blurred, noisy, tapering canals): a lower incisor with two canals side by side that
-//   join before the apex — both measured to that one root end, their widths split between them — and a molar's three canals.
+//   of it; its middle down the canal's own middle, even from a line drawn to one side; then on the clinical phantom (blurred,
+//   noisy, tapering canals): a lower incisor with two canals side by side that join before the apex — both measured to that one
+//   root end, their widths split between them — and a molar's three; on the demo's molar, a canal still found from the slices when
+//   its line is taken away.
 //                 node dev/tests/cbct-card/u11-measure.mjs
 import * as D from '../../../shared/dicom.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? '  ✓ ' : '  ✗ ') + m); if (!c) { fails++; process.exitCode = 1; } };
@@ -39,9 +41,22 @@ const local = (tt, P) => [tt.u, tt.v, tt.w].map((e) => [0, 1, 2].reduce((s, k) =
       const shortP = c.pts[c.pts.length - 1 - Math.round(2 / c.step)], Ms = D.canalMeasure(cs, { apex: [shortP] });
       ok(Ms.canals[0].apexByHand && Math.abs(Ms.canals[0].total - (c.total - 2)) < 0.35, `a root end given 2 mm short of it, on the canal: ${Ms.canals[0].total.toFixed(2)} mm`);
       const far = [0, 1, 2].map((k) => c.apex[k] + 6 * tt.u[k]); ok(!D.canalMeasure(cs, { apex: [far] }).canals[0].apexByHand, 'a root end given 6 mm away from any canal end is not used');
+      // centred: the phantom's canal runs down the tooth's axis; and a line drawn 0.5 mm to one side of it is moved back to its middle
+      const mid = (C) => { const off = C.pts.filter((p) => { const z = local(tt, p)[2]; return z < local(tt, C.entrance)[2] - 2 && z > -tt.root + 3; }).map((p) => { const l = local(tt, p); return Math.hypot(l[0], l[1]); }); return { n: off.length, max: Math.max(...off) }; };
+      const m0 = mid(c), G = cs.grid, dw = tt.u.map((x) => 0.5 * x), di = (dw[0] * G.u[0] + dw[1] * G.u[1] + dw[2] * G.u[2]) / G.h, dj = (dw[0] * G.v[0] + dw[1] * G.v[1] + dw[2] * G.v[2]) / G.h;
+      const side = { ...cs, paths: cs.paths.map((P) => ({ ...P, pts: P.pts.map((q) => q.map((x, k) => x + dw[k])), ij: P.ij.map((x, t) => x + (t % 2 ? dj : di)) })) }, m1 = mid(D.canalMeasure(side).canals[0]);
+      ok(m0.n > 20 && m0.max < 0.25 && m1.max < 0.3, `its middle runs down the canal's own middle (at most ${m0.max.toFixed(2)} mm off); a line drawn 0.5 mm to one side is brought back to it (${m1.max.toFixed(2)} mm)`);
     }
   }
   const t36 = by[36], M36 = D.canalMeasure(D.segmentCanal(vol, tooth(vol, t36), { outline: 'seen' })), w36 = t36.crown + 0.1 + t36.root;
+  // a canal seen in the slices but with no line drawn down it (as when the finder takes it for part of the pulp): still measured
+  const cs36 = D.segmentCanal(vol, tooth(vol, t36), { outline: 'seen' });
+  for (let drop = 0; drop < cs36.paths.length; drop++) { const P = cs36.paths[drop], e = P.pts[P.pts.length - 1], ti = cs36.tips.reduce((b, tp, i) => (Math.hypot(...tp.apex.map((x, k) => x - e[k])) < Math.hypot(...cs36.tips[b].apex.map((x, k) => x - e[k])) ? i : b), 0);
+    const M1 = D.canalMeasure({ ...cs36, paths: cs36.paths.filter((_, i) => i !== drop) });
+    ok(M1.canals.length === 2 && M1.canals.every((c) => c.reaches && Math.abs(c.total - w36) < 1.5) && Math.hypot(...M1.canals[0].apex.map((x, k) => x - M1.canals[1].apex[k])) > 5, `36 with line ${drop + 1} of ${cs36.paths.length} taken away: that canal is measured down its hollow to its own root's end (${M1.canals.map((c) => c.total.toFixed(1)).join(' and ')} mm)`);
+    // (and with its root's end gone too, so that no hollow is followed to it: found from the slices alone, and lost where they end)
+    const M2 = D.canalMeasure({ ...cs36, paths: cs36.paths.filter((_, i) => i !== drop), tips: cs36.tips.filter((_, i) => i !== ti) }), so = M2.canals.find((c) => c.how.seenOnly);
+    ok(M2.canals.length === 2 && so && so.length > 8, `… and with its root's end taken away as well: still found from the slices (${so ? `${so.length.toFixed(1)} mm of canal, ${so.reaches ? 'presumed on to a root’s end' : 'lost where they end'}` : 'not found'})`); }
   ok(M36.canals.length === 2 && M36.canals.every((c) => c.reaches && Math.abs(c.total - w36) < 1.3) && M36.canals.every((c) => c.off) && M36.canals[0].off[0] * M36.canals[1].off[0] + M36.canals[0].off[1] * M36.canals[1].off[1] < 0, `36: two canals, ${M36.canals.map((c) => c.total.toFixed(1)).join(' and ')} mm (true about ${w36.toFixed(1)}), lying either side of the tooth's middle`);
 }
 // ── the clinical phantom ──

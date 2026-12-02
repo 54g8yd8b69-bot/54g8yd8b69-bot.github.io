@@ -2601,7 +2601,14 @@ export function canalCurve(P, ds = 0.25) {
  *     outline). The canals are the lines segmentCanal found: each from the chamber, or from the canal it branches from, on
  *     into the canal it joins or to its root's end; a line from one canal to another (a web) or into a wide hollow is not one;
  *     a root that only a wide canal reaches has the middle of that hollow as its canal (and a line that leaves a hollow deep
- *     in the root begins with the hollow's middle above it);
+ *     in the root begins with the hollow's middle above it); and a canal seen in the slices that none of those follows (a
+ *     wide canal no line was drawn down, as it fades before the root's end another canal reached) is one too: below the
+ *     chamber's floor, patches no course passes within 0.6 mm of, joined slice to slice, 2 mm long or more, and not run
+ *     alongside by a course — on from the canal it leaves where it begins below the floor, and on to its root's end where
+ *     it fades, presumed, joining the canal that reaches that end at no more than 45° to the axis (or straight, if that
+ *     stays in the tooth);
+ *   · every course is moved to the middle of its own patch of each slice below the floor (split from a neighbouring
+ *     course's half way between them; within 2½ mm), its moves evened out along it over a millimetre either way;
  *   · the reference point is o.ref when given (the same for every canal); otherwise, for each canal, the highest point of the
  *     crown within 2½ mm of the canal's own course carried on straight up through the crown (or of the tooth's axis there,
  *     where that course leans more than 25° from it): the cusp tip or incisal edge over it;
@@ -2615,7 +2622,8 @@ export function canalCurve(P, ds = 0.25) {
  *     lead (its middle from the chamber's floor or its first line, crown first, to the entrance), entrance, end (where the
  *     canal drawn ends), apex (the root's end; null when none was found for it), ref, refAuto, toEntrance (mm, straight), length
  *     (mm, entrance to root end), total (reference to root end), presumed (mm), seenTo (mm from the last of it seen to the end),
- *     reaches (whether a root's end was found for it), curve, widths: [{ third, at (mm from the entrance), major, minor, seen,
+ *     reaches (whether a root's end was found for it), apexByHand, how: { from, into, led, seenOnly (found from the slices,
+ *     not from a line) }, curve, widths: [{ third, at (mm from the entrance), major, minor, seen,
  *     joined }], off (where it lies across the tooth from the middle of all the canals, square to the tooth's axis; null for a
  *     single canal: for naming them), lines (indices of cs.paths it follows) }], up (the tooth's axis, towards the crown),
  *     limit (mm), floor (the chamber floor's level: a point on the axis there, or null) }
@@ -2689,17 +2697,84 @@ export function canalMeasure(cs, o = {}) {
       for (const [a2, b2, c2] of [[0, 0, 0], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]) { const ii = i + a2, jj = j + b2, kk = k + c2; if (ii >= 0 && jj >= 0 && kk >= 0 && ii < n0 && jj < n1 && kk < n2 && inT[ii + n0 * jj + sl * kk]) { any = true; break; } }
       if (!any) break; last = P; }
     return last; };
+  // (a course's end: its root's end found, or a root's end set by hand within 4 mm of where it ends — the canal then runs to
+  //  that point: cut short at the point of it nearest, or carried on)
+  const finish = (R, pts, apex) => { let byHand = false;
+    if (o.apex && o.apex.length) { const e = apex || pts[pts.length - 1].p; let bi = -1, bd = 4; o.apex.forEach((p, i) => { const dd = len3(sub3(p, e)); if (dd < bd) { bd = dd; bi = i; } });
+      if (bi >= 0) { const A = o.apex[bi]; let ib = pts.length - 1, bd2 = Infinity; pts.forEach((x, i) => { const dd = len3(sub3(x.p, A)); if (dd < bd2) { bd2 = dd; ib = i; } }); pts = pts.slice(0, Math.max(1, ib + 1)); apex = A; byHand = true; } }
+    const end = pts[pts.length - 1].p; if (apex && len3(sub3(apex, end)) > 0.2) pts.push({ p: apex, s: 0, fixed: true });
+    R.full = pts; R.apex = apex; R.byHand = byHand; R.endP = end; };
+  for (const R of routes) {
+    let pts = R.pts.slice(); const apex = R.tip != null ? toOutlineEnd(tips[R.tip]) : null;
+    // (from the chamber's floor: a course that begins below it begins with the hollow's middle above it)
+    R.led = 0; const g0 = toG(pts[0].p); if (floorK != null && !R.hollow && (g0[2] - floorK) * ap * h > 2) { const hl = hollowLine(g0, floorK); if (hl.length) { pts = hl.concat(pts); R.led = hl.length; } }
+    finish(R, pts, apex); }
+  // the canal's own patch of each slice: the patches (4-connected, of what is drawn as seen) of a slice, labelled as needed
+  const patchOf = new Map();
+  const patches = (k) => { if (patchOf.has(k)) return patchOf.get(k); const lab = new Int32Array(sl), vox = [null], base = k * sl, st = [];
+    if (mask) for (let r0 = 0; r0 < sl; r0++) { if (!mask[base + r0] || lab[r0]) continue; const id = vox.length, list = []; lab[r0] = id; st.push(r0);
+      while (st.length) { const r = st.pop(), i = r % n0, j = (r / n0) | 0; list.push(r); for (const r2 of [i > 0 ? r - 1 : -1, i < n0 - 1 ? r + 1 : -1, j > 0 ? r - n0 : -1, j < n1 - 1 ? r + n0 : -1]) { if (r2 < 0 || lab[r2] || !mask[base + r2]) continue; lab[r2] = id; st.push(r2); } }
+      vox.push(list); }
+    const P = { lab, vox }; patchOf.set(k, P); return P; };
+  // (the patch a course passes through: of those within 0.6 mm of it, the largest — a line drawn just beside a canal, its own thin
+  //  tube apart from the canal's dark patch, belongs to that canal)
+  const PR = Math.max(1.5, 0.6 / h), PRi = Math.ceil(PR);
+  const patchAt = (k, gi, gj) => { const P = patches(k), i0 = Math.round(gi), j0 = Math.round(gj); let id = 0, bs = -1, bd = Infinity;
+    for (let b = -PRi; b <= PRi; b++) for (let a = -PRi; a <= PRi; a++) { const ii = i0 + a, jj = j0 + b; if (ii < 0 || jj < 0 || ii >= n0 || jj >= n1) continue; const l = P.lab[ii + n0 * jj]; if (!l) continue; const d = (ii - gi) ** 2 + (jj - gj) ** 2; if (d > PR * PR) continue; const sz = P.vox[l].length;
+      if (sz > bs || (sz === bs && d < bd)) { bs = sz; bd = d; id = l; } }
+    return id; };
+  const deep = (k) => floorK == null || (k - floorK) * ap >= 0;
+  // canals seen in the slices that no course follows: below the chamber's floor, patches no course passes through, joined
+  // slice to slice where they touch, 2 mm or more long — a wide canal whose line was never drawn (it fades before its root's
+  // end, which another canal of that root reached), or a canal that leaves one canal and joins it again
+  const owned = (R2) => { const seen = new Set(); for (const R of R2) for (const x of R.full) { if (!x.s) continue; const g = toG(x.p), k = Math.round(g[2]); if (k < 0 || k >= n2 || !deep(k)) continue; const id = patchAt(k, g[0], g[1]); if (id) seen.add(k * 65536 + id); } return seen; };
+  if (mask && floorK != null) {
+    const own = owned(routes), par2 = new Map(), find = (x) => { while (par2.get(x) !== x) { par2.set(x, par2.get(par2.get(x))); x = par2.get(x); } return x; };
+    const ks = []; for (let k = floorK; k >= 0 && k < n2 && (cs.rootEnd == null || (cs.rootEnd - k) * ap >= 0); k += ap) ks.push(k);
+    for (const k of ks) { const P = patches(k); for (let id = 1; id < P.vox.length; id++) { const key = k * 65536 + id; if (own.has(key) || P.vox[id].length < 2) continue; par2.set(key, key);
+      const kp = k - ap; if (!deep(kp) || kp < 0 || kp >= n2) continue; const Q = patches(kp); for (const r of P.vox[id]) { const l = Q.lab[r]; if (l && par2.has(kp * 65536 + l)) { const a = find(key), b = find(kp * 65536 + l); if (a !== b) par2.set(a, b); } } } }
+    const groups = new Map(); for (const key of par2.keys()) { const g = find(key); (groups.get(g) || groups.set(g, []).get(g)).push(key); }
+    for (const keys of groups.values()) { const byK = new Map(); let nv = 0; for (const key of keys) { const k = Math.floor(key / 65536), id = key % 65536; (byK.get(k) || byK.set(k, []).get(k)).push(id); nv += patches(k).vox[id].length; }
+      if (byK.size * h < 2 || nv < 6) continue;
+      const order = [...byK.keys()].sort((a, b) => (a - b) * ap); let pts = [], ci = null, cj = null;
+      for (const k of order) { const P = patches(k); let best = null, bd = Infinity; for (const id of byK.get(k)) { let si = 0, sj = 0; for (const r of P.vox[id]) { si += r % n0; sj += (r / n0) | 0; } const c = [si / P.vox[id].length, sj / P.vox[id].length], d = ci == null ? -P.vox[id].length : (c[0] - ci) ** 2 + (c[1] - cj) ** 2; if (d < bd) { bd = d; best = c; } }
+        ci = best[0]; cj = best[1]; pts.push({ p: wp(ci, cj, k), s: 1 }); }
+      // (one that a course runs alongside, within a millimetre, for most of its length is that course's own canal, not another)
+      { let near = 0; for (const x of pts) { const g = toG(x.p); if (routes.some((R2) => !R2.seenOnly && R2.full.some((y) => { const g2 = toG(y.p); return Math.abs(g2[2] - g[2]) < 0.5 && Math.hypot(g2[0] - g[0], g2[1] - g[1]) * h <= 1; }))) near++; } if (near >= 0.6 * pts.length) continue; }
+      // (where it begins below the floor: on from the canal it leaves — the course passing nearest above its top)
+      const k0 = order[0], R = { pts: null, lines: [], own: byK.size * h, from: 'chamber', into: 'end', seenOnly: true };
+      if ((k0 - floorK) * ap * h > 1) { let bR = null, bt = -1, bd = (1.5 / h) ** 2; const g0 = toG(pts[0].p); for (const R2 of routes) R2.full.forEach((x, t) => { const g = toG(x.p); if (Math.abs(g[2] - (k0 - ap)) > 0.5) return; const d = (g[0] - g0[0]) ** 2 + (g[1] - g0[1]) ** 2; if (d < bd) { bd = d; bR = R2; bt = t; } });
+        if (bR) { pts = bR.full.slice(0, bt + 1).filter((x) => x.s || !x.fixed).map((x) => ({ p: x.p, s: x.s })).concat(pts); R.from = 'canal'; R.lines = bR.lines.slice(); } }
+      // (and on to a root's end: the nearest rootwards of where it is lost, within 12 mm — presumed: joining the canal that reaches
+      //  that root's end, at no more than 45° to the tooth's axis, as two canals of one root so often do; else straight to it)
+      const e = pts[pts.length - 1].p, ge = toG(e); let ti = -1, td = 12; tips.forEach((tp, i) => { const d = len3(sub3(tp.apex, e)); if ((toG(tp.apex)[2] - ge[2]) * ap > 0 && d < td) { td = d; ti = i; } });
+      R.pts = pts; R.tip = ti >= 0 ? ti : null; let apex = ti >= 0 ? toOutlineEnd(tips[ti]) : null, tail = [];
+      if (ti >= 0) { let bR = null, bt = -1, bl = Infinity;
+        for (const R2 of routes) { if (R2.tip !== ti || R2.seenOnly) continue; R2.full.forEach((x, t) => { if (x.fixed) return; const g = toG(x.p), down = (g[2] - ge[2]) * ap * h, side = Math.hypot(g[0] - ge[0], g[1] - ge[1]) * h; if (down < 1.5 || side > down) return; const l = Math.hypot(down, side); if (l < bl) { bl = l; bR = R2; bt = t; } }); }
+        if (bR) { tail = bR.full.slice(bt).filter((x) => !x.fixed).map((x) => ({ p: x.p, s: 0 })); apex = bR.apex; R.into = 'canal'; }
+        else if (inT) { let inside = 0, cnt = 0; const A = apex; for (let t = 0; t <= 1; t += 0.05) { const g = toG(e.map((x, a) => x + t * (A[a] - x))), i = Math.round(g[0]), j = Math.round(g[1]), k = Math.round(g[2]); cnt++; if (i >= 0 && j >= 0 && k >= 0 && i < n0 && j < n1 && k < n2 && inT[i + n0 * j + sl * k]) inside++; }
+          if (inside < 0.9 * cnt) { apex = null; R.tip = null; } } }   // (a straight run to that root's end that leaves the tooth — across a furcation — is no course: lost where it fades)
+      finish(R, pts.concat(tail), apex); R.led = 0; routes.push(R); }
+  }
+  // each course moved to the middle of its own patch of each slice below the floor: the patch it passes through, split from a
+  // neighbouring course's half way between them, within 2½ mm (three times over, as the middle moves)
+  { const reach2 = (2.5 / h) ** 2, share2 = (0.4 / h) ** 2;
+    for (let it = 0; it < 3; it++) { const byK = new Map();
+      routes.forEach((R) => R.full.forEach((x) => { if (!x.s || x.fixed) return; const g = toG(x.p), k = Math.round(g[2]); if (k < 0 || k >= n2 || !deep(k)) return; (byK.get(k) || byK.set(k, []).get(k)).push({ x, g }); }));
+      for (const [k, list] of byK) { const P = patches(k), groups = new Map();
+        for (const it2 of list) { const id = patchAt(k, it2.g[0], it2.g[1]); if (id) (groups.get(id) || groups.set(id, []).get(id)).push(it2); }
+        for (const [id, items] of groups) { const sites = []; for (const it2 of items) { const s2 = sites.find((s3) => (s3.g[0] - it2.g[0]) ** 2 + (s3.g[1] - it2.g[1]) ** 2 < share2); if (s2) s2.items.push(it2); else sites.push({ g: it2.g, items: [it2], si: 0, sj: 0, n: 0 }); }
+          for (const r of P.vox[id]) { const i = r % n0, j = (r / n0) | 0; let bs = null, bd = reach2; for (const s3 of sites) { const d = (i - s3.g[0]) ** 2 + (j - s3.g[1]) ** 2; if (d < bd) { bd = d; bs = s3; } } if (bs) { bs.si += i; bs.sj += j; bs.n++; } }
+          for (const s3 of sites) if (s3.n) { const c = wp(s3.si / s3.n, s3.sj / s3.n, k); for (const it2 of s3.items) { if (!it2.x.p0) it2.x.p0 = it2.x.p; it2.x.p = c; } } } } }
+    // (each course's moves evened out along it over a millimetre either way: a patch split between two canals changes shape slice
+    //  by slice, and its middle with it — a course zigzagging after those middles would measure longer than it is)
+    const rr = Math.max(1, Math.round(1 / h));
+    for (const R of routes) { const F = R.full, d = F.map((x) => (x.p0 ? sub3(x.p, x.p0) : null));
+      F.forEach((x, t) => { if (!d[t]) return; const m = [0, 0, 0]; let n = 0; for (let u2 = Math.max(0, t - rr); u2 <= Math.min(F.length - 1, t + rr); u2++) { if (!d[u2]) continue; m[0] += d[u2][0]; m[1] += d[u2][1]; m[2] += d[u2][2]; n++; } x.p = x.p0.map((q, a) => q + m[a] / n); }); } }
   // each course measured
   const canals = [];
   for (const R of routes) {
-    let pts = R.pts.slice(), apex = null;
-    if (R.tip != null) apex = toOutlineEnd(tips[R.tip]);
-    // (a root's end set by hand, within 4 mm of where this canal ends: the canal runs to it — cut short at the point of it nearest, or carried on)
-    let byHand = false; if (o.apex && o.apex.length) { const e = apex || pts[pts.length - 1].p; let bi = -1, bd = 4; o.apex.forEach((p, i) => { const dd = len3(sub3(p, e)); if (dd < bd) { bd = dd; bi = i; } });
-      if (bi >= 0) { const A = o.apex[bi]; let ib = pts.length - 1, bd2 = Infinity; pts.forEach((x, i) => { const dd = len3(sub3(x.p, A)); if (dd < bd2) { bd2 = dd; ib = i; } }); pts = pts.slice(0, Math.max(1, ib + 1)); apex = A; byHand = true; } }
-    if (apex && len3(sub3(apex, pts[pts.length - 1].p)) > 0.2) pts.push({ p: apex, s: 0 });
-    // (from the chamber's floor: a course that begins below it begins with the hollow's middle above it)
-    let led = 0; const g0 = toG(pts[0].p); if (floorK != null && !R.hollow && (g0[2] - floorK) * ap * h > 2) { const hl = hollowLine(g0, floorK); if (hl.length) { pts = hl.concat(pts); led = hl.length; } }
+    const pts = R.full, apex = R.apex, byHand = R.byHand, led = R.led || 0;
     const kk = pts.map((x) => toG(x.p)[2]); let iE = 0, E = pts[0].p;
     if (floorK != null) { const ix = kk.findIndex((k) => (k - floorK) * ap >= 0); if (ix > 0) { const f = (floorK - kk[ix - 1]) / ((kk[ix] - kk[ix - 1]) || 1); E = [0, 1, 2].map((d) => pts[ix - 1].p[d] + Math.max(0, Math.min(1, f)) * (pts[ix].p[d] - pts[ix - 1].p[d])); iE = ix; } else if (ix < 0) { iE = pts.length - 1; E = pts[iE].p; } }
     const lead = pts.slice(0, iE).map((x) => x.p).concat([E]), part = [E].concat(pts.slice(iE).map((x) => x.p)), fl = [pts[Math.min(iE, pts.length - 1)].s].concat(pts.slice(iE).map((x) => x.s));
@@ -2711,9 +2786,9 @@ export function canalMeasure(cs, o = {}) {
     const seenTo = lastSeen < 0 ? length : (C.length - 1 - lastSeen) * step;
     // (the curve: to the end of the canal as drawn — the last short stretch on to the root's end, aimed at the middle of the
     //  root's last slices, can stand a few tenths of a millimetre to one side of the canal's own line and so seem a bend)
-    const endP = pts[pts.length - 1 - (apex && pts.length > 1 ? 1 : 0)].p; let iC = C.length - 1;
+    const endP = R.endP; let iC = C.length - 1;
     if (apex && len3(sub3(apex, endP)) <= 1.5) { let bd = Infinity; C.forEach((p, i) => { const d = len3(sub3(p, endP)); if (d < bd) { bd = d; iC = i; } }); }
-    canals.push({ pts: C, seen: Uint8Array.from(Fc), lead, entrance: E, end: R.pts[R.pts.length - 1].p, apex, reaches: !!apex, apexByHand: byHand, length, presumed, seenTo, step, curve: canalCurve(C.slice(0, iC + 1), step), lines: R.lines, hollow: !!R.hollow, how: { from: R.from, into: R.into, led } });
+    canals.push({ pts: C, seen: Uint8Array.from(Fc), lead, entrance: E, end: R.endP, apex, reaches: !!apex, apexByHand: byHand, length, presumed, seenTo, step, curve: canalCurve(C.slice(0, iC + 1), step), lines: R.lines, hollow: !!R.hollow, how: { from: R.from, into: R.into, led, seenOnly: !!R.seenOnly }, ...(o.debug ? { moves: pts.filter((x) => x.p0).map((x) => [Math.round(toG(x.p)[2]), len3(sub3(x.p, x.p0))]) } : {}) });
   }
   // the reference point: given, or the crown's highest point over each canal
   const tooth = []; if (inT) for (let q = 0; q < n; q++) if (inT[q]) tooth.push(q);
