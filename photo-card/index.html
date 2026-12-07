@@ -407,7 +407,7 @@ const DB={db:null,
   open(){return new Promise((res,rej)=>{const r=indexedDB.open('notile-photo-card',1);
     r.onupgradeneeded=()=>{const d=r.result;['cases','photos'].forEach(s=>{if(!d.objectStoreNames.contains(s))d.createObjectStore(s,{keyPath:'id'})});['orig','disp','thumb','kv'].forEach(s=>{if(!d.objectStoreNames.contains(s))d.createObjectStore(s)})};
     r.onsuccess=()=>{DB.db=r.result;res()};r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'))})},
-  run(stores,mode,fn){return new Promise((res,rej)=>{const t=DB.db.transaction(stores,mode);let out;t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('abort'));
+  run(stores,mode,fn){return new Promise((res,rej)=>{const t=DB.db.transaction(stores,mode);let out;t.oncomplete=()=>res(out);t.onerror=e=>rej(t.error||(e&&e.target&&e.target.error)||new Error('the browser could not save'));t.onabort=()=>rej(t.error||new Error('the browser stopped the save'));
     const req=fn(t);if(req&&'onsuccess' in req)req.onsuccess=()=>{out=req.result}})},
   all(s){return DB.run([s],'readonly',t=>t.objectStore(s).getAll())},
   get(s,k){return DB.run([s],'readonly',t=>t.objectStore(s).get(k))},
@@ -698,6 +698,9 @@ $('impGroups').addEventListener('change',e=>{const t=e.target;if(t.dataset.gt!==
 function endImport(){IMP.items.forEach(it=>URL.revokeObjectURL(it.thumbUrl));IMP.items=[];IMP.groups=[];IMP.unsorted=[];IMP.unsortedTarget='';IMP.unsortedStage='pre';$('dImp').close()}
 $('impCancel').addEventListener('click',endImport);
 $('dImp').addEventListener('cancel',e=>{if(IMP.busy)return;e.preventDefault();endImport()});
+// An original is stored from memory, not as a link to the chosen file: a photo read from inside a ZIP is a slice of that ZIP, and
+// Safari stores such a slice as the whole file.
+const solid=async f=>new File([await f.arrayBuffer()],f.name,{type:f.type||'image/jpeg',lastModified:f.lastModified});
 $('impSave').addEventListener('click',()=>saveImport(false));
 async function saveImport(auto,info){
   const autoFolder=canFolder&&FOLDER&&store.get('folderAuto',false)&&await folderReady(!auto); // asks while the click still counts as a gesture
@@ -707,7 +710,7 @@ async function saveImport(auto,info){
   const commit=async(items,target,stage,slate)=>{if(target==='skip')return;let caseId=target||null;
     if(target==='slate'&&slate){if(!CASES.has(slate.id))await saveCase({id:slate.id,name:slate.name,label:slate.label,tags:[],notes:'',created:Date.now()});caseId=slate.id}
     for(const it of items){if(!it.include)continue;const p={id:it.id,caseId,stage,view:it.slate?'other':(it.view||''),taken:it.taken,date:isoDate(it.taken),name:it.name,size:it.size,w:it.w,h:it.h,teeth:[],tags:it.slate?['slate']:[],note:'',rot:0,fh:false,fv:false,star:false,orig:keep};
-      await addPhoto(p,keep?it.file:null,it.disp,it.thumb);added.push(p);saved++;if(!auto)$('impSummary').textContent=`Saving… ${saved}`;await yieldUI()}};
+      await addPhoto(p,keep?await solid(it.file):null,it.disp,it.thumb);added.push(p);saved++;if(!auto)$('impSummary').textContent=`Saving… ${saved}`;await yieldUI()}};
   try{const evs=store.get('slates',[]);
     for(const g of IMP.groups){await commit(g.slate?[g.slateItem,...g.items]:g.items,g.target,g.stage,g.slate);
       const cid=g.target==='slate'&&g.slate?g.slate.id:g.target;if(g.slate&&cid&&cid!=='skip')evs.push({t:g.slateItem.taken,caseId:cid,stage:g.stage})}
@@ -719,8 +722,12 @@ async function saveImport(auto,info){
     if(auto)toast(saved?'Watched folder: '+sum:'',saved?4000:1);else toast(`Saved ${plural(saved,'photo')}${cases.size?' into '+plural(cases.size,'case'):''}${wrote?`, and to ${FOLDER.name}`:''}`,3500);
     if(S.view==='case')renderCase();else if(!auto&&cases.size===1)openCase([...cases][0]);else renderHome();
     return sum;
-  }catch(e){if(auto){toast('Could not save from the watched folder: '+(e.message||e),5000);return null}
-    $('impErr').textContent='Could not save: '+(e.message||e)+(e.name==='QuotaExceededError'?' The browser has run out of space for Photo Card.':'');$('impErr').hidden=false;$('impSave').disabled=false;return null}}
+  }catch(e){const why=saveWhy(e);if(auto){toast('Could not save from the watched folder: '+why,5000);return null}
+    $('impErr').textContent='Could not save: '+why;$('impErr').hidden=false;$('impSave').disabled=false;return null}}
+// Safari's private windows (and some locked-down browsers) refuse to keep photos in the browser's storage at all
+function saveWhy(e){const m=(e&&e.message)||String(e||'');
+  if(/Blob\/File|preparing Blob/i.test(m))return 'this browser window cannot keep photos. If it is a private window, open Photo Card in an ordinary one.';
+  if(e&&e.name==='QuotaExceededError')return m+' The browser has run out of space for Photo Card.';return m||'the browser would not save the photos.'}
 $('fileIn').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';startImport(f)});
 $('dirIn').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';startImport(f)});
 $('caseFileIn').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';startImport(f,S.caseId)});
