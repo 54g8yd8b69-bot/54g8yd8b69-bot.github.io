@@ -1,7 +1,7 @@
 {
   "name": "Notile",
   "short_name": "Notile",
-  "description": "Browser-based tools for dental clinicians: notes, charting, set-up lists, lab cards, smile design, models, splints, trays and wax-ups from scans, a materials reference, clinical audit and a guidelines library.",
+  "description": "Browser-based tools for dental clinicians: notes, charting, set-up lists, lab cards, smile design, 3D patient explainers, models, splints, trays and wax-ups from scans, a materials reference, clinical audit and a guidelines library.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

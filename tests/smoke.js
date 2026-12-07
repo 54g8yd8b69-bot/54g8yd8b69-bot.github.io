@@ -27,9 +27,9 @@ async function backupOldDevice(){
 async function backupSave(pg){const dl=pg.waitForEvent('download');await pg.click('#saveBtn');const d=await dl;await pg.waitForSelector('#saveMsg.ok');return {name:d.suggestedFilename(),path:await d.path()}}
 async function backupRestore(pg,file,pass){await pg.setInputFiles('#fileIn',file);await pg.waitForSelector('#restBox:not([hidden])');if(pass!==undefined)await pg.fill('#rp',pass)}
 run({name:'Landing page',fn:async()=>{
-  await test('shows all fifteen apps and a sign-out link',async()=>{const pg=await page('/');
-    const hrefs=await pg.$$eval('a.app',a=>a.map(x=>x.getAttribute('href')));for(const h of ['/notile/','/dictate/','/snip-card/','/notile/chart/','/letter-card/','/trauma-card/','/set-app/','/chrome-card/','/ortho-card/','/scan-card/','/dentmat/','/dentalaudit/','/smile-card/','/implantref/','/guide-card/'])expect(hrefs.includes(h),'missing '+h);
-    expect(hrefs.length===15&&!hrefs.includes('/wax-card/')&&!hrefs.includes('/tray-card/'),'Wax Card and Tray Card are opened from inside Scan Card now, not from tiles of their own');
+  await test('shows all sixteen apps and a sign-out link',async()=>{const pg=await page('/');
+    const hrefs=await pg.$$eval('a.app',a=>a.map(x=>x.getAttribute('href')));for(const h of ['/notile/','/dictate/','/snip-card/','/notile/chart/','/letter-card/','/trauma-card/','/set-app/','/chrome-card/','/ortho-card/','/scan-card/','/dentmat/','/dentalaudit/','/smile-card/','/visual-consent/','/implantref/','/guide-card/'])expect(hrefs.includes(h),'missing '+h);
+    expect(hrefs.length===16&&!hrefs.includes('/wax-card/')&&!hrefs.includes('/tray-card/'),'Wax Card and Tray Card are opened from inside Scan Card now, not from tiles of their own');
     expect(await pg.locator('a[href="/cdn-cgi/access/logout"]').count(),'sign-out link missing');await noErrors(pg)});
   await test('manifest is valid and icons exist',async()=>{const pg=await page('/');
     const m=await (await pg.request.get(BASE+'/manifest.webmanifest')).json();expect(m.start_url==='/'&&m.icons.length>=2,'bad manifest');
@@ -295,7 +295,7 @@ run({name:'Landing page',fn:async()=>{
     const dl=pg.waitForEvent('download');await pg.click('#keepBtn');expect(/\.notilebackup$/.test((await dl).suggestedFilename()),'no download where there is no share sheet');await noErrors(pg)});
   await test('Backup recognises everything the apps on this site save when they are opened, and refuses a file that is not a backup',async()=>{
     const pg=await page('/task-card/');
-    for(const p of ['/photo-card/','/letter-card/','/trauma-card/','/guide-card/','/dictate/','/snip-card/','/smile-card/','/dentmat/','/implantref/','/dentalaudit/','/scan-card/','/tray-card/','/wax-card/','/']){await pg.goto(BASE+p);await pg.waitForTimeout(500)}
+    for(const p of ['/photo-card/','/letter-card/','/trauma-card/','/guide-card/','/dictate/','/snip-card/','/smile-card/','/visual-consent/','/dentmat/','/implantref/','/dentalaudit/','/scan-card/','/tray-card/','/wax-card/','/']){await pg.goto(BASE+p);await pg.waitForTimeout(500)}
     await pg.goto(BASE+'/backup/');await pg.waitForTimeout(600);
     const other=await pg.evaluate(async()=>{const o=(await backupCard.scan()).get('other');return o?o.keys.concat(o.dbs):[]});
     expect(other.length===0,'saved by an app but not listed in the Backup page (add it to APPS or NEVER in backup/index.html): '+other.join(', '));
@@ -330,6 +330,19 @@ run({name:'Landing page',fn:async()=>{
     await pg.click('#exportTop');await pg.click('#expView button[data-v="report"]');
     const w=await pg.evaluate(()=>lastCanvas.width);expect(w===1240,'report not rendered');
     expect((await pg.request.get(BASE+'/smile-card/manifest.webmanifest')).ok(),'Smile Card manifest missing');await noErrors(pg)});
+  await test('Visual Consent opens under the site CSP, lists its explainers, opens one, remembers it and returns to the launcher',async()=>{const pg=await page('/visual-consent/');
+    await pg.waitForSelector('.xcard',{timeout:20000});expect(await pg.locator('.xcard').count()>20,'explainers not listed');
+    const csp=await pg.getAttribute('meta[http-equiv="Content-Security-Policy"]','content');expect(/default-src 'none'/.test(csp)&&/connect-src 'none'/.test(csp),'Visual Consent must carry the site content security policy: '+csp);
+    expect(await pg.evaluate(()=>!navigator.serviceWorker||navigator.serviceWorker.getRegistrations().then(r=>r.every(x=>!/visual-consent/.test(x.scope)))),'Visual Consent must not register a service worker of its own');
+    // one explainer: with 3D it builds its model and draws; on a machine with no 3D it says so and the wording still works
+    await pg.evaluate(()=>{location.hash='filling'});
+    await pg.waitForFunction(()=>document.querySelector('.stage-msg')||(__dvc.viewer.getState().scene&&document.querySelector('.stage canvas')),null,{timeout:90000});
+    expect(await pg.locator('.chapter').count()>=5,'chapters not listed');
+    // what it remembers is kept on this device under dvc. names only, which the backup page knows about
+    await pg.evaluate(()=>{location.hash='home'});await pg.waitForSelector('a.suite-home');
+    const keys=await pg.evaluate(()=>Object.keys(localStorage));expect(keys.length>0&&keys.every(k=>k.startsWith('dvc.')),'unexpected storage names: '+keys.join());
+    expect((await pg.request.get(BASE+'/visual-consent/manifest.webmanifest')).ok(),'Visual Consent manifest missing');
+    await Promise.all([pg.waitForURL(BASE+'/'),pg.click('a.suite-home')]);expect(await pg.locator('a.app').count()>=6,'not on the launcher');await noErrors(pg);await pg.context().close()});
   await test('Wax Card opens under the site CSP, loads a scan and a tooth library, places teeth and exports',async()=>{const pg=await page('/wax-card/');
     await pg.waitForFunction(()=>window.__wax&&window.__wax.S,null,{timeout:15000});
     expect((await pg.request.get(BASE+'/wax-card/manifest.webmanifest')).ok(),'Wax Card manifest missing');
