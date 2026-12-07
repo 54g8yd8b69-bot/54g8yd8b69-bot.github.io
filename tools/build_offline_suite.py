@@ -25,6 +25,7 @@ How it works
     and Wax Card and Tray Card (which it opens as tabs), are in the file but have no button of their own.
 Dictate (/dictate/) is left out: it needs the ~100 MB speech model served from the site.
 Snip Card (/snip-card/) is left out: its reading engine runs in a worker, which a single file cannot start.
+Visual Consent (/visual-consent/) is left out for now: it has not been tried inside this file.
 Data entered in the file is saved by the browser for that file on that computer only.
 """
 import argparse
@@ -73,7 +74,7 @@ APPS = [
 ]
 
 # Apps on the site that are not put in the file (see the note at the top).
-LEFT_OUT = ['/dictate/', '/snip-card/']
+LEFT_OUT = ['/dictate/', '/snip-card/', '/visual-consent/']
 
 warnings = []
 
