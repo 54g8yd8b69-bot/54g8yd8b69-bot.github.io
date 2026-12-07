@@ -5,7 +5,7 @@
     python3 tools/build_offline_suite.py --apps <dir containing notile/ set-app/ chrome-card/ ortho-card/> [-o Notile-Suite.html]
 
 Apps hosted in this repo (scan-card, dentmat, dentalaudit, smile-card, wax-card, tray-card, trauma-card, letter-card,
-implantref, guide-card) are read from here; the four
+implantref, guide-card, and the Backup page) are read from here; the four
 apps with their own repos are read from --apps (clone them next to each other).
 
 How it works
@@ -69,6 +69,7 @@ APPS = [
     ('implantref', 'ImplantRef', '/implantref/', (None, 'implantref/index.html'),
      {'drop': ['src/scan.js', 'data/gtin-data.js']}),
     ('guide-card', 'Guide Card', '/guide-card/', (None, 'guide-card/index.html'), {}),
+    ('backup', 'Backup', '/backup/', (None, 'backup/index.html'), {'hidden': True}),   # opened from the link under the tiles
 ]
 
 # Apps on the site that are not put in the file (see the note at the top).
@@ -314,6 +315,7 @@ html,body{{height:100%}}
 <main id="home">
 {head}
 {nav}
+<p class="signout"><a href="#backup">Back up or restore what this copy has saved</a></p>
 <p class="offline">Offline copy (built {built}): everything in this one file runs without the internet, apart from DentalAudit’s optional AI assistant, which needs a connection to the server you set up. Drafts and settings save in this browser on this computer only. ImplantRef's camera scanner is not included in this copy.</p>
 {footer}
 </main>

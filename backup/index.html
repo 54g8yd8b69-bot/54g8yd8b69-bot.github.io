@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Backup</title>
+<meta name="description" content="Backup: save everything the Notile apps keep on this device into one file, and restore it on another. Nothing is uploaded.">
+<meta name="theme-color" content="#0B2E4A">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+/* Backup. Every Notile app keeps its data in this browser, under this one web address, so this page can read all of it:
+   localStorage keys and IndexedDB databases. APPS below says which app each belongs to; anything it does not list is offered as
+   "Other", so a new app's data is never silently left behind. NEVER lists what must not be copied (drafts that clear themselves).
+   The backup is a ZIP (stored, not compressed) with a made-up extension so that Safari does not unpack it on download:
+     notile-backup.json   what the file is, when it was made, what is inside, and how it is locked if it is
+     data.json            localStorage values and IndexedDB records; photos, scans and other binary values point to b/<n>
+     b/<n>                each binary value
+   With a passphrase, data.json and every b/<n> are AES-256-GCM encrypted (key from PBKDF2-SHA-256) in 8 MB chunks.
+   Nothing is sent anywhere: the page makes no network requests (connect-src 'none'). */
+:root{
+  --navy:#0B2E4A; --teal:#1C7293; --mint:#3FA9A0;
+  --bg:#F3F6F8; --panel:#FFFFFF; --fg:#132433; --muted:#5C6E7D; --line:#DCE4EA; --chip:#EAF1F4; --sel:#E2F1F1;
+  --bad:#B3261E; --badbg:#FCE9E7; --warn:#7A4F00; --warnbg:#FFF2CF; --ok:#1E6B3A; --okbg:#E3F3E8;
+  --f-display:"Caladea", Cambria, Georgia, serif;
+  --f-body:"Source Sans 3", "Carlito", Calibri, "Segoe UI", system-ui, -apple-system, sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --navy:#CFE2EE; --teal:#4FB3C9; --mint:#5CC3B7;
+  --bg:#0C151D; --panel:#111D27; --fg:#E2EAF0; --muted:#93A7B6; --line:#223442; --chip:#182836; --sel:#153337;
+  --bad:#FFB4AB; --badbg:#3B1A18; --warn:#F3D9A4; --warnbg:#3A2C0C; --ok:#9DD9B1; --okbg:#14301F; color-scheme:dark }}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:16px/1.45 var(--f-body);min-height:100vh;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 8px max(14px,env(safe-area-inset-left,0px))}
+.hrow{max-width:820px;margin:0 auto;display:flex;align-items:center;gap:10px}
+a.brand{display:flex;align-items:center;gap:10px;color:var(--navy);text-decoration:none;font-family:var(--f-display);font-size:1.3rem;font-weight:700}
+a.brand em{font-style:normal;color:var(--mint)}
+.brand-dot{width:32px;height:32px;border-radius:9px;background:#0B2E4A;display:grid;place-items:center;flex:none}
+.brand-dot svg{width:20px;height:20px}
+.priv{margin-left:auto;font-size:.8rem;color:var(--muted);display:flex;align-items:center;gap:6px}
+.priv svg{width:15px;height:15px;flex:none}
+main{max-width:820px;margin:0 auto;padding:16px max(14px,env(safe-area-inset-right,0px)) calc(48px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));display:grid;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;min-width:0}
+h2{margin:0;font-family:var(--f-display);font-size:1.3rem;color:var(--navy)}
+.sub{margin:0;color:var(--muted)}
+.hint{font-size:.88rem;color:var(--muted);margin:0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid transparent;border-radius:10px;padding:9px 16px;min-height:44px;cursor:pointer;background:var(--teal);color:#fff;font-weight:600;display:inline-flex;align-items:center;gap:7px;text-align:left}
+.btn.ghost{background:transparent;color:var(--teal);border-color:var(--line)}
+.btn.sm{min-height:36px;padding:5px 11px;font-size:.92rem}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+@media (prefers-color-scheme: dark){.btn:not(.ghost){color:#08141D}}
+input[type=password],input[type=text]{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:9px 11px;min-height:44px;width:100%;max-width:340px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--teal);flex:none;margin:2px 0 0}
+.list{display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.item{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;cursor:pointer}
+.item+.item,.item+.subitem,.subitem+.item{border-top:1px solid var(--line)}
+.item .t{flex:1;min-width:0;display:grid;gap:1px}
+.item .t b{color:var(--navy)}
+.item .t span{font-size:.88rem;color:var(--muted)}
+.item .t span.was{color:var(--warn);font-weight:600}
+.item .sz{font-size:.88rem;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;padding-top:2px}
+.subitem{display:flex;gap:10px;align-items:flex-start;padding:7px 12px 9px 42px;background:var(--chip);cursor:pointer;font-size:.92rem}
+.subitem .t{flex:1}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tools .hint{flex:1;min-width:12em}
+details{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+details[open]{display:grid;gap:10px}
+summary{cursor:pointer;font-weight:600;color:var(--navy)}
+.f{display:grid;gap:5px}
+.f label{font-size:.88rem;font-weight:600;color:var(--muted)}
+.prog{height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
+.prog>div{height:100%;width:0;background:var(--mint);transition:width .2s}
+.msg{margin:0;border-radius:10px;padding:9px 12px;font-weight:600}
+.msg.ok{background:var(--okbg);color:var(--ok)}
+.msg.bad{background:var(--badbg);color:var(--bad)}
+.msg.note{background:var(--warnbg);color:var(--warn)}
+.msg.plain{background:var(--chip);color:var(--fg);font-weight:400}
+ol{margin:0;padding-left:1.3em;display:grid;gap:5px}
+footer{font-size:.85rem;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.prog>div{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <a class="brand" href="/" title="Back to all apps" aria-label="Backup: back to all Notile apps"><span class="brand-dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span><span>Back<em>up</em></span></a>
+    <span class="priv" title="The backup is made in this browser. Nothing is uploaded."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Nothing is uploaded</span></span>
+  </div>
+</header>
+
+<main>
+  <section class="card" aria-labelledby="hSave">
+    <h2 id="hSave">Save a backup of this device</h2>
+    <p class="sub">One file holding what the Notile apps have saved in this browser. Use it to move to another device, or keep it in case this one is wiped.</p>
+    <p class="hint" id="lastMsg" hidden></p>
+    <p class="msg plain" id="scanMsg" role="status">Looking at what is saved here…</p>
+    <div id="saveBox" hidden style="display:grid;gap:12px">
+      <div class="tools"><p class="hint" id="total"></p><button class="btn ghost sm" id="allBtn" type="button">Untick all</button></div>
+      <div class="list" id="appList"></div>
+      <p class="msg note" id="bigMsg" hidden></p>
+      <details id="passBox">
+        <summary>Lock the file with a passphrase (optional)</summary>
+        <p class="hint">The file then cannot be read without the passphrase. Worth doing if it includes photos or scans, or will sit in a shared or cloud folder. If you forget the passphrase, the backup cannot be opened by anyone.</p>
+        <div class="f"><label for="p1">Passphrase</label><input type="password" id="p1" autocomplete="new-password"></div>
+        <div class="f"><label for="p2">Type it again</label><input type="password" id="p2" autocomplete="new-password"></div>
+      </details>
+      <div class="row"><button class="btn" id="saveBtn" type="button">Save backup file</button></div>
+    </div>
+    <div class="row" id="keepRow" hidden><button class="btn" id="keepBtn" type="button">Save to Files</button></div>
+    <div class="prog" id="saveProg" hidden><div></div></div>
+    <p class="msg" id="saveMsg" role="status" hidden></p>
+    <p class="hint">Not included: Notile drafts and results waiting from Guide Card (they clear themselves after 12 hours), text left in Dictate, ticks on nurse set-up lists, Photo Card's links to folders on this computer, and the speech, text-reading and tooth models, which download again when needed.</p>
+  </section>
+
+  <section class="card" aria-labelledby="hRest">
+    <h2 id="hRest">Restore a backup on this device</h2>
+    <p class="sub">Choose a backup file, then pick which apps to restore. Restoring an app replaces what that app has saved on this device.</p>
+    <div class="row"><button class="btn ghost" id="fileBtn" type="button">Choose backup file</button><input type="file" id="fileIn" hidden aria-label="Backup file"></div>
+    <div id="restBox" hidden style="display:grid;gap:12px">
+      <p class="msg plain" id="restInfo"></p>
+      <div class="list" id="restList"></div>
+      <div class="f" id="restPass" hidden><label for="rp">Passphrase for this backup</label><input type="password" id="rp" autocomplete="off"></div>
+      <p class="hint">Close any other Notile tabs or windows first, so an app that is open does not save its old data over the restored copy.</p>
+      <div class="row"><button class="btn" id="restBtn" type="button">Restore</button><button class="btn ghost" id="restCancel" type="button">Cancel</button></div>
+    </div>
+    <div class="prog" id="restProg" hidden><div></div></div>
+    <p class="msg" id="restMsg" role="status" hidden></p>
+  </section>
+
+  <section class="card" aria-labelledby="hMove">
+    <h2 id="hMove">Moving to a new device</h2>
+    <ol>
+      <li>On the old device, press <b>Save backup file</b> here.</li>
+      <li>Get the file to the new device: AirDrop it, email it to yourself, or put it in your own cloud folder.</li>
+      <li>On the new device, open this page, press <b>Choose backup file</b>, then <b>Restore</b>.</li>
+    </ol>
+    <p class="hint">A backup is a copy from one moment. It does not keep two devices in step afterwards.</p>
+  </section>
+
+  <footer>The backup is made in this browser and saved by you. It can hold clinical photos, scans and their file names, so keep it somewhere private or lock it with a passphrase.</footer>
+</main>
+
+<script>
+(function(){
+'use strict';
+/* ============================================================ basics */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const plural=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
+function fmtSize(n){if(n<1024)return n+' bytes';const u=['KB','MB','GB'];let i=-1;do{n/=1024;i++}while(n>=1024&&i<2);return (n<10?n.toFixed(1):Math.round(n))+' '+u[i]}
+const enc=new TextEncoder(),dec=new TextDecoder();
+const pause=()=>new Promise(r=>setTimeout(r,0));
+const pad=n=>String(n).padStart(2,'0');
+const b64=u8=>{let s='';for(let i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s)};
+const unb64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
+const fmtWhen=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})+' at '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
+function show(el,cls,text){el.className='msg '+cls;el.textContent=text;el.hidden=!text}
+function progress(el,f){el.hidden=f===null;if(f!==null)el.firstElementChild.style.width=Math.round(Math.max(0,Math.min(1,f))*100)+'%'}
+
+/* ============================================================ what belongs to which app */
+const FORMAT='notile-suite-backup',LAST='notile:backup:last';
+const APPS=[
+ {id:'notile',name:'Notile',what:'Your own templates and presets, changes to the built-in templates, and clinic and supervisor names',keys:['notileUserTemplates_v1','notileCustom_v1','notilePresets_v1','chairsideClinician_v1']},
+ {id:'chart',name:'Notile Chart',what:'Charts saved in the standalone chart, and chart settings',keys:['notile-chart-v1','notileChartPrefs_v1']},
+ {id:'set-app',name:'Dental Set-App',what:'Your changes to the equipment lists',keys:['dentalSetAppEquipment_v1']},
+ {id:'letter-card',name:'Letter Card',what:'Your name, grade, department and sign-off',keys:['letterCard_settings_v1']},
+ {id:'task-card',name:'Task Card',what:'Letters to do, the misc list and your clinic rota',prefix:['notile:taskCard:']},
+ {id:'dictate',name:'Dictate',what:'Custom words, and the Accurate or Fast setting',prefix:['dictate.']},
+ {id:'snip-card',name:'Snip Card',what:'Settings',prefix:['snip.']},
+ {id:'guide-card',name:'Guide Card',what:'Pinned and saved items, and how the list is laid out',prefix:['guidecard:']},
+ {id:'dentalaudit',name:'DentalAudit',what:'Audits, collected data, quality improvement projects and reports',prefix:['dentalaudit.']},
+ {id:'dentmat',name:'DentMat',what:'Products you added or edited, and favourites',prefix:['dentmat.']},
+ {id:'implantref',name:'ImplantRef',what:'Saved components, case component lists and notes',prefix:['implantref_']},
+ {id:'chrome-card',name:'Chrome Card',what:'The design that is open, and your colours',prefix:['chromecard-']},
+ {id:'smile-card',name:'Smile Card',what:'Saved cases with their photos and designs, and clinic details',prefix:['smilecard.'],dbs:[{name:'smilecard'}]},
+ {id:'photo-card',name:'Photo Card',what:'Cases, photos, labels and your series order',prefix:['photoCard.','notile:photoCard:'],dbs:[{name:'notile-photo-card',keep:['kv']}]},
+ {id:'scan-card',name:'Scan Card',what:'The case that is open, with its scans, and CBCT view settings',prefix:['notile.cbct.'],dbs:[{name:'notile-suite'}]},
+ {id:'tray-card',name:'Tray Card',what:'Your last tray design and its scan',prefix:['traycard.'],dbs:[{name:'traycard'}]},
+ {id:'wax-card',name:'Wax Card',what:'Your saved wax-up, tooth library and settings',prefix:['waxcard.'],dbs:[{name:'wax-card'}]},
+ {id:'suite',name:'Appearance',what:'Light or dark theme',keys:['notile:theme']}
+];
+const OTHER={id:'other',name:'Other',what:'Saved items this page does not recognise'};
+const APP=Object.fromEntries(APPS.concat(OTHER).map(a=>[a.id,a]));
+// Never copied: things that clear themselves, half-finished text, and settings that only mean something on this device.
+// A database store listed under "keep" above is the same: left out of the backup and left alone by a restore.
+const NEVER=['chairsideDrafts_v1','chairsideDrafts_v2','notile:inbox','notile:letterHandoff','dictate.draft',
+  'photoCard.watchFirst','photoCard.watchPending','photoCard.watchStatus','photoCard.folderAuto','photoCard.keepOrig',LAST];
+const NEVER_RX=[/^ticks:/];        // ticks on a nurse set-up list
+const NEVER_DB=['keyval-store'];   // the text-reading (OCR) language files
+const PHOTO_DB='notile-photo-card';
+const never=k=>NEVER.includes(k)||NEVER_RX.some(r=>r.test(k));
+function appOfKey(k){if(never(k))return null;for(const a of APPS){if((a.keys&&a.keys.includes(k))||(a.prefix&&a.prefix.some(p=>k.startsWith(p))))return a.id}return 'other'}
+function lsKeys(){const out=[];try{for(let i=0;i<localStorage.length;i++)out.push(localStorage.key(i))}catch(e){}return out}
+async function dbList(){const m=new Map();APPS.forEach(a=>(a.dbs||[]).forEach(d=>m.set(d.name,{app:a.id,keep:d.keep||[]})));
+  try{if(indexedDB.databases)(await indexedDB.databases()).forEach(d=>{if(d.name&&!m.has(d.name)&&!NEVER_DB.includes(d.name))m.set(d.name,{app:'other',keep:[]})})}catch(e){}
+  return m}
+
+/* ============================================================ IndexedDB helpers */
+// Opens a database only if it already exists. Opening one that does not would create it empty, and the app that owns it
+// would then never get the chance to set it up; so a brand-new database is abandoned before it is made.
+function openExisting(name){return new Promise(res=>{let fresh=false,rq;try{rq=indexedDB.open(name)}catch(e){res(null);return}
+  rq.onupgradeneeded=e=>{if(e.oldVersion===0){fresh=true;try{rq.transaction.abort()}catch(_){}}};
+  rq.onsuccess=()=>{if(fresh){try{rq.result.close()}catch(_){}res(null)}else res(rq.result)};
+  rq.onerror=e=>{try{e.preventDefault()}catch(_){}res(null)};rq.onblocked=()=>res(null)})}
+function tx(db,stores,mode,fn){return new Promise((res,rej)=>{let t;try{t=db.transaction(stores,mode)}catch(e){rej(e);return}let out;
+  t.oncomplete=()=>res(out);t.onerror=e=>rej(t.error||(e&&e.target&&e.target.error)||new Error('the browser could not finish the step'));t.onabort=()=>rej(t.error||new Error('the browser stopped the step'));
+  const r=fn(t);if(r&&'onsuccess' in r)r.onsuccess=()=>{out=r.result}})}
+function schemaOf(db){const names=[...db.objectStoreNames];if(!names.length)return [];const t=db.transaction(names);
+  return names.map(n=>{const s=t.objectStore(n);return {name:n,keyPath:s.keyPath,autoIncrement:s.autoIncrement,
+    indexes:[...s.indexNames].map(i=>{const x=s.index(i);return {name:i,keyPath:x.keyPath,unique:x.unique,multiEntry:x.multiEntry}})}})}
+function measure(v,d){d=d||0;if(v==null)return 0;const t=typeof v;if(t==='string')return v.length;if(t!=='object')return 8;
+  if(v instanceof Blob)return v.size;if(v instanceof ArrayBuffer)return v.byteLength;if(ArrayBuffer.isView(v))return v.byteLength;if(d>40)return 0;let n=0;
+  if(v instanceof Map){v.forEach((x,k)=>{n+=measure(k,d+1)+measure(x,d+1)});return n}
+  if(v instanceof Set){v.forEach(x=>{n+=measure(x,d+1)});return n}
+  if(Array.isArray(v)){for(const x of v)n+=measure(x,d+1);return n}
+  for(const k in v)n+=k.length+measure(v[k],d+1);return n}
+function storeSize(db,s){return new Promise((res,rej)=>{let n=0,bytes=0;const t=db.transaction(s),rq=t.objectStore(s).openCursor();
+  rq.onsuccess=()=>{const c=rq.result;if(!c)return;n++;bytes+=measure(c.value);c.continue()};
+  t.oncomplete=()=>res({n,bytes});t.onerror=t.onabort=()=>rej(t.error||new Error('could not read '+s))})}
+function createDb(def){return new Promise((res,rej)=>{const rq=indexedDB.open(def.name,def.version||1);
+  rq.onupgradeneeded=()=>{const db=rq.result;def.schema.forEach(s=>{if(db.objectStoreNames.contains(s.name))return;
+    const o={};if(s.keyPath!=null)o.keyPath=s.keyPath;if(s.autoIncrement)o.autoIncrement=true;const os=db.createObjectStore(s.name,o);
+    (s.indexes||[]).forEach(i=>os.createIndex(i.name,i.keyPath,{unique:!!i.unique,multiEntry:!!i.multiEntry}))})};
+  rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error);rq.onblocked=()=>rej(new Error('another Notile tab has it open: close the other tabs and try again'))})}
+function deleteDb(name){return new Promise((res,rej)=>{const rq=indexedDB.deleteDatabase(name);rq.onsuccess=()=>res();rq.onerror=()=>rej(rq.error);
+  rq.onblocked=()=>rej(new Error('another Notile tab has it open: close the other tabs and try again'))})}
+
+/* ============================================================ what is saved here */
+async function scan(){const apps=new Map();
+  const get=id=>{if(!apps.has(id))apps.set(id,{id,keys:[],dbs:[],records:0,bytes:0,origBytes:0,origCount:0});return apps.get(id)};
+  for(const k of lsKeys()){const a=appOfKey(k);if(!a)continue;const v=localStorage.getItem(k)||'',e=get(a);e.keys.push(k);e.bytes+=k.length+v.length}
+  for(const [name,def] of await dbList()){const db=await openExisting(name);if(!db)continue;
+    try{let n=0,bytes=0,ob=0,oc=0;
+      for(const s of [...db.objectStoreNames]){if(def.keep.includes(s))continue;const r=await storeSize(db,s);n+=r.n;bytes+=r.bytes;
+        if(name===PHOTO_DB&&s==='orig'){ob=r.bytes;oc=r.n}}
+      if(n){const e=get(def.app);e.dbs.push(name);e.records+=n;e.bytes+=bytes;e.origBytes+=ob;e.origCount+=oc}} // an empty database is not backed up, so restoring never empties one
+    catch(err){}finally{db.close()}}
+  return apps}
+
+/* ============================================================ turning saved values into JSON and back */
+// localStorage holds text already. IndexedDB holds richer values: dates, photos (Blob/File), scans (ArrayBuffer, typed arrays).
+// Binary values go into the ZIP as b/<n>; everything else is JSON with a few "$" markers.
+const TYPED={Int8Array,Uint8Array,Uint8ClampedArray,Int16Array,Uint16Array,Int32Array,Uint32Array,Float32Array,Float64Array,DataView,
+  BigInt64Array:typeof BigInt64Array==='undefined'?undefined:BigInt64Array,BigUint64Array:typeof BigUint64Array==='undefined'?undefined:BigUint64Array};
+const isHandle=v=>typeof FileSystemHandle!=='undefined'&&v instanceof FileSystemHandle;
+function Encoder(){this.bins=[];this.n=0;this.stack=new WeakSet()}
+Encoder.prototype.bin=function(data){const id=this.n++;this.bins.push({id,data});return id};
+Encoder.prototype.enc=function(v){
+  if(v===null)return null;const t=typeof v;
+  if(t==='string'||t==='boolean')return v;
+  if(t==='number')return Number.isFinite(v)?v:{$n:String(v)};
+  if(t==='bigint')return {$big:String(v)};
+  if(t!=='object')return {$u:1};
+  if(v instanceof Date)return {$d:isNaN(v)?null:v.getTime()};
+  if(typeof File!=='undefined'&&v instanceof File)return {$file:this.bin(v),type:v.type,name:v.name,lm:v.lastModified};
+  if(v instanceof Blob)return {$blob:this.bin(v),type:v.type};
+  if(v instanceof ArrayBuffer)return {$ab:this.bin(new Uint8Array(v))};
+  if(ArrayBuffer.isView(v))return {$ta:this.bin(new Uint8Array(v.buffer,v.byteOffset,v.byteLength)),c:v.constructor.name};
+  if(v instanceof RegExp)return {$re:[v.source,v.flags]};
+  if(isHandle(v))return {$u:1}; // a link to a folder on this computer: it cannot be copied to another
+  if(this.stack.has(v))throw new Error('some saved data refers back to itself and cannot be copied');
+  this.stack.add(v);let out;
+  if(v instanceof Map)out={$map:[...v].map(p=>[this.enc(p[0]),this.enc(p[1])])};
+  else if(v instanceof Set)out={$set:[...v].map(x=>this.enc(x))};
+  else if(Array.isArray(v))out=Array.from(v,x=>this.enc(x));
+  else{const o={};let dollar=false;for(const k of Object.keys(v)){if(k[0]==='$')dollar=true;o[k]=this.enc(v[k])}out=dollar?{$o:o}:o}
+  this.stack.delete(v);return out};
+const marker=v=>{for(const k in v)return k[0]==='$';return false};
+function binsIn(v,out){if(v===null||typeof v!=='object')return;if(Array.isArray(v)){for(const x of v)binsIn(x,out);return}
+  if(marker(v)){if('$file' in v)out.push({id:v.$file,kind:'blob',type:v.type});else if('$blob' in v)out.push({id:v.$blob,kind:'blob',type:v.type});
+    else if('$ab' in v)out.push({id:v.$ab,kind:'buf'});else if('$ta' in v)out.push({id:v.$ta,kind:'buf'});
+    else if('$map' in v)binsIn(v.$map,out);else if('$set' in v)binsIn(v.$set,out);else if('$o' in v){for(const k in v.$o)binsIn(v.$o[k],out)}return}
+  for(const k in v)binsIn(v[k],out)}
+function decode(v,got){if(v===null||typeof v!=='object')return v;if(Array.isArray(v))return v.map(x=>decode(x,got));
+  if(marker(v)){
+    if('$u' in v)return undefined;if('$n' in v)return Number(v.$n);if('$big' in v)return BigInt(v.$big);
+    if('$d' in v)return new Date(v.$d===null?NaN:v.$d);
+    if('$file' in v)return new File([got.get(v.$file)],v.name||'file',{type:v.type||'',lastModified:v.lm||Date.now()});
+    if('$blob' in v)return got.get(v.$blob);if('$ab' in v)return got.get(v.$ab);
+    if('$ta' in v){const C=TYPED[v.c];if(!C)throw new Error('the backup holds a kind of data this browser cannot read ('+v.c+')');return new C(got.get(v.$ta))}
+    if('$re' in v)return new RegExp(v.$re[0],v.$re[1]);
+    if('$map' in v)return new Map(v.$map.map(p=>[decode(p[0],got),decode(p[1],got)]));
+    if('$set' in v)return new Set(v.$set.map(x=>decode(x,got)));
+    if('$o' in v){const o={};for(const k in v.$o)o[k]=decode(v.$o[k],got);return o}
+    throw new Error('the backup holds an item this version cannot read')}
+  const o={};for(const k in v)o[k]=decode(v[k],got);return o}
+
+/* ============================================================ ZIP (stored, no compression) */
+let CRC=null;
+function crc32(u8){if(!CRC){CRC=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;CRC[n]=c>>>0}}
+  let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC[(c^u8[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+const TOO_BIG='This backup would be over 4 GB, which is more than one file can hold. Untick Photo Card’s full-size originals, or the largest apps, and try again.';
+function ZipWriter(){this.parts=[];this.cd=[];this.off=0;const d=new Date();
+  this.time=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1);this.date=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate()}
+ZipWriter.prototype.add=async function(name,src){ // src: Blob or Uint8Array
+  const nb=enc.encode(name);let u8,part;
+  if(src instanceof Blob){u8=new Uint8Array(await src.arrayBuffer());part=src}else{u8=src;part=new Blob([u8])}
+  const size=u8.length,crc=crc32(u8);u8=null;
+  if(this.off+30+nb.length+size>0xFFF00000||this.cd.length>=65000)throw new Error(TOO_BIG);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(10,this.time,true);h.setUint16(12,this.date,true);
+  h.setUint32(14,crc,true);h.setUint32(18,size,true);h.setUint32(22,size,true);h.setUint16(26,nb.length,true);
+  this.parts.push(h,nb,part);this.cd.push({nb,crc,size,off:this.off});this.off+=30+nb.length+size;return size};
+ZipWriter.prototype.finish=function(){const out=this.parts.slice();let cdSize=0;
+  for(const e of this.cd){const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);
+    c.setUint16(12,this.time,true);c.setUint16(14,this.date,true);c.setUint32(16,e.crc,true);c.setUint32(20,e.size,true);c.setUint32(24,e.size,true);c.setUint16(28,e.nb.length,true);c.setUint32(42,e.off,true);
+    out.push(c,e.nb);cdSize+=46+e.nb.length}
+  const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,this.cd.length,true);e.setUint16(10,this.cd.length,true);e.setUint32(12,cdSize,true);e.setUint32(16,this.off,true);
+  out.push(e);return new Blob(out,{type:'application/octet-stream'})};
+async function openZip(file){const len=file.size;if(len<22)throw new Error('not a backup');
+  const tailLen=Math.min(len,66000),tail=new DataView(await file.slice(len-tailLen).arrayBuffer());let e=-1;
+  for(let i=tail.byteLength-22;i>=0;i--){if(tail.getUint32(i,true)===0x06054b50){e=i;break}}if(e<0)throw new Error('not a backup');
+  const count=tail.getUint16(e+10,true),cdSize=tail.getUint32(e+12,true),cdOff=tail.getUint32(e+16,true);
+  if(count===0xFFFF||cdOff===0xFFFFFFFF)throw new Error('not a backup');
+  const cd=new DataView(await file.slice(cdOff,cdOff+cdSize).arrayBuffer()),names=new Map();let p=0;
+  for(let i=0;i<count&&p+46<=cd.byteLength;i++){if(cd.getUint32(p,true)!==0x02014b50)break;
+    const method=cd.getUint16(p+10,true),csize=cd.getUint32(p+20,true),nlen=cd.getUint16(p+28,true),xlen=cd.getUint16(p+30,true),clen=cd.getUint16(p+32,true),lho=cd.getUint32(p+42,true);
+    names.set(dec.decode(new Uint8Array(cd.buffer,cd.byteOffset+p+46,nlen)),{method,csize,lho});p+=46+nlen+xlen+clen}
+  async function blob(name,type){const en=names.get(name);if(!en)throw new Error('part of the backup is missing ('+name+')');
+    const lh=new DataView(await file.slice(en.lho,en.lho+30).arrayBuffer());if(lh.byteLength<30||lh.getUint32(0,true)!==0x04034b50)throw new Error('the backup file is damaged');
+    const start=en.lho+30+lh.getUint16(26,true)+lh.getUint16(28,true),raw=file.slice(start,start+en.csize,type||'');
+    if(en.method===0)return raw;
+    if(en.method===8&&typeof DecompressionStream==='function')return new Blob([await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()],{type:type||''});
+    throw new Error('the backup file was repacked in a way this page cannot read')}
+  return {names,has:n=>names.has(n),blob,bytes:async n=>new Uint8Array(await (await blob(n)).arrayBuffer())}}
+
+/* ============================================================ passphrase lock */
+const ITER=310000,CHUNK=8*1024*1024,canLock=!!(window.crypto&&crypto.subtle);
+async function deriveKey(pass,salt,iter){const base=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+// Each chunk is tied to its entry name, its place and whether it is the last, so chunks cannot be swapped, reordered or cut off.
+const aad=(name,i,last)=>enc.encode(name+'|'+i+'|'+(last?1:0));
+async function seal(key,u8,name){const parts=[],n=Math.max(1,Math.ceil(u8.length/CHUNK));
+  for(let i=0;i<n;i++){const iv=crypto.getRandomValues(new Uint8Array(12));
+    parts.push(iv,new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(name,i,i===n-1)},key,u8.subarray(i*CHUNK,Math.min(u8.length,(i+1)*CHUNK)))))}
+  return new Blob(parts)}
+async function unseal(key,blob,name){const full=12+CHUNK+16,n=Math.max(1,Math.ceil(blob.size/full)),parts=[];let total=0;
+  for(let i=0;i<n;i++){const buf=new Uint8Array(await blob.slice(i*full,Math.min(blob.size,(i+1)*full)).arrayBuffer());
+    const pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.subarray(0,12),additionalData:aad(name,i,i===n-1)},key,buf.subarray(12)));parts.push(pt);total+=pt.length}
+  if(parts.length===1)return parts[0];const out=new Uint8Array(total);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out}
+
+/* ============================================================ making a backup */
+// sel: the app ids to include. opt: {pass, origs (Photo Card's full-size originals), onProgress(bytes)}
+async function build(sel,opt){opt=opt||{};const zw=new ZipWriter();let key=null,lock=null;
+  if(opt.pass){const salt=crypto.getRandomValues(new Uint8Array(16));key=await deriveKey(opt.pass,salt,ITER);
+    lock={alg:'AES-256-GCM',kdf:'PBKDF2-SHA-256',iter:ITER,salt:b64(salt),check:b64(new Uint8Array(await (await seal(key,enc.encode('notile'),'check')).arrayBuffer()))}}
+  const put=async(name,data)=>{if(!key)return zw.add(name,data);
+    const u8=data instanceof Blob?new Uint8Array(await data.arrayBuffer()):data;return zw.add(name,await seal(key,u8,name))};
+  const E=new Encoder(),data={ls:[],idb:[]},sum=new Map();let done=0;
+  const S=id=>{if(!sum.has(id))sum.set(id,{id,name:(APP[id]||OTHER).name,keys:0,records:0,bytes:0});return sum.get(id)};
+  for(const k of lsKeys()){const a=appOfKey(k);if(!a||!sel.has(a))continue;const v=localStorage.getItem(k);if(v===null)continue;
+    data.ls.push({k,v,app:a});const s=S(a);s.keys++;s.bytes+=k.length+v.length}
+  for(const [name,def] of await dbList()){if(!sel.has(def.app))continue;const db=await openExisting(name);if(!db)continue;
+    try{const schema=schemaOf(db),noOrig=name===PHOTO_DB&&opt.origs===false;let s=null;
+      const out={name,version:db.version,app:def.app,keep:def.keep,schema,stores:[]};
+      for(const st of schema){if(def.keep.includes(st.name))continue;const recs=[];out.stores.push({name:st.name,records:recs});
+        if(noOrig&&st.name==='orig')continue; // left empty, so a restore clears the originals that the photo records no longer point to
+        const keys=await tx(db,[st.name],'readonly',t=>t.objectStore(st.name).getAllKeys());
+        for(const k of keys){let v=await tx(db,[st.name],'readonly',t=>t.objectStore(st.name).get(k));if(v===undefined)continue;
+          if(noOrig&&st.name==='photos'&&v&&typeof v==='object')v=Object.assign({},v,{orig:false}); // Photo Card then shows its screen copy
+          recs.push({k:E.enc(k),v:E.enc(v)});s=s||S(def.app);s.records++;
+          for(const b of E.bins.splice(0)){const n=await put('b/'+b.id,b.data);s.bytes+=n;done+=n;if(opt.onProgress)opt.onProgress(done)}
+          v=null;if(s.records%25===0)await pause()}}
+      if(s)data.idb.push(out)}finally{db.close()}} // an empty database is left out: see scan()
+  await put('data.json',enc.encode(JSON.stringify(data)));
+  const order=APPS.concat(OTHER).map(a=>a.id),apps=[...sum.values()].sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+  const head={format:FORMAT,v:1,made:new Date().toISOString(),from:location.host||'offline copy',apps,lock};
+  await zw.add('notile-backup.json',enc.encode(JSON.stringify(head)));
+  return {blob:zw.finish(),head}}
+
+/* ============================================================ reading and restoring a backup */
+async function openBackup(file){let z,head;
+  try{z=await openZip(file);head=JSON.parse(dec.decode(await z.bytes('notile-backup.json')))}catch(e){throw new Error('That file is not a Notile backup. Choose a file saved from this page; its name starts with “Notile-backup”.')}
+  if(!head||head.format!==FORMAT||!Array.isArray(head.apps))throw new Error('That file is not a Notile backup. Choose a file saved from this page; its name starts with “Notile-backup”.');
+  if(head.v>1)throw new Error('That backup was made by a newer version of this page. Reload this page and try again.');
+  return {z,head}}
+function WrongPass(){const e=new Error('That passphrase does not open this backup.');e.wrongPass=true;return e}
+// Replaces one app's localStorage keys; puts the old values back if the browser refuses any of the new ones.
+function restoreKeys(app,entries){const mine=app==='other'?[]:lsKeys().filter(k=>appOfKey(k)===app),old=new Map();
+  mine.concat(entries.map(e=>e.k)).forEach(k=>{if(!old.has(k))old.set(k,localStorage.getItem(k))});
+  try{mine.forEach(k=>localStorage.removeItem(k));entries.forEach(e=>{if(!never(e.k))localStorage.setItem(e.k,e.v)})}
+  catch(err){old.forEach((v,k)=>{try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(_){}});
+    throw new Error(err&&err.name==='QuotaExceededError'?'this browser has no room left for it':(err&&err.message)||'the browser refused it')}}
+async function restoreDb(def,load,onBytes){let db=await openExisting(def.name);
+  if(db&&!def.schema.every(s=>db.objectStoreNames.contains(s.name))){db.close();await deleteDb(def.name);db=null}
+  if(!db)db=await createDb(def);
+  try{for(const st of def.stores){const sch=def.schema.find(s=>s.name===st.name)||{},inline=sch.keyPath!=null;let first=true,batch=[],mem=0;
+      const flush=()=>tx(db,[st.name],'readwrite',t=>{const os=t.objectStore(st.name);if(first)os.clear();first=false;
+        for(const r of batch){if(inline)os.put(r.v);else os.put(r.v,r.k)}batch=[];mem=0});
+      for(const rec of st.records){const need=[];binsIn(rec.v,need);if(!inline)binsIn(rec.k,need);const got=new Map();
+        for(const n of need){const b=await load(n);got.set(n.id,b.value);mem+=b.mem;if(onBytes)onBytes(b.size)}
+        batch.push({k:inline?undefined:decode(rec.k,got),v:decode(rec.v,got)});
+        if(batch.length>=100||mem>48*1024*1024){await flush();await pause()}}
+      if(first||batch.length)await flush()}}
+  finally{db.close()}}
+// Safari's private windows (and some locked-down browsers) refuse to keep photos and files in the browser's storage at all
+function plainWhy(e){const m=(e&&e.message)||String(e||'');
+  if(/Blob\/File|preparing Blob/i.test(m))return 'this browser window cannot keep photos and files; if it is a private window, use an ordinary one';
+  if(e&&e.name==='QuotaExceededError')return 'this browser has no room left for it';return m||'the browser refused it'}
+// bk: from openBackup. sel: app ids to restore. Returns {done:[names], failed:[{name,why}]}
+async function restore(bk,sel,pass,onProgress){const z=bk.z,head=bk.head;let key=null;
+  if(head.lock){if(!canLock)throw new Error('This browser cannot open a locked backup here.');if(!pass)throw WrongPass();
+    key=await deriveKey(pass,unb64(head.lock.salt),head.lock.iter||ITER);
+    try{if(dec.decode(await unseal(key,new Blob([unb64(head.lock.check)]),'check'))!=='notile')throw 0}catch(e){throw WrongPass()}}
+  const raw=async name=>key?unseal(key,await z.blob(name),name):z.bytes(name);
+  let data;try{data=JSON.parse(dec.decode(await raw('data.json')))}catch(e){throw new Error('The backup file is damaged and could not be read.')}
+  const total=head.apps.filter(a=>sel.has(a.id)).reduce((n,a)=>n+(a.bytes||0),0)||1;let seen=0;
+  // Photos and files are handed to the database from memory, never as a slice of the chosen backup file: Safari stores such a slice
+  // as the whole file (found in testing: a restored thumbnail read back as the entire backup after a reload).
+  const load=async n=>{const name='b/'+n.id,u8=key?await unseal(key,await z.blob(name),name):await z.bytes(name);
+    return {value:n.kind==='blob'?new Blob([u8],{type:n.type||''}):u8.buffer,mem:u8.length,size:u8.length}};
+  const out={done:[],failed:[]};
+  for(const a of head.apps){if(!sel.has(a.id))continue;
+    try{for(const def of (data.idb||[]).filter(d=>d.app===a.id))await restoreDb(def,load,n=>{seen+=n;if(onProgress)onProgress(seen/total)});
+      restoreKeys(a.id,(data.ls||[]).filter(e=>e.app===a.id));out.done.push(a.name)}
+    catch(e){out.failed.push({name:a.name,why:plainWhy(e)})}
+    await pause()}
+  return out}
+
+/* ============================================================ the page */
+let FOUND=new Map(),busy=false;
+const picked=()=>new Set([...document.querySelectorAll('#appList input[data-app]')].filter(c=>c.checked).map(c=>c.dataset.app));
+const origsOn=()=>{const c=document.querySelector('#appList input[data-origs]');return !c||c.checked};
+function pickedSize(){const sel=picked();let n=0;FOUND.forEach(e=>{if(sel.has(e.id))n+=e.bytes-(origsOn()?0:e.origBytes)});return n}
+function detail(e){const bits=[];if(e.keys.length)bits.push(plural(e.keys.length,'setting'));if(e.records)bits.push(plural(e.records,'saved item'));return bits.join(', ')}
+function renderSave(){const order=APPS.concat(OTHER).map(a=>a.id),rows=order.filter(id=>FOUND.has(id)).map(id=>FOUND.get(id));
+  $('scanMsg').hidden=!!rows.length;if(!rows.length){show($('scanMsg'),'plain','Nothing is saved on this device yet, so there is nothing to back up.');$('saveBox').hidden=true;return}
+  $('saveBox').hidden=false;
+  $('appList').innerHTML=rows.map(e=>{const a=APP[e.id],what=e.id==='other'?`${a.what}: ${e.keys.concat(e.dbs).join(', ')}`:a.what;
+    return `<label class="item"><input type="checkbox" data-app="${esc(e.id)}" checked><span class="t"><b>${esc(a.name)}</b><span>${esc(what)}</span></span><span class="sz" data-sz="${esc(e.id)}">${fmtSize(e.bytes)}</span></label>`+
+      (e.origCount?`<label class="subitem"><input type="checkbox" data-origs checked><span class="t">Include the full-size originals (${plural(e.origCount,'photo')}, ${fmtSize(e.origBytes)}). Without them, the screen-sized copies are still saved.</span></label>`:'')}).join('');
+  updateTotal()}
+function updateTotal(){const sel=picked(),n=pickedSize(),all=document.querySelectorAll('#appList input[data-app]').length;
+  const pc=FOUND.get('photo-card');if(pc){const el=document.querySelector('[data-sz="photo-card"]');if(el)el.textContent=fmtSize(pc.bytes-(origsOn()?0:pc.origBytes))}
+  const og=document.querySelector('#appList input[data-origs]');if(og)og.disabled=!sel.has('photo-card');
+  $('total').textContent=sel.size?`${plural(sel.size,'app')} ticked, about ${fmtSize(n)}`:'Nothing ticked';
+  $('allBtn').textContent=sel.size===all?'Untick all':'Tick all';$('saveBtn').disabled=!sel.size||busy;
+  const big=n>1.5*1073741824;$('bigMsg').hidden=!big;
+  if(big)$('bigMsg').textContent='This is a large backup and may be more than this device can build in one go. If it fails, untick Photo Card’s full-size originals, or back those up from Photo Card itself (Settings, Download all cases as ZIP).'}
+async function refresh(){try{FOUND=await scan()}catch(e){FOUND=new Map()}renderSave();
+  let last=null;try{last=localStorage.getItem(LAST)}catch(e){}$('lastMsg').hidden=!last;if(last)$('lastMsg').textContent='Last backup saved from this device: '+fmtWhen(last)+'.'}
+$('appList').addEventListener('change',updateTotal);
+$('allBtn').addEventListener('click',()=>{const boxes=[...document.querySelectorAll('#appList input[data-app]')],on=boxes.some(c=>!c.checked);boxes.forEach(c=>{c.checked=on});updateTotal()});
+// On a computer the file downloads as soon as it is made. On an iPhone or iPad the share sheet (Save to Files) only opens straight
+// from a tap, and making the backup takes longer than a tap lasts, so there the finished file waits behind its own button.
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let READY=null;
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
+function markSaved(){try{localStorage.setItem(LAST,READY.made)}catch(e){}$('keepRow').hidden=true;
+  show($('saveMsg'),'ok',`Saved ${READY.name} (${READY.about}). Keep it somewhere private.`);
+  $('lastMsg').hidden=false;$('lastMsg').textContent='Last backup saved from this device: '+fmtWhen(READY.made)+'.'}
+$('keepBtn').addEventListener('click',async()=>{if(!READY)return;
+  try{const f=new File([READY.blob],READY.name,{type:'application/octet-stream'});
+    if(navigator.share&&navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});markSaved();return}}
+  catch(e){if(e&&e.name==='AbortError'){show($('saveMsg'),'note','The backup has not been saved yet. Press Save to Files and choose where to keep it.');return}}
+  download(READY.blob,READY.name);markSaved()});
+$('saveBtn').addEventListener('click',async()=>{if(busy)return;const sel=picked();if(!sel.size)return;
+  const p1=$('p1').value,p2=$('p2').value,locking=$('passBox').open&&(p1||p2);
+  if(locking&&p1!==p2){show($('saveMsg'),'bad','The two passphrases are not the same. Type them again.');$('p2').focus();return}
+  if(locking&&p1.length<8){show($('saveMsg'),'bad','Use a passphrase of at least 8 characters. A few words work well.');$('p1').focus();return}
+  busy=true;$('saveBtn').disabled=true;READY=null;$('keepRow').hidden=true;show($('saveMsg'),'plain','Making the backup…');const total=pickedSize()||1;progress($('saveProg'),0);
+  try{const r=await build(sel,{pass:locking?p1:'',origs:origsOn(),onProgress:n=>progress($('saveProg'),n/total)});
+    const d=new Date(),name=`Notile-backup-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.notilebackup`;$('p1').value=$('p2').value='';
+    READY={blob:r.blob,name,made:r.head.made,about:`${fmtSize(r.blob.size)}, ${plural(r.head.apps.length,'app')}${locking?', locked with your passphrase':''}`};
+    if(IOS){$('keepRow').hidden=false;show($('saveMsg'),'plain',`The backup is ready (${READY.about}). Press Save to Files to keep it.`)}
+    else{download(r.blob,name);markSaved()}}
+  catch(e){show($('saveMsg'),'bad','The backup could not be made: '+((e&&e.message)||e))}
+  finally{busy=false;progress($('saveProg'),null);updateTotal()}});
+
+let BK=null;
+function resetRestore(){BK=null;$('restBox').hidden=true;$('rp').value='';$('restBtn').dataset.armed='';$('restBtn').textContent='Restore'}
+$('fileBtn').addEventListener('click',()=>$('fileIn').click());
+$('fileIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;resetRestore();show($('restMsg'),'','');
+  try{BK=await openBackup(f)}catch(err){show($('restMsg'),'bad',err.message);return}
+  const h=BK.head,size=h.apps.reduce((n,a)=>n+(a.bytes||0),0);
+  $('restInfo').textContent=`Backup made on ${fmtWhen(h.made)}${h.from?' from '+h.from:''}: ${plural(h.apps.length,'app')}, about ${fmtSize(size)}${h.lock?'. It is locked with a passphrase':''}.`;
+  $('restList').innerHTML=h.apps.map(a=>{const bits=[];if(a.keys)bits.push(plural(a.keys,'setting'));if(a.records)bits.push(plural(a.records,'saved item'));
+    const here=FOUND.get(a.id),now=here&&detail(here);
+    return `<label class="item"><input type="checkbox" data-rapp="${esc(a.id)}" checked><span class="t"><b>${esc(a.name)}</b><span>In the backup: ${esc(bits.join(', ')||'nothing')}</span>${now?`<span class="was">On this device now: ${esc(now)} (will be replaced)</span>`:''}</span><span class="sz">${fmtSize(a.bytes||0)}</span></label>`}).join('');
+  $('restPass').hidden=!h.lock;$('restBox').hidden=false;if(h.lock)$('rp').focus()});
+$('restList').addEventListener('change',()=>{$('restBtn').dataset.armed='';$('restBtn').textContent='Restore'});
+$('restCancel').addEventListener('click',()=>{resetRestore();show($('restMsg'),'','')});
+$('restBtn').addEventListener('click',async()=>{if(busy||!BK)return;const b=$('restBtn');
+  const sel=new Set([...document.querySelectorAll('#restList input[data-rapp]')].filter(c=>c.checked).map(c=>c.dataset.rapp));
+  if(!sel.size){show($('restMsg'),'bad','Tick at least one app to restore.');return}
+  if(BK.head.lock&&!$('rp').value){show($('restMsg'),'bad','Type the passphrase for this backup.');$('rp').focus();return}
+  if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent=`Press again to replace what ${sel.size===1?'this app has':'these '+sel.size+' apps have'} saved here`;show($('restMsg'),'','');return}
+  b.dataset.armed='';b.textContent='Restore';busy=true;b.disabled=true;show($('restMsg'),'plain','Restoring…');progress($('restProg'),0);
+  try{const r=await restore(BK,sel,$('rp').value,f=>progress($('restProg'),f));
+    if(r.failed.length){const why=r.failed.map(f=>`${f.name} (${f.why})`).join('; ');
+      show($('restMsg'),'bad',`${r.done.length?'Restored: '+r.done.join(', ')+'. ':''}Not restored: ${why}. An app that failed may be part restored, so restore it again once the problem is fixed.`)}
+    else{show($('restMsg'),'ok',`Restored ${r.done.join(', ')}. Open each app as usual.`);resetRestore()}}
+  catch(e){show($('restMsg'),'bad',e&&e.wrongPass?e.message:'The backup could not be restored: '+((e&&e.message)||e));if(e&&e.wrongPass)$('rp').focus()}
+  finally{busy=false;b.disabled=false;progress($('restProg'),null);await refresh()}});
+
+if(!canLock)$('passBox').hidden=true;
+refresh();
+window.backupCard={scan,build,openBackup,restore,appOfKey,APPS,NEVER};
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+})();
+</script>
+</body>
+</html>

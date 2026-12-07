@@ -15,6 +15,17 @@ const MAKE_JPEGS=async ({shots,slateFor})=>{
     const j=new Uint8Array(u8.length+seg.length);j.set(u8.subarray(0,2));j.set(seg,2);j.set(u8.subarray(2),2+seg.length);
     let bin='';for(let i=0;i<j.length;i++)bin+=String.fromCharCode(j[i]);out.push({name:s.name+'.JPG',b64:btoa(bin)})}
   return out};
+const {BACKUP_SEED,BACKUP_DIGEST,NOT_COPIED}=require('./backup-data');
+// "Old device": Photo Card with a case of two photos, plus the seeded data; returns the page, on /backup/
+async function backupOldDevice(){
+  const pg=await page('/photo-card/');
+  await pg.click('#newCase');await pg.fill('#cName','Backup case');await pg.click('#cSave');await pg.waitForSelector('#dSlate[open]');const c=(await pg.evaluate(()=>photoCard.cases()))[0];await pg.click('#slClose');
+  const files=await pg.evaluate(MAKE_JPEGS,{shots:[{name:'IMG_0001',dt:'2026:12:01 10:00:00',slate:'A',stage:'pre'},{name:'IMG_0002',dt:'2026:12:01 10:00:20'},{name:'IMG_0003',dt:'2026:12:01 10:00:40',col:'#8c8'}],slateFor:{A:c}});
+  await pg.setInputFiles('#fileIn',files.map(f=>({name:f.name,mimeType:'image/jpeg',buffer:Buffer.from(f.b64,'base64')})));await pg.waitForSelector('#impReview:not([hidden])',{timeout:20000});
+  await pg.click('#impSave');await pg.waitForFunction(()=>!document.getElementById('dImp').open,null,{timeout:15000});await pg.waitForTimeout(300);
+  await pg.evaluate(BACKUP_SEED);await pg.goto(BASE+'/backup/');await pg.waitForSelector('#saveBox:not([hidden])');return pg}
+async function backupSave(pg){const dl=pg.waitForEvent('download');await pg.click('#saveBtn');const d=await dl;await pg.waitForSelector('#saveMsg.ok');return {name:d.suggestedFilename(),path:await d.path()}}
+async function backupRestore(pg,file,pass){await pg.setInputFiles('#fileIn',file);await pg.waitForSelector('#restBox:not([hidden])');if(pass!==undefined)await pg.fill('#rp',pass)}
 run({name:'Landing page',fn:async()=>{
   await test('shows all fifteen apps and a sign-out link',async()=>{const pg=await page('/');
     const hrefs=await pg.$$eval('a.app',a=>a.map(x=>x.getAttribute('href')));for(const h of ['/notile/','/dictate/','/snip-card/','/notile/chart/','/letter-card/','/trauma-card/','/set-app/','/chrome-card/','/ortho-card/','/scan-card/','/dentmat/','/dentalaudit/','/smile-card/','/implantref/','/guide-card/'])expect(hrefs.includes(h),'missing '+h);
@@ -211,6 +222,85 @@ run({name:'Landing page',fn:async()=>{
     expect(r.second['image.canon'].includes('IMG_0011.JPG'),'a photo after one with no preview yet should wait');
     expect(r.caseFolders.length===2,'case folders made twice: '+r.caseFolders.join(', '));expect(r.thumbsSecond===1,'previews read again: '+r.thumbsSecond);
     expect(/^Filed 3 photos into 2 cases \(2 slates found\)/.test(r.runs[0]),'summary: '+r.runs[0]);await noErrors(pg)});
+  await test('Backup saves everything the apps keep on a device into one file and restores it on another, leaving out what clears itself',async()=>{
+    const old=await backupOldDevice();
+    const rows=await old.$$eval('#appList .item b',a=>a.map(x=>x.textContent));
+    for(const n of ['Notile','Letter Card','Task Card','Dictate','Guide Card','DentalAudit','Smile Card','Photo Card','Scan Card','Tray Card','Appearance','Other'])expect(rows.includes(n),'no row for '+n+': '+rows.join(', '));
+    expect(!rows.includes('Wax Card')&&!rows.includes('DentMat'),'rows shown for apps with nothing saved: '+rows.join(', '));
+    expect(/zz\.future/.test(await old.innerText('#appList')),'an unrecognised key should be listed under Other');
+    const before=await old.evaluate(BACKUP_DIGEST),f=await backupSave(old);
+    expect(/^Notile-backup-\d{4}-\d\d-\d\d\.notilebackup$/.test(f.name),'file name: '+f.name);
+    expect(/Last backup saved from this device/.test(await old.innerText('#lastMsg')),'last backup date not shown');
+    const lp=await old.context().newPage();await lp.goto(BASE+'/');await lp.waitForTimeout(300);expect(/Back up or restore this device \(last backup \d+ \w+ \d{4}\)/.test(await lp.innerText('.signout')),'launcher should say when this device was last backed up: '+await lp.innerText('.signout'));await lp.close();
+    // "new device": a fresh browser with nothing saved
+    const pg=await page('/');expect(!/last backup/.test(await pg.innerText('.signout')),'a device never backed up should not show a last backup date');await pg.goto(BASE+'/backup/');await pg.waitForTimeout(500);
+    expect(/Nothing is saved on this device yet/.test(await pg.innerText('#scanMsg')),'empty device message missing');
+    await backupRestore(pg,f.path);expect(/Backup made on .* from localhost:\d+: 12 apps/.test(await pg.innerText('#restInfo')),'backup summary: '+await pg.innerText('#restInfo'));
+    expect((await pg.$$eval('#restList .item b',a=>a.map(x=>x.textContent))).join()==='Notile,Letter Card,Task Card,Dictate,Guide Card,DentalAudit,Smile Card,Photo Card,Scan Card,Tray Card,Appearance,Other','apps in the backup listed out of order');
+    await pg.click('#restBtn');expect(/Press again to replace what these 12 apps have saved here/.test(await pg.innerText('#restBtn')),'restore should ask to be pressed again');
+    expect(Object.keys((await pg.evaluate(BACKUP_DIGEST)).ls).length===0,'something was restored before the second press');
+    await pg.click('#restBtn');await pg.waitForSelector('#restMsg.ok',{timeout:20000});
+    const after=await pg.evaluate(BACKUP_DIGEST);
+    for(const k of Object.keys(before.ls)){if(NOT_COPIED.includes(k))expect(!(k in after.ls),k+' should never be copied');else expect(after.ls[k]===before.ls[k],'setting not restored: '+k)}
+    for(const name of ['notile-suite','traycard','smilecard','notile-photo-card']){const a=before.idb[name],b=after.idb[name];expect(b&&b.version===a.version,name+' database missing after restore');
+      for(const s of Object.keys(a.stores)){if(name==='notile-photo-card'&&s==='kv')continue;expect(JSON.stringify(b.stores[s])===JSON.stringify(a.stores[s]),name+' / '+s+' differs after restore: '+JSON.stringify(b.stores[s]).slice(0,300))}}
+    expect(before.idb.smilecard.stores.cases.recs[0][1].pts.startsWith('Float32Array:3:')&&before.idb.smilecard.stores.cases.recs[0][1].made==='date:1764500000000','test data not as expected');
+    // the apps themselves read the restored data: Photo Card shows the case with its photos, and the private tiles are back
+    await pg.goto(BASE+'/photo-card/');await pg.waitForTimeout(500);const ps=await pg.evaluate(()=>photoCard.photos());expect(ps.length===2&&ps.every(p=>p.orig!==false),'Photo Card photos after restore: '+ps.length);
+    await pg.click('[data-case]');await pg.waitForFunction(()=>[...document.querySelectorAll('#photoGroups .ph img')].length===2&&[...document.querySelectorAll('#photoGroups .ph img')].every(i=>i.naturalWidth>0),null,{timeout:8000});
+    await pg.click('#photoGroups .ph >> nth=0');await pg.waitForSelector('#dView[open]');const dl=pg.waitForEvent('download');await pg.click('#vDown');
+    expect(require('fs').statSync(await (await dl).path()).size===ps.slice().sort((a,b)=>a.taken-b.taken)[0].size,'the restored original is not the file that was imported');await pg.click('#vClose');
+    await pg.goto(BASE+'/');await pg.waitForTimeout(300);expect(await pg.locator('a.app[href="/task-card/"]').count()===1&&await pg.locator('a.app[href="/photo-card/"]').count()===1,'private tiles not back after restore');
+    expect(/1 letter to do/.test(await pg.locator('a.app[href="/task-card/"]').innerText()),'Task Card tile after restore: '+await pg.locator('a.app[href="/task-card/"]').innerText());
+    await Promise.all([pg.waitForURL(BASE+'/backup/'),pg.click('.signout a[href="/backup/"]')]);await Promise.all([pg.waitForURL(BASE+'/'),pg.click('header a.brand')]);
+    await noErrors(old);await noErrors(pg)});
+  await test('A backup locked with a passphrase cannot be read or restored without it',async()=>{
+    const old=await backupOldDevice();await old.click('#passBox summary');await old.fill('#p1','correct horse battery');await old.fill('#p2','correct horse batery');await old.click('#saveBtn');
+    expect(/not the same/.test(await old.innerText('#saveMsg')),'mismatched passphrases accepted');await old.fill('#p2','correct horse battery');
+    const before=await old.evaluate(BACKUP_DIGEST),f=await backupSave(old);expect(/locked with your passphrase/.test(await old.innerText('#saveMsg')),'save message should say it is locked');
+    const raw=require('fs').readFileSync(f.path).toString('latin1');expect(!raw.includes('Rubber dam')&&!raw.includes('A Clinician')&&!raw.includes('upper.stl')&&raw.includes('notile-suite-backup'),'the locked file can be read without the passphrase');
+    const pg=await page('/backup/');await backupRestore(pg,f.path,'wrong passphrase');expect(/locked with a passphrase/.test(await pg.innerText('#restInfo')),'restore should say the backup is locked');
+    await pg.click('#restBtn');await pg.click('#restBtn');await pg.waitForSelector('#restMsg.bad');expect(/does not open this backup/.test(await pg.innerText('#restMsg')),'wrong passphrase message: '+await pg.innerText('#restMsg'));
+    expect(Object.keys((await pg.evaluate(BACKUP_DIGEST)).ls).length===0,'data restored with the wrong passphrase');
+    await pg.fill('#rp','correct horse battery');await pg.click('#restBtn');await pg.click('#restBtn');await pg.waitForSelector('#restMsg.ok',{timeout:30000});const after=await pg.evaluate(BACKUP_DIGEST);
+    expect(after.ls['dentalaudit.v1']===before.ls['dentalaudit.v1']&&JSON.stringify(after.idb.smilecard.stores)===JSON.stringify(before.idb.smilecard.stores)&&JSON.stringify(after.idb.traycard.stores)===JSON.stringify(before.idb.traycard.stores)
+      &&JSON.stringify(after.idb['notile-photo-card'].stores.orig)===JSON.stringify(before.idb['notile-photo-card'].stores.orig),'locked backup did not restore the same data');
+    await noErrors(old);await noErrors(pg)});
+  await test('Restoring chosen apps replaces only those apps, and a backup without full-size originals leaves Photo Card with screen copies',async()=>{
+    const old=await backupOldDevice();await old.uncheck('#appList input[data-origs]');expect(/about/.test(await old.innerText('#total')),'total not shown');const f=await backupSave(old);
+    // a device that already has its own Task Card list, Guide Card pins and Photo Card library (with originals)
+    const pg=await backupOldDevice();await pg.evaluate(()=>{localStorage.setItem('notile:taskCard:v1','{"letters":[],"misc":[{"id":"z","text":"Mine","done":false}]}');localStorage.setItem('notile:taskCard:iosTip','1');localStorage.setItem('guidecard:pins','["mine"]')});
+    await pg.reload();await pg.waitForSelector('#saveBox:not([hidden])');await backupRestore(pg,f.path);
+    expect(/On this device now: \d+ settings?/.test(await pg.innerText('#restList')),'the restore list should say what is on this device now');
+    await pg.$$eval('#restList input[data-rapp]',a=>a.forEach(c=>{if(!['task-card','photo-card'].includes(c.dataset.rapp)){c.checked=false;c.dispatchEvent(new Event('change',{bubbles:true}))}}));
+    await pg.click('#restBtn');expect(/these 2 apps/.test(await pg.innerText('#restBtn')),'press-again label: '+await pg.innerText('#restBtn'));await pg.click('#restBtn');await pg.waitForSelector('#restMsg.ok',{timeout:20000});
+    const st=await pg.evaluate(()=>({task:localStorage.getItem('notile:taskCard:v1'),tip:localStorage.getItem('notile:taskCard:iosTip'),pins:localStorage.getItem('guidecard:pins')}));
+    expect(/Order burs/.test(st.task)&&st.tip===null,'Task Card not replaced by the backup: '+st.task+' / '+st.tip);expect(st.pins==='["mine"]','Guide Card was changed though it was not ticked');
+    const d=await pg.evaluate(BACKUP_DIGEST);expect(d.idb['notile-photo-card'].stores.orig.recs.length===0&&d.idb['notile-photo-card'].stores.disp.recs.length===2,'originals should be gone and screen copies kept');
+    await pg.goto(BASE+'/photo-card/');await pg.waitForTimeout(500);expect((await pg.evaluate(()=>photoCard.photos())).every(p=>p.orig===false),'photos should be marked as screen copies');
+    await pg.click('[data-case]');await pg.click('#photoGroups .ph >> nth=0');await pg.waitForSelector('#dView[open]');expect(/Screen copy on this device/.test(await pg.innerText('#vInfo')),'viewer should say only the screen copy is here');
+    await noErrors(old);await noErrors(pg)});
+  await test('On an iPhone the finished backup waits for a tap and then goes to the share sheet, or downloads where there is none',async()=>{
+    const pg=await page('/backup/',{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',viewport:{width:390,height:844}});
+    await pg.evaluate(()=>localStorage.setItem('guidecard:pins','["bsp"]'));await pg.reload();await pg.waitForSelector('#saveBox:not([hidden])');
+    await pg.evaluate(()=>{window.__shared=[];window.__cancel=true;navigator.canShare=d=>!!(d&&d.files&&d.files.length);
+      navigator.share=async d=>{if(window.__cancel){const e=new Error('cancelled');e.name='AbortError';throw e}window.__shared.push(d.files[0].name+':'+d.files[0].size)}});
+    await pg.click('#saveBtn');await pg.waitForSelector('#keepRow:not([hidden])');expect(/The backup is ready/.test(await pg.innerText('#saveMsg')),'ready message: '+await pg.innerText('#saveMsg'));
+    expect(await pg.evaluate(()=>localStorage.getItem('notile:backup:last'))===null,'counted as saved before it was handed over');
+    await pg.click('#keepBtn');await pg.waitForSelector('#saveMsg.note');expect(/has not been saved yet/.test(await pg.innerText('#saveMsg'))&&await pg.isVisible('#keepBtn'),'cancelling the share sheet should leave the file waiting');
+    await pg.evaluate(()=>{window.__cancel=false});await pg.click('#keepBtn');await pg.waitForSelector('#saveMsg.ok');
+    const shared=await pg.evaluate(()=>window.__shared);expect(shared.length===1&&/^Notile-backup-\d{4}-\d\d-\d\d\.notilebackup:\d+$/.test(shared[0]),'share sheet was not given the backup file: '+shared.join());
+    expect(await pg.evaluate(()=>localStorage.getItem('notile:backup:last'))!==null&&await pg.isHidden('#keepRow'),'not marked as saved after sharing');
+    await pg.evaluate(()=>{navigator.share=undefined;navigator.canShare=undefined});await pg.click('#saveBtn');await pg.waitForSelector('#keepRow:not([hidden])');
+    const dl=pg.waitForEvent('download');await pg.click('#keepBtn');expect(/\.notilebackup$/.test((await dl).suggestedFilename()),'no download where there is no share sheet');await noErrors(pg)});
+  await test('Backup recognises everything the apps on this site save when they are opened, and refuses a file that is not a backup',async()=>{
+    const pg=await page('/task-card/');
+    for(const p of ['/photo-card/','/letter-card/','/trauma-card/','/guide-card/','/dictate/','/snip-card/','/smile-card/','/dentmat/','/implantref/','/dentalaudit/','/scan-card/','/tray-card/','/wax-card/','/']){await pg.goto(BASE+p);await pg.waitForTimeout(500)}
+    await pg.goto(BASE+'/backup/');await pg.waitForTimeout(600);
+    const other=await pg.evaluate(async()=>{const o=(await backupCard.scan()).get('other');return o?o.keys.concat(o.dbs):[]});
+    expect(other.length===0,'saved by an app but not listed in the Backup page (add it to APPS or NEVER in backup/index.html): '+other.join(', '));
+    await pg.setInputFiles('#fileIn',{name:'holiday.zip',mimeType:'application/zip',buffer:Buffer.from('PK\u0005\u0006'+'\u0000'.repeat(18),'latin1')});await pg.waitForSelector('#restMsg.bad');
+    expect(/is not a Notile backup/.test(await pg.innerText('#restMsg'))&&await pg.isHidden('#restBox'),'a file that is not a backup was accepted');});
   await test('DentMat opens with its catalogue, no errors, and its logo returns to the launcher',async()=>{const pg=await page('/dentmat/');
     await pg.waitForFunction(()=>window.DentMat&&DentMat.products.length>0,null,{timeout:15000});
     const n=await pg.evaluate(()=>DentMat.products.length);expect(n>=80,'only '+n+' products');
