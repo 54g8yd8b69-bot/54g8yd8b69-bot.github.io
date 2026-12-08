@@ -338,6 +338,11 @@ run({name:'Landing page',fn:async()=>{
     await pg.evaluate(()=>{location.hash='filling'});
     await pg.waitForFunction(()=>document.querySelector('.stage-msg')||(__dvc.viewer.getState().scene&&document.querySelector('.stage canvas')),null,{timeout:90000});
     expect(await pg.locator('.chapter').count()>=5,'chapters not listed');
+    // a tooth can be chosen: a link to another tooth opens on it, and the choice is kept for this tab only
+    await pg.evaluate(()=>{location.hash='crown/UL4'});
+    await pg.waitForFunction(()=>document.querySelector('.stage-msg')||document.querySelector('.tp-open span')?.textContent==='UL4',null,{timeout:90000});
+    if(!await pg.$('.stage-msg')){expect(/upper left first premolar/.test(await pg.textContent('.stage-note')),'tooth note not renamed');
+      expect(await pg.evaluate(()=>!!sessionStorage.getItem('dvc.teeth')&&!localStorage.getItem('dvc.teeth')),'tooth choice must be kept in sessionStorage only')}
     // what it remembers is kept on this device under dvc. names only, which the backup page knows about
     await pg.evaluate(()=>{location.hash='home'});await pg.waitForSelector('a.suite-home');
     const keys=await pg.evaluate(()=>Object.keys(localStorage));expect(keys.length>0&&keys.every(k=>k.startsWith('dvc.')),'unexpected storage names: '+keys.join());
