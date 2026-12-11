@@ -3,7 +3,7 @@
 // Fills this browser with data the way the apps would: settings for several apps, items that must never be copied,
 // and three databases holding a file, a scan (ArrayBuffer), a photo, a date, typed arrays, a Map and a Set.
 const BACKUP_SEED=async()=>{
-  const ls={notileUserTemplates_v1:'[{"id":"u1","name":"My template"}]',notileCustom_v1:'{"exam":{"x":1}}',chairsideClinician_v1:'{"clinic":"Restorative"}',
+  const ls={notileUserTemplates_v1:'[{"id":"u1","name":"My template"}]',notileCustom_v1:'{"exam":{"x":1}}',notileLists_v1:'{"nurses":["Jo"]}',chairsideClinician_v1:'{"clinic":"Restorative"}',
     chairsideDrafts_v2:'{"p1":{"note":"a draft that clears itself"}}','notile:inbox':'[{"t":"BSP"}]','notile:letterHandoff':'{"text":"x"}',
     'notile:taskCard:v1':JSON.stringify({letters:[{id:'a',clinic:'B Burns Treatment',date:'2026-12-01',ref:'AB12',status:'todo',due:'2026-12-08'}],misc:[{id:'m',text:'Order burs',done:false}]}),
     'notile:taskCard:seen':'1',letterCard_settings_v1:'{"name":"A Clinician","grade":"Dental Core Trainee"}','guidecard:pins':'["bsp","iotn"]',
