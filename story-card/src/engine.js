@@ -91,11 +91,16 @@ function fixNormals(geo){geo.computeVertexNormals();const nr=geo.attributes.norm
 const ENAMEL=[1,.985,.94],BROWN=[.62,.4,.24],DENT=[1,.9,.66];
 function ToothMesh(dynamic){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(new Float32Array(GRID.n*3),3));geo.setAttribute('color',new T.BufferAttribute(new Float32Array(GRID.n*3),3));geo.setIndex(GRID.idx);
   this.geo=geo;this.mat=new T.MeshToonMaterial({color:0xffffff,gradientMap:GRAD,vertexColors:true});this.mesh=part(geo,this.mat,{ol:.04});this.key='';this.update({})}
-ToothMesh.prototype.update=function(o){const k=[o.cav||0,o.stain||0,o.dent||0].map(v=>v.toFixed(3)).join();if(k===this.key)return;this.key=k;
-  const p=this.geo.attributes.position,c=this.geo.attributes.color,d=GRID.dirs,st=o.stain||0,dn=o.dent||0;
-  for(let i=0;i<GRID.n;i++){toothEval(d[i*3],d[i*3+1],d[i*3+2],o);p.setXYZ(i,E.x,E.y,E.z);const a=E.stain*st,b=E.stain*dn*(1-st),g=E.gr*E.gr;
-    c.setXYZ(i,(ENAMEL[0]+(BROWN[0]-ENAMEL[0])*a+(DENT[0]-ENAMEL[0])*b)*(1-.2*g),(ENAMEL[1]+(BROWN[1]-ENAMEL[1])*a+(DENT[1]-ENAMEL[1])*b)*(1-.28*g),(ENAMEL[2]+(BROWN[2]-ENAMEL[2])*a+(DENT[2]-ENAMEL[2])*b)*(1-.4*g))}
+const BLACK=[.16,.14,.18],PULP=[1,.5,.6];
+ToothMesh.prototype.update=function(o){const k=[o.cav||0,o.stain||0,o.dent||0,o.pulp||0,o.black||0].map(v=>v.toFixed(3)).join();if(k===this.key)return;this.key=k;
+  const p=this.geo.attributes.position,c=this.geo.attributes.color,d=GRID.dirs,st=o.stain||0,dn=o.dent||0,bl=o.black||0,pu=o.cav?(o.pulp||0):0,col=[0,0,0];
+  for(let i=0;i<GRID.n;i++){toothEval(d[i*3],d[i*3+1],d[i*3+2],o);p.setXYZ(i,E.x,E.y,E.z);const a=E.stain*st,b=E.stain*dn*(1-st),g=E.gr*E.gr,q=pu*Math.exp(-E.rr*E.rr/.085)*E.top;
+    for(let j=0;j<3;j++){const dark=BROWN[j]+(BLACK[j]-BROWN[j])*bl;let v=ENAMEL[j]+(dark-ENAMEL[j])*a+(DENT[j]-ENAMEL[j])*b;v*=1-[.2,.28,.4][j]*g;col[j]=v+(PULP[j]-v)*q}c.setXYZ(i,col[0],col[1],col[2])}
   p.needsUpdate=c.needsUpdate=true;fixNormals(this.geo);this.geo.computeBoundingSphere()};
+/* an upper front tooth, hanging down from the gum */
+function incisorGeo(){const geo=new T.BufferGeometry(),pos=new Float32Array(GRID.n*3),d=GRID.dirs,n=3;
+  for(let i=0;i<GRID.n;i++){const dx=d[i*3],dy=d[i*3+1],dz=d[i*3+2],r=1/Math.pow(Math.pow(Math.abs(dx),n)+Math.pow(Math.abs(dy),n)+Math.pow(Math.abs(dz),n),1/n);let x=dx*r*.62,y=dy*r*1.05,z=dz*r*.32;x*=1-.2*ease(0,1.05,y);z*=.5+.5*ease(-1.05,.2,y);pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z}
+  geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setIndex(GRID.idx);fixNormals(geo);return geo}
 /* a liquid or filling that sits in the grooves or the hole of the tooth */
 function FillMesh(){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(new Float32Array(GRID.n*3),3));geo.setAttribute('color',new T.BufferAttribute(new Float32Array(GRID.n*3),3));geo.setIndex(GRID.idx);this.geo=geo;this.mat=new T.MeshToonMaterial({color:0xffffff,gradientMap:GRAD,vertexColors:true});this.mesh=new T.Mesh(geo,this.mat);this.key=''}
 FillMesh.prototype.update=function(o,level,R,capIntact,col,rim){const k=[o.cav||0,level,R,capIntact?1:0,col[2],rim[2]].map(v=>(+v).toFixed(3)).join();if(k===this.key)return;this.key=k;const p=this.geo.attributes.position,c=this.geo.attributes.color,d=GRID.dirs;
@@ -130,7 +135,7 @@ function mkBug(col){const g=new T.Group();part(ell(.17,.15,.16),col,{ol:.025,to:
 
 /* ---------- mouth close-up set ---------- */
 function ToothSet(){const g=new T.Group(),me={g};
-  part(ell(4.4,1.05,1.55),0xF58FA6,{p:[0,-1.52,0],to:g});
+  me.gum=part(ell(4.4,1.05,1.55),0xF58FA6,{p:[0,-1.52,0],to:g});const gumMat=me.gum.material,stone=toon(0xFFE9B0);
   const collarMat=new T.MeshToonMaterial({color:0xFFA9BC,gradientMap:GRAD});
   const xs=[-2.03,0,2.03];me.teeth=[];me.tints=[];me.cols=[];
   xs.forEach((x,i)=>{const tm=new ToothMesh();tm.mesh.position.set(x,i===1?0:-.06,0);if(i!==1)tm.mesh.scale.setScalar(.95);g.add(tm.mesh);me.teeth.push(tm);
@@ -148,7 +153,23 @@ function ToothSet(){const g=new T.Group(),me={g};
   const capG=new T.Group();part(new T.ConeGeometry(.62,1.05,24),0x7FA8F5,{p:[0,.5,0],to:capG});part(new T.TorusGeometry(.6,.13,10,28),0xffffff,{r:[PI/2,0,0],to:capG,ol:.03});part(ell(.16,.16,.16),0xffffff,{p:[0,1.05,0],to:capG,ol:.03});capG.position.set(.1,1.0,0);capG.rotation.z=-.3;g.add(capG);me.cap=capG;
   me.rolls=[0,1].map(()=>part(cap(.22,1.5),0xFFFDF6,{r:[0,0,PI/2],to:g}));
   me.crumbs=[[.0,.2],[-.3,.0],[.34,.02],[.02,-.3],[-.02,.52]].map(([x,z],i)=>part(ell(.07,.05,.06),0xD99A4E,{p:[x,.84,z],r:[0,i,0],ol:.02,to:hero.mesh}));
-  me.reset=()=>{g.visible=false;me.state={cav:0,stain:0,dent:0};me.expr='happy';me.fill.mesh.visible=false;me.crown.visible=false;me.glue.visible=false;me.ring.visible=false;me.cap.visible=false;
+  /* upper front teeth for the injured-tooth story: four incisors, with a wire-and-blob splint */
+  const F=new T.Group();g.add(F);const fr={g:F,teeth:[],blobs:[]};me.front=fr;part(ell(4.4,1.05,1.55),0xF58FA6,{p:[0,2.15,0],to:F});const ig=incisorGeo();
+  [-1.95,-.66,.66,1.95].forEach((x,i)=>{const lat=i===0||i===3,m=part(ig,toon(0xFFFBF0),{ol:.04,p:[x,lat?.18:0,0],to:F});if(lat)m.scale.setScalar(.84);m.userData.home=[x,lat?.18:0];fr.teeth.push(m);
+    const col=new T.Mesh(new T.TorusGeometry(lat?.5:.6,.16,10,30),toon(0xFFA9BC));col.rotation.x=PI/2;col.scale.set(1,.6,1);col.position.set(x,1.12,0);F.add(col);
+    fr.blobs.push(part(ell(.2,.16,.1),0xffffff,{ol:.025,p:[x,.12,.34],to:F}))});
+  fr.face=mkFace();fr.face.scale.setScalar(.72);fr.face.position.set(0,.42,.33);fr.teeth[1].add(fr.face);
+  fr.wire=part(new T.TubeGeometry(new T.CatmullRomCurve3([[-2.3,.14,.4],[-1.2,.1,.45],[0,.09,.47],[1.2,.1,.45],[2.3,.14,.4]].map(q=>new T.Vector3(q[0],q[1],q[2]))),30,.04,8),silver(),{ol:.02,to:F});
+  fr.shift=k=>{const h=fr.teeth[1];h.position.set(h.userData.home[0]+.07*k,h.userData.home[1]-.32*k,.14*k);h.rotation.z=.17*k};
+  fr.splint=(a,w)=>{fr.blobs.forEach((b,i)=>{const q=pop(i*.2,i*.2+.35,a*1.4);b.visible=q>0;b.scale.setScalar(Math.max(.01,q))});fr.wire.visible=w>0;fr.wire.scale.set(Math.max(.01,w),1,1)};
+  me.frontMode=()=>{F.visible=true;me.gum.visible=false;me.teeth.forEach(t=>t.mesh.visible=false);me.cols.forEach(c=>c.visible=false)};
+  /* rubber dam: a clip round the tooth and a stretchy sheet that only the middle tooth pokes through */
+  me.sheet=part(ell(4.7,.09,2.8),0x4FB3DE,{ol:.03,to:g});me.clamp=new T.Group();g.add(me.clamp);part(new T.TorusGeometry(1.04,.08,8,30,PI),silver(),{r:[-PI/2,0,0],ol:.03,to:me.clamp});for(const q of[-1,1])part(ell(.15,.2,.36),silver(),{p:[q*1.04,-.08,.1],ol:.03,to:me.clamp});
+  me.damAt=(c,sh)=>{me.clamp.visible=c>0;me.clamp.position.y=lerp(3.6,-.2,Math.min(1,c));me.sheet.visible=sh>0;if(sh>0){me.sheet.position.y=lerp(1.8,-.32,Math.min(1,sh));[0,2].forEach(i=>{me.teeth[i].mesh.visible=false;me.cols[i].visible=false})}};
+  /* impression: a tray of putty that comes down over the teeth; and the plaster model made from it */
+  me.putty=new T.Group();g.add(me.putty);part(ell(3.55,.5,1.6),0x5AA9FF,{p:[0,.42,0],to:me.putty});part(ell(3.35,.75,1.42),0xFF9CC2,{to:me.putty});
+  me.model=()=>{me.gum.material=stone;me.cols.forEach(c=>c.material=stone);me.teeth.forEach(t=>t.mat.color.setRGB(1,.92,.7));me.face.visible=false};
+  me.reset=()=>{g.visible=false;me.state={cav:0,stain:0,dent:0};F.visible=false;fr.shift(0);fr.splint(0,0);fr.face.visible=true;me.gum.visible=true;me.gum.material=gumMat;me.cols.forEach((c,i)=>{c.visible=true;c.material=i===1?collarMat:toon(0xFFA9BC)});me.sheet.visible=false;me.clamp.visible=false;me.putty.visible=false;me.expr='happy';me.fill.mesh.visible=false;me.crown.visible=false;me.glue.visible=false;me.ring.visible=false;me.cap.visible=false;
     me.bugs.forEach(b=>{b.visible=false;b.rotation.set(0,0,0)});me.seps.forEach(b=>{b.visible=false;b.scale.setScalar(1);b.rotation.set(0,PI/2,0);b.position.set(b.userData.x,.28,0);b.floss.forEach(f=>f.visible=false)});me.gap(0);me.sick=[0,0,0];[0,2].forEach(i=>{const tm=me.teeth[i].mesh;tm.position.y=-.06;tm.rotation.set(0,0,0);tm.scale.setScalar(.95);tm.visible=true});me.rolls.forEach(b=>{b.visible=false;b.rotation.set(0,0,PI/2);b.scale.setScalar(1)});me.crumbs.forEach(b=>{b.visible=false;b.scale.setScalar(1)});me.cap.scale.setScalar(1);me.ring.scale.setScalar(1);
     me.teeth.forEach(t=>t.mat.color.setRGB(1,1,1));me.collar.color.setHex(0xFFA9BC);hero.mesh.visible=true;hero.mesh.position.set(0,0,0);hero.mesh.rotation.set(0,0,0);hero.mesh.scale.setScalar(1);me.face.position.set(0,-.02,.93);me.face.visible=true};
   /* the little space the separators leave on each side of the tooth */
@@ -159,9 +180,9 @@ function ToothSet(){const g=new T.Group(),me={g};
   /* one separator coming out a few days later */
   me.sepOut=(i,k,t)=>{const b=me.seps[i];b.visible=k<1;const up=ease(.25,1,k);b.position.y=.28+Math.sin(Math.min(k,.25)/.25*PI)*.06+up*3.4;b.rotation.set(0,PI/2,up*5*(i?1:-1));b.position.x=b.userData.x*(1+.1*up)};
   /* plain: the older guides draw the tooth without a face, sugar bugs or nightcap */
-  me.apply=t=>{if(me.plain){me.face.visible=false;me.cap.visible=false;me.bugs.forEach(b=>b.visible=false)}hero.update(me.state);[0,2].forEach(i=>me.teeth[i].update(me.sick[i]?{cav:1,stain:1}:{}));me.face.set(me.expr,t)};
+  me.apply=t=>{if(me.plain){me.face.visible=false;fr.face.visible=false;me.cap.visible=false;me.bugs.forEach(b=>b.visible=false)}if(F.visible)fr.face.set(me.expr,t);hero.update(me.state);[0,2].forEach(i=>me.teeth[i].update(me.sick[i]?{cav:1,stain:1}:{}));me.face.set(me.expr,t)};
   /* kind: etch (blue gel), seal (white coat), filling (white, in the hole) */
-  me.fillTo=(kind,level)=>{const f=me.fill;f.mesh.visible=true;if(kind==='filling')f.update(me.state,level,.62,true,[1,1,1],[.78,.84,.93]);else if(kind==='etch')f.update(me.state,level,.8,false,[.38,.68,1],[.25,.52,.92]);else f.update(me.state,level,.8,false,[.84,.93,1],[.42,.66,.93])};
+  me.fillTo=(kind,level)=>{const f=me.fill;f.mesh.visible=true;if(kind==='medicine')f.update(me.state,level,.62,true,[.97,.95,.86],[.8,.76,.62]);else if(kind==='sdf')f.update(me.state,level,.62,true,[.62,.82,1],[.4,.62,.95]);else if(kind==='filling')f.update(me.state,level,.62,true,[1,1,1],[.78,.84,.93]);else if(kind==='etch')f.update(me.state,level,.8,false,[.38,.68,1],[.25,.52,.92]);else f.update(me.state,level,.8,false,[.84,.93,1],[.42,.66,.93])};
   me.crownAt=(y,o)=>{o=o||{};const c=me.crown;c.visible=true;c.position.set(o.x||0,y,0);c.rotation.set(o.rx||0,0,o.rz||0);c.scale.setScalar(o.s||1);me.glue.visible=!!o.glue;if(y<.6&&!o.rx&&(o.s||1)>=1)me.bugs.forEach(b=>b.visible=false);if(o.glue)me.glue.scale.set(o.glue,1,o.glue);if(y<.3&&!o.rx){me.face.position.z=.93+.11*(1-y/.3)}};
   me.tint=(i,a)=>{me.teeth[i].mat.color.setRGB(1,lerp(1,.965,a),lerp(1,.76,a))};
   me.blanch=a=>{me.collar.color.setRGB(1,lerp(.66,.9,a),lerp(.74,.92,a))};
@@ -197,6 +218,9 @@ function mkTool(kind){const g=new T.Group();
     part(ell(1.2,.22,.9),0x4DB6AC,{p:[0,-.16,.1],to:top});part(ell(1.32,1.6,.2),0x4DB6AC,{p:[0,1.45,-.78],r:[-.1,0,0],to:top});part(ell(.78,.5,.18),0x7FD1C7,{p:[0,3.05,-.95],to:top});for(const s of[-1,1])part(cap(.1,.9),0xC5CEDB,{p:[s*1.22,.3,.1],r:[PI/2,0,0],to:top})}
   else if(kind==='lamp'){part(cyl(.56,.5,.22,28),0xF3F5F9,{to:g,p:[0,.11,0]});part(cyl(.44,.44,.04,28),flat(0xFFF3B0),{p:[0,-.01,0],ol:0,to:g});part(cap(.08,2.4),0xC5CEDB,{p:[0,1.45,0],to:g})}
   else if(kind==='toothbrush'){part(ell(.15,.3,.14),0xffffff,{to:g,ol:.025});part(ell(.12,.36,.07),0xFF9FBE,{p:[0,0,.15],to:g});part(cap(.075,1.9),0xFF9FBE,{p:[0,1.35,.15],to:g})}
+  else if(kind==='tray'){part(new T.TorusGeometry(.46,.15,10,26,PI),0x5AA9FF,{r:[PI/2,0,0],to:g});part(new T.TorusGeometry(.46,.11,10,26,PI),0xFF9CC2,{r:[PI/2,0,0],p:[0,.09,0],ol:0,to:g});part(cyl(.06,.06,.6,10),0x5AA9FF,{p:[0,0,.78],r:[PI/2,0,0],to:g})}
+  else if(kind==='scanner'){handle(0x5B6B8C,1.6,.13,.7);part(ell(.17,.36,.2),0xF3F5F9,{p:[0,.36,0],to:g});part(ell(.1,.05,.12),flat(0x9FD0FF),{p:[0,.03,0],ol:0,to:g})}
+  else if(kind==='damface'){part(ell(.84,.7,.05),0x4FB3DE,{to:g,ol:.03});const f=part(new T.TorusGeometry(.84,.045,8,34),0x5B6B8C,{p:[0,0,.03],ol:.02,to:g});f.scale.y=.84;part(ell(.1,.13,.08),0xffffff,{p:[0,-.05,.07],ol:.025,to:g})}
   else if(kind==='peg'){part(ell(.18,.11,.15),0x9FB8FF,{to:g,ol:.025});part(ell(.06,.04,.05),flat(0xFF6B6B),{p:[0,.09,.07],ol:0,to:g})}
   else if(kind==='cream'){part(ell(.16,.07,.14),0xffffff,{to:g,ol:.025})}
   else if(kind==='cannula'){part(ell(.18,.09,.16),0xffffff,{to:g,ol:.025});part(cyl(.045,.045,.22,10),0xFF9FBE,{p:[.09,.1,.06],r:[0,0,-.9],ol:.02,to:g})}
@@ -222,6 +246,11 @@ const CRIT={
   lion:{col:0xF7C76B,belly:0xFFF3DC,eye:[.36,.14,.81],mouth:[0,-.47,.93],mw:.85,cheek:[.64,-.2,.62],paw:0xF7C76B},
   monkey:{col:0x9E6E4C,belly:0xF6DDBD,eye:[.3,.16,.92],mouth:[0,-.42,.95],mw:1,cheek:[.6,-.24,.66],paw:0x9E6E4C},
   fox:{col:0xF2894A,belly:0xFFF6EA,eye:[.36,.16,.8],mouth:[0,-.46,.98],mw:.75,cheek:[.7,-.2,.56],paw:0x5A3A2E},
+  cat:{col:0xBFC3D6,belly:0xffffff,eye:[.36,.16,.8],mouth:[0,-.46,.92],mw:.7,cheek:[.68,-.2,.58],paw:0xffffff},
+  mouse:{col:0xD2C0AE,belly:0xFFF5EA,eye:[.34,.14,.82],mouth:[0,-.47,.9],mw:.65,cheek:[.64,-.22,.6],paw:0xFFC9D4},
+  penguin:{col:0x44507A,belly:0xffffff,eye:[.32,.18,.88],mouth:[0,-.3,.95],mw:0,cheek:[.6,-.12,.66],paw:0xFF9F5A},
+  pig:{col:0xFFB9CB,belly:0xFFDCE5,eye:[.38,.22,.79],mouth:[0,-.58,.8],mw:.8,cheek:[.7,-.16,.56],paw:0xF58FA6},
+  frog:{col:0x9BD65A,belly:0xF3F9CC,eye:[.46,.86,.5],mouth:[0,-.26,.87],mw:1.7,cheek:[.68,-.08,.6],paw:0x86C246},
   owl:{col:0xB98558,body:0x4DB6AC,belly:0xE8F8F5,eye:[.36,.12,.93],mouth:[0,-.4,.8],mw:0,cheek:[.7,-.25,.55],paw:0xFF9F5A}
 };
 function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=new T.Group(),c={g,kind,P,root};g.add(root);
@@ -266,6 +295,16 @@ function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=ne
     part(new T.TubeGeometry(new T.CatmullRomCurve3([[0,.5,-.6],[.55,.8,-1.1],[.95,1.5,-1.05],[.8,2.0,-.85],[.5,1.85,-.8]].map(q=>new T.Vector3(q[0],q[1],q[2]))),24,.09,10),P.col,{to:root})}
   else if(K==='fox'){for(const s of[-1,1]){part(new T.ConeGeometry(.3,.66,14),P.col,{p:[s*.6,.98,-.02],r:[0,0,-s*.3],to:H});part(new T.ConeGeometry(.15,.38,12),0x5A3A2E,{p:[s*.6,.98,.12],r:[0,0,-s*.3],ol:0,to:H});part(ell(.44,.36,.3),0xffffff,{p:[s*.46,-.34,.5],ol:.025,to:H})}
     part(ell(.3,.22,.34),0xffffff,{p:[0,-.3,.72],ol:.025,to:H});part(ell(.1,.07,.06),0x4A4560,{p:[0,-.2,1.03],ol:0,to:H});part(ell(.3,.3,.7),P.col,{p:[.25,.75,-1.05],r:[.7,.25,0],to:root});part(ell(.2,.2,.3),0xffffff,{p:[.42,1.2,-1.5],r:[.7,.25,0],to:root})}
+  else if(K==='cat'){for(const s of[-1,1]){part(new T.ConeGeometry(.3,.6,14),P.col,{p:[s*.6,.96,-.02],r:[0,0,-s*.3],to:H});part(new T.ConeGeometry(.15,.34,12),0xFFB3C7,{p:[s*.6,.96,.12],r:[0,0,-s*.3],ol:0,to:H});for(const a of[-.12,.14])part(cap(.012,.46),flat(INK),{p:[s*.7,-.3+a*.5,.7],r:[0,0,PI/2+s*a],ol:0,to:H})}
+    part(ell(.34,.24,.28),0xffffff,{p:[0,-.3,.68],ol:.025,to:H});part(ell(.08,.06,.05),0xFF8FB0,{p:[0,-.19,.95],ol:0,to:H});[[0,.83,.42,0],[-.26,.8,.4,.35],[.26,.8,.4,-.35]].forEach(q=>part(ell(.05,.15,.06),flat(0x8A8FAA),{p:[q[0],q[1],q[2]],r:[-.85,0,q[3]],ol:0,to:H}));
+    part(new T.TubeGeometry(new T.CatmullRomCurve3([[0,.5,-.6],[.5,.7,-1.05],[.85,1.4,-1.0],[.75,2.0,-.85]].map(q=>new T.Vector3(q[0],q[1],q[2]))),20,.11,10),P.col,{to:root})}
+  else if(K==='mouse'){for(const s of[-1,1]){part(ell(.52,.52,.1),P.col,{p:[s*.84,.76,-.1],to:H});part(ell(.36,.36,.05),0xFFC9D4,{p:[s*.84,.76,-.02],ol:0,to:H});for(const a of[-.12,.14])part(cap(.012,.46),flat(INK),{p:[s*.66,-.28+a*.5,.72],r:[0,0,PI/2+s*a],ol:0,to:H})}
+    part(ell(.3,.22,.3),0xFFF5EA,{p:[0,-.28,.7],ol:.025,to:H});part(ell(.08,.06,.05),0xFF8FB0,{p:[0,-.2,.99],ol:0,to:H});part(ell(.06,.09,.04),0xffffff,{p:[0,-.56,.86],ol:.02,to:H});
+    part(new T.TubeGeometry(new T.CatmullRomCurve3([[0,.4,-.6],[.6,.3,-1.1],[1.1,.6,-1.0],[1.3,1.1,-.8]].map(q=>new T.Vector3(q[0],q[1],q[2]))),20,.05,8),0xFFC9D4,{ol:.02,to:root})}
+  else if(K==='penguin'){for(const s of[-1,1])part(ell(.46,.54,.2),0xffffff,{p:[s*.3,.02,.7],ol:0,to:H});part(ell(.5,.36,.2),0xffffff,{p:[0,-.3,.66],ol:0,to:H});part(ell(.18,.1,.24),0xFF9F5A,{p:[0,-.2,.98],ol:.025,to:H})}
+  else if(K==='pig'){for(const s of[-1,1]){part(new T.ConeGeometry(.3,.5,10),P.col,{p:[s*.62,.86,.12],r:[.9,0,-s*.5],to:H});part(ell(.045,.06,.04),flat(0xD9607F),{p:[s*.12,-.2,1.03],ol:0,to:H})}
+    part(ell(.36,.27,.2),0xFF9DB5,{p:[0,-.2,.84],ol:.025,to:H});part(new T.TorusGeometry(.14,.05,8,16),P.paw,{p:[0,.95,-.74],r:[0,PI/2,0],ol:.02,to:root})}
+  else if(K==='frog'){for(const s of[-1,1]){part(ell(.34,.34,.3),P.col,{p:[s*.46,.74,.2],to:H});part(ell(.2,.22,.1),0xffffff,{p:[s*.46,.84,.42],ol:0,to:H});part(ell(.03,.03,.03),flat(0x5E9A2E),{p:[s*.1,.02,.88],ol:0,to:H})}}
   c.eyes=[eye(-1,K==='owl'?1.25:1),eye(1,K==='owl'?1.25:1)];
   c.brows=[-1,1].map(s=>part(cap(.022,.15),k,{p:[s*P.eye[0],P.eye[1]+.24,P.eye[2]+.02],r:[0,0,PI/2-s*.4],ol:0,to:H}));
   c.cheeks=[-1,1].map(s=>part(ell(.15,.1,.06),flat(0xFF9DB5,{transparent:true,opacity:.85}),{p:[s*P.cheek[0],P.cheek[1],P.cheek[2]],r:[0,s*.75,0],ol:0,to:H}));
@@ -289,7 +328,7 @@ function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=ne
   c.reset();return c}
 
 /* ---------- the stage ---------- */
-const CAMS={solo:{p:[0,2.3,11.2],l:[0,1.72,0],f:28},pair:{p:[0,2.35,14.6],l:[0,1.72,0],f:28},close:{p:[0,2.75,7.4],l:[0,2.32,0],f:28},front:{p:[0,3.1,7.5],l:[0,.28,0],f:28},top:{p:[0,5.5,6.3],l:[0,.1,.3],f:27},cover:{p:[1.6,2.7,8.6],l:[0,1.98,0],f:28},bed:{p:[0,3.8,14.4],l:[.15,1.95,0],f:28}};
+const CAMS={solo:{p:[0,2.3,11.2],l:[0,1.72,0],f:28},pair:{p:[0,2.35,14.6],l:[0,1.72,0],f:28},close:{p:[0,2.75,7.4],l:[0,2.32,0],f:28},front:{p:[0,3.1,7.5],l:[0,.28,0],f:28},top:{p:[0,5.5,6.3],l:[0,.1,.3],f:27},cover:{p:[1.6,2.7,8.6],l:[0,1.98,0],f:28},bed:{p:[0,3.8,14.4],l:[.15,1.95,0],f:28},smile:{p:[0,-.4,8.8],l:[0,.5,0],f:28}};
 function Stage(canvas){
   const r=new T.WebGLRenderer({canvas,antialias:true,alpha:true});r.setClearColor(0,0);
   sprites();const scene=new T.Scene(),cam=new T.PerspectiveCamera(28,1,.1,100);

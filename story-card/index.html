@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Story Card</title>
-<meta name="claude:search" content="Story Card is a children's dental storybook app with animated 3D cartoon animals. A dentist and child pick a picture book and turn its pages to see what happens at a first visit, X-rays, numbing, fluoride varnish, fissure sealants, a filling, a Hall crown, a tooth extraction, inhalation sedation (happy air) or a general anaesthetic. Pastel storybook look with animal characters and an owl dentist. Also has balloon breathing and counting practice and a now-and-next plan for the visit. Two shelves: storybooks for under 9s and plainer step-by-step guides for ages 9 to 12. Paediatric dentistry patient education, anxiety reduction, tell-show-do.">
+<meta name="claude:search" content="Story Card is a children's dental storybook app with animated 3D cartoon animals. A dentist and child pick a picture book and turn its pages to see what happens at a first visit, X-rays, numbing, fluoride varnish, fissure sealants, silver diamine fluoride, a filling, rubber dam, pulp treatment, a Hall crown, a tooth extraction, a splint after an injury, impressions, inhalation sedation (happy air) or a general anaesthetic. Pastel storybook look with animal characters and an owl dentist. Also has balloon breathing and counting practice and a now-and-next plan for the visit. Two shelves: storybooks for under 9s and plainer step-by-step guides for ages 9 to 12. Paediatric dentistry patient education, anxiety reduction, tell-show-do.">
 <meta name="description" content="Animated storybooks that show children what happens at the dentist: Hall crown, fissure sealants, fillings, fluoride varnish, happy air and a general anaesthetic.">
 <meta name="theme-color" content="#DDF1EE">
 <meta name="apple-mobile-web-app-title" content="Story Card">
@@ -2715,11 +2715,16 @@ function fixNormals(geo){geo.computeVertexNormals();const nr=geo.attributes.norm
 const ENAMEL=[1,.985,.94],BROWN=[.62,.4,.24],DENT=[1,.9,.66];
 function ToothMesh(dynamic){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(new Float32Array(GRID.n*3),3));geo.setAttribute('color',new T.BufferAttribute(new Float32Array(GRID.n*3),3));geo.setIndex(GRID.idx);
   this.geo=geo;this.mat=new T.MeshToonMaterial({color:0xffffff,gradientMap:GRAD,vertexColors:true});this.mesh=part(geo,this.mat,{ol:.04});this.key='';this.update({})}
-ToothMesh.prototype.update=function(o){const k=[o.cav||0,o.stain||0,o.dent||0].map(v=>v.toFixed(3)).join();if(k===this.key)return;this.key=k;
-  const p=this.geo.attributes.position,c=this.geo.attributes.color,d=GRID.dirs,st=o.stain||0,dn=o.dent||0;
-  for(let i=0;i<GRID.n;i++){toothEval(d[i*3],d[i*3+1],d[i*3+2],o);p.setXYZ(i,E.x,E.y,E.z);const a=E.stain*st,b=E.stain*dn*(1-st),g=E.gr*E.gr;
-    c.setXYZ(i,(ENAMEL[0]+(BROWN[0]-ENAMEL[0])*a+(DENT[0]-ENAMEL[0])*b)*(1-.2*g),(ENAMEL[1]+(BROWN[1]-ENAMEL[1])*a+(DENT[1]-ENAMEL[1])*b)*(1-.28*g),(ENAMEL[2]+(BROWN[2]-ENAMEL[2])*a+(DENT[2]-ENAMEL[2])*b)*(1-.4*g))}
+const BLACK=[.16,.14,.18],PULP=[1,.5,.6];
+ToothMesh.prototype.update=function(o){const k=[o.cav||0,o.stain||0,o.dent||0,o.pulp||0,o.black||0].map(v=>v.toFixed(3)).join();if(k===this.key)return;this.key=k;
+  const p=this.geo.attributes.position,c=this.geo.attributes.color,d=GRID.dirs,st=o.stain||0,dn=o.dent||0,bl=o.black||0,pu=o.cav?(o.pulp||0):0,col=[0,0,0];
+  for(let i=0;i<GRID.n;i++){toothEval(d[i*3],d[i*3+1],d[i*3+2],o);p.setXYZ(i,E.x,E.y,E.z);const a=E.stain*st,b=E.stain*dn*(1-st),g=E.gr*E.gr,q=pu*Math.exp(-E.rr*E.rr/.085)*E.top;
+    for(let j=0;j<3;j++){const dark=BROWN[j]+(BLACK[j]-BROWN[j])*bl;let v=ENAMEL[j]+(dark-ENAMEL[j])*a+(DENT[j]-ENAMEL[j])*b;v*=1-[.2,.28,.4][j]*g;col[j]=v+(PULP[j]-v)*q}c.setXYZ(i,col[0],col[1],col[2])}
   p.needsUpdate=c.needsUpdate=true;fixNormals(this.geo);this.geo.computeBoundingSphere()};
+/* an upper front tooth, hanging down from the gum */
+function incisorGeo(){const geo=new T.BufferGeometry(),pos=new Float32Array(GRID.n*3),d=GRID.dirs,n=3;
+  for(let i=0;i<GRID.n;i++){const dx=d[i*3],dy=d[i*3+1],dz=d[i*3+2],r=1/Math.pow(Math.pow(Math.abs(dx),n)+Math.pow(Math.abs(dy),n)+Math.pow(Math.abs(dz),n),1/n);let x=dx*r*.62,y=dy*r*1.05,z=dz*r*.32;x*=1-.2*ease(0,1.05,y);z*=.5+.5*ease(-1.05,.2,y);pos[i*3]=x;pos[i*3+1]=y;pos[i*3+2]=z}
+  geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setIndex(GRID.idx);fixNormals(geo);return geo}
 /* a liquid or filling that sits in the grooves or the hole of the tooth */
 function FillMesh(){const geo=new T.BufferGeometry();geo.setAttribute('position',new T.BufferAttribute(new Float32Array(GRID.n*3),3));geo.setAttribute('color',new T.BufferAttribute(new Float32Array(GRID.n*3),3));geo.setIndex(GRID.idx);this.geo=geo;this.mat=new T.MeshToonMaterial({color:0xffffff,gradientMap:GRAD,vertexColors:true});this.mesh=new T.Mesh(geo,this.mat);this.key=''}
 FillMesh.prototype.update=function(o,level,R,capIntact,col,rim){const k=[o.cav||0,level,R,capIntact?1:0,col[2],rim[2]].map(v=>(+v).toFixed(3)).join();if(k===this.key)return;this.key=k;const p=this.geo.attributes.position,c=this.geo.attributes.color,d=GRID.dirs;
@@ -2754,7 +2759,7 @@ function mkBug(col){const g=new T.Group();part(ell(.17,.15,.16),col,{ol:.025,to:
 
 /* ---------- mouth close-up set ---------- */
 function ToothSet(){const g=new T.Group(),me={g};
-  part(ell(4.4,1.05,1.55),0xF58FA6,{p:[0,-1.52,0],to:g});
+  me.gum=part(ell(4.4,1.05,1.55),0xF58FA6,{p:[0,-1.52,0],to:g});const gumMat=me.gum.material,stone=toon(0xFFE9B0);
   const collarMat=new T.MeshToonMaterial({color:0xFFA9BC,gradientMap:GRAD});
   const xs=[-2.03,0,2.03];me.teeth=[];me.tints=[];me.cols=[];
   xs.forEach((x,i)=>{const tm=new ToothMesh();tm.mesh.position.set(x,i===1?0:-.06,0);if(i!==1)tm.mesh.scale.setScalar(.95);g.add(tm.mesh);me.teeth.push(tm);
@@ -2772,7 +2777,23 @@ function ToothSet(){const g=new T.Group(),me={g};
   const capG=new T.Group();part(new T.ConeGeometry(.62,1.05,24),0x7FA8F5,{p:[0,.5,0],to:capG});part(new T.TorusGeometry(.6,.13,10,28),0xffffff,{r:[PI/2,0,0],to:capG,ol:.03});part(ell(.16,.16,.16),0xffffff,{p:[0,1.05,0],to:capG,ol:.03});capG.position.set(.1,1.0,0);capG.rotation.z=-.3;g.add(capG);me.cap=capG;
   me.rolls=[0,1].map(()=>part(cap(.22,1.5),0xFFFDF6,{r:[0,0,PI/2],to:g}));
   me.crumbs=[[.0,.2],[-.3,.0],[.34,.02],[.02,-.3],[-.02,.52]].map(([x,z],i)=>part(ell(.07,.05,.06),0xD99A4E,{p:[x,.84,z],r:[0,i,0],ol:.02,to:hero.mesh}));
-  me.reset=()=>{g.visible=false;me.state={cav:0,stain:0,dent:0};me.expr='happy';me.fill.mesh.visible=false;me.crown.visible=false;me.glue.visible=false;me.ring.visible=false;me.cap.visible=false;
+  /* upper front teeth for the injured-tooth story: four incisors, with a wire-and-blob splint */
+  const F=new T.Group();g.add(F);const fr={g:F,teeth:[],blobs:[]};me.front=fr;part(ell(4.4,1.05,1.55),0xF58FA6,{p:[0,2.15,0],to:F});const ig=incisorGeo();
+  [-1.95,-.66,.66,1.95].forEach((x,i)=>{const lat=i===0||i===3,m=part(ig,toon(0xFFFBF0),{ol:.04,p:[x,lat?.18:0,0],to:F});if(lat)m.scale.setScalar(.84);m.userData.home=[x,lat?.18:0];fr.teeth.push(m);
+    const col=new T.Mesh(new T.TorusGeometry(lat?.5:.6,.16,10,30),toon(0xFFA9BC));col.rotation.x=PI/2;col.scale.set(1,.6,1);col.position.set(x,1.12,0);F.add(col);
+    fr.blobs.push(part(ell(.2,.16,.1),0xffffff,{ol:.025,p:[x,.12,.34],to:F}))});
+  fr.face=mkFace();fr.face.scale.setScalar(.72);fr.face.position.set(0,.42,.33);fr.teeth[1].add(fr.face);
+  fr.wire=part(new T.TubeGeometry(new T.CatmullRomCurve3([[-2.3,.14,.4],[-1.2,.1,.45],[0,.09,.47],[1.2,.1,.45],[2.3,.14,.4]].map(q=>new T.Vector3(q[0],q[1],q[2]))),30,.04,8),silver(),{ol:.02,to:F});
+  fr.shift=k=>{const h=fr.teeth[1];h.position.set(h.userData.home[0]+.07*k,h.userData.home[1]-.32*k,.14*k);h.rotation.z=.17*k};
+  fr.splint=(a,w)=>{fr.blobs.forEach((b,i)=>{const q=pop(i*.2,i*.2+.35,a*1.4);b.visible=q>0;b.scale.setScalar(Math.max(.01,q))});fr.wire.visible=w>0;fr.wire.scale.set(Math.max(.01,w),1,1)};
+  me.frontMode=()=>{F.visible=true;me.gum.visible=false;me.teeth.forEach(t=>t.mesh.visible=false);me.cols.forEach(c=>c.visible=false)};
+  /* rubber dam: a clip round the tooth and a stretchy sheet that only the middle tooth pokes through */
+  me.sheet=part(ell(4.7,.09,2.8),0x4FB3DE,{ol:.03,to:g});me.clamp=new T.Group();g.add(me.clamp);part(new T.TorusGeometry(1.04,.08,8,30,PI),silver(),{r:[-PI/2,0,0],ol:.03,to:me.clamp});for(const q of[-1,1])part(ell(.15,.2,.36),silver(),{p:[q*1.04,-.08,.1],ol:.03,to:me.clamp});
+  me.damAt=(c,sh)=>{me.clamp.visible=c>0;me.clamp.position.y=lerp(3.6,-.2,Math.min(1,c));me.sheet.visible=sh>0;if(sh>0){me.sheet.position.y=lerp(1.8,-.32,Math.min(1,sh));[0,2].forEach(i=>{me.teeth[i].mesh.visible=false;me.cols[i].visible=false})}};
+  /* impression: a tray of putty that comes down over the teeth; and the plaster model made from it */
+  me.putty=new T.Group();g.add(me.putty);part(ell(3.55,.5,1.6),0x5AA9FF,{p:[0,.42,0],to:me.putty});part(ell(3.35,.75,1.42),0xFF9CC2,{to:me.putty});
+  me.model=()=>{me.gum.material=stone;me.cols.forEach(c=>c.material=stone);me.teeth.forEach(t=>t.mat.color.setRGB(1,.92,.7));me.face.visible=false};
+  me.reset=()=>{g.visible=false;me.state={cav:0,stain:0,dent:0};F.visible=false;fr.shift(0);fr.splint(0,0);fr.face.visible=true;me.gum.visible=true;me.gum.material=gumMat;me.cols.forEach((c,i)=>{c.visible=true;c.material=i===1?collarMat:toon(0xFFA9BC)});me.sheet.visible=false;me.clamp.visible=false;me.putty.visible=false;me.expr='happy';me.fill.mesh.visible=false;me.crown.visible=false;me.glue.visible=false;me.ring.visible=false;me.cap.visible=false;
     me.bugs.forEach(b=>{b.visible=false;b.rotation.set(0,0,0)});me.seps.forEach(b=>{b.visible=false;b.scale.setScalar(1);b.rotation.set(0,PI/2,0);b.position.set(b.userData.x,.28,0);b.floss.forEach(f=>f.visible=false)});me.gap(0);me.sick=[0,0,0];[0,2].forEach(i=>{const tm=me.teeth[i].mesh;tm.position.y=-.06;tm.rotation.set(0,0,0);tm.scale.setScalar(.95);tm.visible=true});me.rolls.forEach(b=>{b.visible=false;b.rotation.set(0,0,PI/2);b.scale.setScalar(1)});me.crumbs.forEach(b=>{b.visible=false;b.scale.setScalar(1)});me.cap.scale.setScalar(1);me.ring.scale.setScalar(1);
     me.teeth.forEach(t=>t.mat.color.setRGB(1,1,1));me.collar.color.setHex(0xFFA9BC);hero.mesh.visible=true;hero.mesh.position.set(0,0,0);hero.mesh.rotation.set(0,0,0);hero.mesh.scale.setScalar(1);me.face.position.set(0,-.02,.93);me.face.visible=true};
   /* the little space the separators leave on each side of the tooth */
@@ -2783,9 +2804,9 @@ function ToothSet(){const g=new T.Group(),me={g};
   /* one separator coming out a few days later */
   me.sepOut=(i,k,t)=>{const b=me.seps[i];b.visible=k<1;const up=ease(.25,1,k);b.position.y=.28+Math.sin(Math.min(k,.25)/.25*PI)*.06+up*3.4;b.rotation.set(0,PI/2,up*5*(i?1:-1));b.position.x=b.userData.x*(1+.1*up)};
   /* plain: the older guides draw the tooth without a face, sugar bugs or nightcap */
-  me.apply=t=>{if(me.plain){me.face.visible=false;me.cap.visible=false;me.bugs.forEach(b=>b.visible=false)}hero.update(me.state);[0,2].forEach(i=>me.teeth[i].update(me.sick[i]?{cav:1,stain:1}:{}));me.face.set(me.expr,t)};
+  me.apply=t=>{if(me.plain){me.face.visible=false;fr.face.visible=false;me.cap.visible=false;me.bugs.forEach(b=>b.visible=false)}if(F.visible)fr.face.set(me.expr,t);hero.update(me.state);[0,2].forEach(i=>me.teeth[i].update(me.sick[i]?{cav:1,stain:1}:{}));me.face.set(me.expr,t)};
   /* kind: etch (blue gel), seal (white coat), filling (white, in the hole) */
-  me.fillTo=(kind,level)=>{const f=me.fill;f.mesh.visible=true;if(kind==='filling')f.update(me.state,level,.62,true,[1,1,1],[.78,.84,.93]);else if(kind==='etch')f.update(me.state,level,.8,false,[.38,.68,1],[.25,.52,.92]);else f.update(me.state,level,.8,false,[.84,.93,1],[.42,.66,.93])};
+  me.fillTo=(kind,level)=>{const f=me.fill;f.mesh.visible=true;if(kind==='medicine')f.update(me.state,level,.62,true,[.97,.95,.86],[.8,.76,.62]);else if(kind==='sdf')f.update(me.state,level,.62,true,[.62,.82,1],[.4,.62,.95]);else if(kind==='filling')f.update(me.state,level,.62,true,[1,1,1],[.78,.84,.93]);else if(kind==='etch')f.update(me.state,level,.8,false,[.38,.68,1],[.25,.52,.92]);else f.update(me.state,level,.8,false,[.84,.93,1],[.42,.66,.93])};
   me.crownAt=(y,o)=>{o=o||{};const c=me.crown;c.visible=true;c.position.set(o.x||0,y,0);c.rotation.set(o.rx||0,0,o.rz||0);c.scale.setScalar(o.s||1);me.glue.visible=!!o.glue;if(y<.6&&!o.rx&&(o.s||1)>=1)me.bugs.forEach(b=>b.visible=false);if(o.glue)me.glue.scale.set(o.glue,1,o.glue);if(y<.3&&!o.rx){me.face.position.z=.93+.11*(1-y/.3)}};
   me.tint=(i,a)=>{me.teeth[i].mat.color.setRGB(1,lerp(1,.965,a),lerp(1,.76,a))};
   me.blanch=a=>{me.collar.color.setRGB(1,lerp(.66,.9,a),lerp(.74,.92,a))};
@@ -2821,6 +2842,9 @@ function mkTool(kind){const g=new T.Group();
     part(ell(1.2,.22,.9),0x4DB6AC,{p:[0,-.16,.1],to:top});part(ell(1.32,1.6,.2),0x4DB6AC,{p:[0,1.45,-.78],r:[-.1,0,0],to:top});part(ell(.78,.5,.18),0x7FD1C7,{p:[0,3.05,-.95],to:top});for(const s of[-1,1])part(cap(.1,.9),0xC5CEDB,{p:[s*1.22,.3,.1],r:[PI/2,0,0],to:top})}
   else if(kind==='lamp'){part(cyl(.56,.5,.22,28),0xF3F5F9,{to:g,p:[0,.11,0]});part(cyl(.44,.44,.04,28),flat(0xFFF3B0),{p:[0,-.01,0],ol:0,to:g});part(cap(.08,2.4),0xC5CEDB,{p:[0,1.45,0],to:g})}
   else if(kind==='toothbrush'){part(ell(.15,.3,.14),0xffffff,{to:g,ol:.025});part(ell(.12,.36,.07),0xFF9FBE,{p:[0,0,.15],to:g});part(cap(.075,1.9),0xFF9FBE,{p:[0,1.35,.15],to:g})}
+  else if(kind==='tray'){part(new T.TorusGeometry(.46,.15,10,26,PI),0x5AA9FF,{r:[PI/2,0,0],to:g});part(new T.TorusGeometry(.46,.11,10,26,PI),0xFF9CC2,{r:[PI/2,0,0],p:[0,.09,0],ol:0,to:g});part(cyl(.06,.06,.6,10),0x5AA9FF,{p:[0,0,.78],r:[PI/2,0,0],to:g})}
+  else if(kind==='scanner'){handle(0x5B6B8C,1.6,.13,.7);part(ell(.17,.36,.2),0xF3F5F9,{p:[0,.36,0],to:g});part(ell(.1,.05,.12),flat(0x9FD0FF),{p:[0,.03,0],ol:0,to:g})}
+  else if(kind==='damface'){part(ell(.84,.7,.05),0x4FB3DE,{to:g,ol:.03});const f=part(new T.TorusGeometry(.84,.045,8,34),0x5B6B8C,{p:[0,0,.03],ol:.02,to:g});f.scale.y=.84;part(ell(.1,.13,.08),0xffffff,{p:[0,-.05,.07],ol:.025,to:g})}
   else if(kind==='peg'){part(ell(.18,.11,.15),0x9FB8FF,{to:g,ol:.025});part(ell(.06,.04,.05),flat(0xFF6B6B),{p:[0,.09,.07],ol:0,to:g})}
   else if(kind==='cream'){part(ell(.16,.07,.14),0xffffff,{to:g,ol:.025})}
   else if(kind==='cannula'){part(ell(.18,.09,.16),0xffffff,{to:g,ol:.025});part(cyl(.045,.045,.22,10),0xFF9FBE,{p:[.09,.1,.06],r:[0,0,-.9],ol:.02,to:g})}
@@ -2846,6 +2870,11 @@ const CRIT={
   lion:{col:0xF7C76B,belly:0xFFF3DC,eye:[.36,.14,.81],mouth:[0,-.47,.93],mw:.85,cheek:[.64,-.2,.62],paw:0xF7C76B},
   monkey:{col:0x9E6E4C,belly:0xF6DDBD,eye:[.3,.16,.92],mouth:[0,-.42,.95],mw:1,cheek:[.6,-.24,.66],paw:0x9E6E4C},
   fox:{col:0xF2894A,belly:0xFFF6EA,eye:[.36,.16,.8],mouth:[0,-.46,.98],mw:.75,cheek:[.7,-.2,.56],paw:0x5A3A2E},
+  cat:{col:0xBFC3D6,belly:0xffffff,eye:[.36,.16,.8],mouth:[0,-.46,.92],mw:.7,cheek:[.68,-.2,.58],paw:0xffffff},
+  mouse:{col:0xD2C0AE,belly:0xFFF5EA,eye:[.34,.14,.82],mouth:[0,-.47,.9],mw:.65,cheek:[.64,-.22,.6],paw:0xFFC9D4},
+  penguin:{col:0x44507A,belly:0xffffff,eye:[.32,.18,.88],mouth:[0,-.3,.95],mw:0,cheek:[.6,-.12,.66],paw:0xFF9F5A},
+  pig:{col:0xFFB9CB,belly:0xFFDCE5,eye:[.38,.22,.79],mouth:[0,-.58,.8],mw:.8,cheek:[.7,-.16,.56],paw:0xF58FA6},
+  frog:{col:0x9BD65A,belly:0xF3F9CC,eye:[.46,.86,.5],mouth:[0,-.26,.87],mw:1.7,cheek:[.68,-.08,.6],paw:0x86C246},
   owl:{col:0xB98558,body:0x4DB6AC,belly:0xE8F8F5,eye:[.36,.12,.93],mouth:[0,-.4,.8],mw:0,cheek:[.7,-.25,.55],paw:0xFF9F5A}
 };
 function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=new T.Group(),c={g,kind,P,root};g.add(root);
@@ -2890,6 +2919,16 @@ function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=ne
     part(new T.TubeGeometry(new T.CatmullRomCurve3([[0,.5,-.6],[.55,.8,-1.1],[.95,1.5,-1.05],[.8,2.0,-.85],[.5,1.85,-.8]].map(q=>new T.Vector3(q[0],q[1],q[2]))),24,.09,10),P.col,{to:root})}
   else if(K==='fox'){for(const s of[-1,1]){part(new T.ConeGeometry(.3,.66,14),P.col,{p:[s*.6,.98,-.02],r:[0,0,-s*.3],to:H});part(new T.ConeGeometry(.15,.38,12),0x5A3A2E,{p:[s*.6,.98,.12],r:[0,0,-s*.3],ol:0,to:H});part(ell(.44,.36,.3),0xffffff,{p:[s*.46,-.34,.5],ol:.025,to:H})}
     part(ell(.3,.22,.34),0xffffff,{p:[0,-.3,.72],ol:.025,to:H});part(ell(.1,.07,.06),0x4A4560,{p:[0,-.2,1.03],ol:0,to:H});part(ell(.3,.3,.7),P.col,{p:[.25,.75,-1.05],r:[.7,.25,0],to:root});part(ell(.2,.2,.3),0xffffff,{p:[.42,1.2,-1.5],r:[.7,.25,0],to:root})}
+  else if(K==='cat'){for(const s of[-1,1]){part(new T.ConeGeometry(.3,.6,14),P.col,{p:[s*.6,.96,-.02],r:[0,0,-s*.3],to:H});part(new T.ConeGeometry(.15,.34,12),0xFFB3C7,{p:[s*.6,.96,.12],r:[0,0,-s*.3],ol:0,to:H});for(const a of[-.12,.14])part(cap(.012,.46),flat(INK),{p:[s*.7,-.3+a*.5,.7],r:[0,0,PI/2+s*a],ol:0,to:H})}
+    part(ell(.34,.24,.28),0xffffff,{p:[0,-.3,.68],ol:.025,to:H});part(ell(.08,.06,.05),0xFF8FB0,{p:[0,-.19,.95],ol:0,to:H});[[0,.83,.42,0],[-.26,.8,.4,.35],[.26,.8,.4,-.35]].forEach(q=>part(ell(.05,.15,.06),flat(0x8A8FAA),{p:[q[0],q[1],q[2]],r:[-.85,0,q[3]],ol:0,to:H}));
+    part(new T.TubeGeometry(new T.CatmullRomCurve3([[0,.5,-.6],[.5,.7,-1.05],[.85,1.4,-1.0],[.75,2.0,-.85]].map(q=>new T.Vector3(q[0],q[1],q[2]))),20,.11,10),P.col,{to:root})}
+  else if(K==='mouse'){for(const s of[-1,1]){part(ell(.52,.52,.1),P.col,{p:[s*.84,.76,-.1],to:H});part(ell(.36,.36,.05),0xFFC9D4,{p:[s*.84,.76,-.02],ol:0,to:H});for(const a of[-.12,.14])part(cap(.012,.46),flat(INK),{p:[s*.66,-.28+a*.5,.72],r:[0,0,PI/2+s*a],ol:0,to:H})}
+    part(ell(.3,.22,.3),0xFFF5EA,{p:[0,-.28,.7],ol:.025,to:H});part(ell(.08,.06,.05),0xFF8FB0,{p:[0,-.2,.99],ol:0,to:H});part(ell(.06,.09,.04),0xffffff,{p:[0,-.56,.86],ol:.02,to:H});
+    part(new T.TubeGeometry(new T.CatmullRomCurve3([[0,.4,-.6],[.6,.3,-1.1],[1.1,.6,-1.0],[1.3,1.1,-.8]].map(q=>new T.Vector3(q[0],q[1],q[2]))),20,.05,8),0xFFC9D4,{ol:.02,to:root})}
+  else if(K==='penguin'){for(const s of[-1,1])part(ell(.46,.54,.2),0xffffff,{p:[s*.3,.02,.7],ol:0,to:H});part(ell(.5,.36,.2),0xffffff,{p:[0,-.3,.66],ol:0,to:H});part(ell(.18,.1,.24),0xFF9F5A,{p:[0,-.2,.98],ol:.025,to:H})}
+  else if(K==='pig'){for(const s of[-1,1]){part(new T.ConeGeometry(.3,.5,10),P.col,{p:[s*.62,.86,.12],r:[.9,0,-s*.5],to:H});part(ell(.045,.06,.04),flat(0xD9607F),{p:[s*.12,-.2,1.03],ol:0,to:H})}
+    part(ell(.36,.27,.2),0xFF9DB5,{p:[0,-.2,.84],ol:.025,to:H});part(new T.TorusGeometry(.14,.05,8,16),P.paw,{p:[0,.95,-.74],r:[0,PI/2,0],ol:.02,to:root})}
+  else if(K==='frog'){for(const s of[-1,1]){part(ell(.34,.34,.3),P.col,{p:[s*.46,.74,.2],to:H});part(ell(.2,.22,.1),0xffffff,{p:[s*.46,.84,.42],ol:0,to:H});part(ell(.03,.03,.03),flat(0x5E9A2E),{p:[s*.1,.02,.88],ol:0,to:H})}}
   c.eyes=[eye(-1,K==='owl'?1.25:1),eye(1,K==='owl'?1.25:1)];
   c.brows=[-1,1].map(s=>part(cap(.022,.15),k,{p:[s*P.eye[0],P.eye[1]+.24,P.eye[2]+.02],r:[0,0,PI/2-s*.4],ol:0,to:H}));
   c.cheeks=[-1,1].map(s=>part(ell(.15,.1,.06),flat(0xFF9DB5,{transparent:true,opacity:.85}),{p:[s*P.cheek[0],P.cheek[1],P.cheek[2]],r:[0,s*.75,0],ol:0,to:H}));
@@ -2913,7 +2952,7 @@ function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=ne
   c.reset();return c}
 
 /* ---------- the stage ---------- */
-const CAMS={solo:{p:[0,2.3,11.2],l:[0,1.72,0],f:28},pair:{p:[0,2.35,14.6],l:[0,1.72,0],f:28},close:{p:[0,2.75,7.4],l:[0,2.32,0],f:28},front:{p:[0,3.1,7.5],l:[0,.28,0],f:28},top:{p:[0,5.5,6.3],l:[0,.1,.3],f:27},cover:{p:[1.6,2.7,8.6],l:[0,1.98,0],f:28},bed:{p:[0,3.8,14.4],l:[.15,1.95,0],f:28}};
+const CAMS={solo:{p:[0,2.3,11.2],l:[0,1.72,0],f:28},pair:{p:[0,2.35,14.6],l:[0,1.72,0],f:28},close:{p:[0,2.75,7.4],l:[0,2.32,0],f:28},front:{p:[0,3.1,7.5],l:[0,.28,0],f:28},top:{p:[0,5.5,6.3],l:[0,.1,.3],f:27},cover:{p:[1.6,2.7,8.6],l:[0,1.98,0],f:28},bed:{p:[0,3.8,14.4],l:[.15,1.95,0],f:28},smile:{p:[0,-.4,8.8],l:[0,.5,0],f:28}};
 function Stage(canvas){
   const r=new T.WebGLRenderer({canvas,antialias:true,alpha:true});r.setClearColor(0,0);
   sprites();const scene=new T.Scene(),cam=new T.PerspectiveCamera(28,1,.1,100);
@@ -3222,6 +3261,112 @@ const toothOut={id:'tooth-out',kind:'monkey',name:'Milo',emoji:'🐵',title:'Mil
   grown:{what:['The tooth is numbed first with local anaesthetic: a gel, then an injection. Your child stays awake.','The dentist loosens the tooth and lifts it out. Your child will feel firm pushing and may hear noises, but it should not be painful.','Your child bites on a gauze pad afterwards until the bleeding stops.'],
     after:['The lip, cheek and tongue can stay numb for a few hours. Watch that your child does not bite or suck them, and avoid hot food and drinks until the feeling returns.','A little blood in the saliva is normal for the rest of the day. If the gap bleeds, have your child bite firmly on a clean, damp pad for 15 to 20 minutes.','No rinsing, spitting or energetic play for the rest of the day, as these can restart the bleeding. Soft food is best today.','Give pain relief as your dental team advises. Contact the clinic if the bleeding does not stop, or if pain or swelling gets worse.']}};
 
+/* ---- five more books: a splint for an injured front tooth, pulp treatment, silver diamine fluoride, impressions, rubber dam ---- */
+const smile=(S,t)=>{const m=S.mouth(t,'smile');m.frontMode();return m};
+const HERO_X=-.66;
+const deep=(m,o)=>{m.state=Object.assign({cav:1.5,stain:1,pulp:1},o)};
+
+const splint={id:'tooth-splint',kind:'cat',name:'Coco',emoji:'🐱',title:'Coco’s Wobbly Tooth',proc:'Splint for an injured tooth',tag:'Tooth splint',c1:'#C9CCE8',c2:'#7B83BF',
+  options:[{key:'numb',label:'Include the page about numbing the gum',on:true}],
+  pages:[
+   {bg:'meadow',text:'This is Coco the cat. Coco loves zooming along on her scooter. *Wheee!*',ask:'Can you wave to Coco?',act:hello},
+   {bg:'mouth',lens:1,text:'Oh no! Coco took a tumble and bumped her front tooth. Now it is wobbly, and it has moved.',
+    act(S,t){const m=smile(S,t);m.front.shift(1);m.front.teeth[1].rotation.z+=Math.sin(t*5)*.03;m.expr='worry';if(t<2.6)S.fx.sparkle(t*1.6,[HERO_X,-.3,.8],1.1,6,3,.36,'star')}},
+   {bg:'room',text:'Olive the owl has a careful look and takes a tooth photo. “I can help that tooth feel safe again, Coco.”',ask:'Can you open wide like Coco?',act:checkup},
+   {bg:'mouth',lens:1,opt:'numb',text:'First, Olive makes the gum go to sleep, so it does not hurt. Coco feels a little pinch, and then her lip feels fat and fuzzy.',
+    act(S,t){const m=smile(S,t);m.front.shift(1);if(t>.6&&t<3)S.fx.sparkle(t*1.6,[HERO_X,1.0,.7],.5,5,3,.26);m.expr=t>3.2?'sleep':t>.6&&t<1.8?'wow':'worry';if(t>3.6)zzz(S,t,[HERO_X+.5,-.2,.6])}},
+   {bg:'mouth',lens:1,text:'Olive gently pushes the tooth back to where it belongs. Coco feels a big push.',
+    act(S,t){const m=smile(S,t);m.front.shift(1-ease(1,3.2,t));m.expr=t<3.2?'wow':'happy';if(t>3.2)S.fx.sparkle(t,[HERO_X,-.2,.8],.9,5,4,.3)}},
+   {bg:'mouth',lens:1,text:'Then Olive sticks on tiny blobs of filling and a thin, bendy wire. It is a tooth brace! It holds the wobbly tooth still, like a plaster cast for a tooth. The magic blue torch sets it hard.',
+    act(S,t){const m=smile(S,t);m.front.splint(ease(.5,2.6,t),ease(2.8,4,t));m.expr='happy';const on=ease(4.3,5,t)*(1-ease(7.4,8,t));S.tool('light',[.6,-.9,1.2],{in:on,tz:-2.2,tx:.2,beam:t>5?t:0,s:.7});if(t>5&&t<7.4)S.fx.put('glow',0,.1,.9,2.6+.2*Math.sin(t*6),.55)}},
+   {bg:'wall',text:'The brace feels bumpy on Coco’s lip, and a bit strange. After a day or two she hardly notices it.',act(S,t){S.solo(t,{open:.35,tilt:.05},'close');const p=mouthOf(S);S.fx.sparkle(t,[p[0],p[1],p[2]+.2],.4,4,5,.26)}},
+   {bg:'meadow',text:'While the tooth gets better, Coco eats soft food and bites with her back teeth. She brushes very gently. And no scooter tricks for a while!',act(S,t){S.solo(t,{tilt:.05,armL:.2,armR:.2})}},
+   {bg:'mouth',lens:1,text:'A few weeks later, Olive polishes the brace away. Then she keeps a careful eye on Coco’s tooth every time she visits.',
+    act(S,t){const m=smile(S,t),k=ease(1,4,t);m.front.splint(1-k,1-ease(3.6,4.4,t));m.expr=t>4.4?'joy':'happy';S.tool('polish',[lerp(-2,2,k),.0,.6],{in:ease(.3,.9,t)*(1-ease(4.2,4.8,t)),tz:-2.3,tx:.3,spin:t*22});if(t>4.4)S.fx.sparkle(t,[0,.1,.8],2,7,2)}},
+   {bg:'meadow',end:1,text:'Well done, Coco! Her tooth is safe and snug.',act:cheer}
+  ],
+  grown:{what:['After a knock, a tooth that is loose or has moved is put back into place and held still with a splint: a thin, flexible wire fixed to the teeth with small blobs of tooth-coloured filling.','The gum is usually numbed first. X-rays are taken to check the root and the bone.','The splint stays on for a few weeks. The dentist will tell you how long, as it depends on the injury.','It is removed by polishing the filling material away, which does not hurt.'],
+    after:['Soft food while the splint is on, and no biting with the front teeth.','Keep the teeth and the splint clean: brush gently with a soft toothbrush after meals. Use a mouthwash only if your dental team advises one.','No contact sport or rough play until the dentist says so.','Injured teeth need checking for a long time. Come to every review, and contact the clinic if the tooth changes colour, a gumboil appears, the splint comes loose, or there is pain or swelling.']}};
+
+const pulp={id:'pulp-treatment',kind:'mouse',name:'Maisie',emoji:'🐭',title:'Maisie’s Deep-Down Clean',proc:'Pulp treatment on a baby tooth',tag:'Pulp treatment',c1:'#E8B8EA',c2:'#B062B5',
+  options:[{key:'crown',label:'Include the page about the crown on top',on:true}],
+  pages:[
+   {bg:'meadow',text:'This is Maisie the mouse. Maisie loves nibbling cheese and squeezing into tiny places.',ask:'Can you wave to Maisie?',act:hello},
+   {bg:'mouth',lens:1,text:'One of Maisie’s back teeth has a deep hole. It goes all the way down to the soft middle of the tooth, and that makes it sore.',act(S,t){const m=S.mouth(t);deep(m);m.expr='worry';m.bugsDo('play',t)}},
+   {bg:'room',text:'Olive the owl can make it better. “If you want a rest, Maisie, put your hand up and I will stop.”',ask:'Can you put your hand up, like Maisie?',act:stopSignal},
+   {bg:'mouth',lens:1,text:'First, some fruity sleepy jelly on the gum. Then Olive puts sleepy juice beside the tooth. Maisie feels a little pinch… and then her tooth goes to sleep.',act(S,t){filling.pages[3].act(S,t);deep(S.m)}},
+   {bg:'mouth',lens:1,text:'Buzzy the tooth cleaner whizzes round and washes the sugar bugs away. Slurpy the straw drinks up the water.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25}),k=ease(1.2,5,t);deep(m,{stain:1-k,dent:k});m.expr='wow';m.bugsDo('wash',t,ease(1,3.8,t));const on=ease(.3,1,t)*(1-ease(5.4,6,t)),tip=[-.02+Math.sin(t*5)*.1,.5+Math.sin(t*3)*.04,.08];
+      S.tool('drill',tip,{in:on,tz:.6,tx:.15,spin:t*40});S.tool('straw',[1.15,.75,.75],{in:ease(.6,1.3,t),tz:-.2,tx:.35});if(t>1&&t<5.4)S.fx.stream(t,'drop',[tip[0]-.1,tip[1]+.4,.3],[.2,1.5,.6],5,{size:.14,spread:.9,speed:1.8,arc:.3})}},
+   {bg:'mouth',lens:1,text:'Now Olive takes away the poorly bit from the middle of the tooth. Then she pops in some special medicine. It works like a plaster under a bandage.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25}),u=ease(3.2,5.4,t);deep(m,{stain:0,dent:1,pulp:1-ease(.8,2.6,t)});if(u>0)m.fillTo('medicine',lerp(.05,.5,u));m.expr='happy';S.tool('ball',[Math.sin(t*4)*.08,.3+.3*u+Math.abs(Math.sin(t*4))*.06,.1],{in:ease(.3,.9,t)*(1-ease(5.6,6.2,t)),tz:-.5,tx:.2})}},
+   {bg:'mouth',lens:1,text:'The hole is filled right up to the top with soft white filling, and the magic blue torch sets it hard.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.35});deep(m,{stain:0,dent:1,pulp:0});m.fillTo('filling',lerp(.5,1.3,ease(.6,3,t)));m.expr=t>3.6?'joy':'happy';const on=ease(3.4,4,t)*(1-ease(6.6,7.2,t));S.tool('light',[.3,1.75,.25],{in:on,tz:-.55,tx:.2,beam:t>4.1&&t<6.6?t:0,s:.85});if(t>4.1&&t<6.6)S.fx.put('glow',.05,1.05,.6,2.4+.25*Math.sin(t*6),.6)}},
+   {bg:'mouth',lens:1,opt:'crown',text:'Last of all, a shiny tooth helmet goes on top to keep the tooth strong. Maisie bites down hard. *Click!*',
+    act(S,t){const m=S.mouth(t,'front',{dy:.2});deep(m,{stain:0,dent:1,pulp:0});m.fillTo('filling',1.3);m.crownAt(lerp(2.6,0,ease(.6,2.8,t)));m.expr=t<2.8?'wow':'happy';if(t>2.8)S.fx.sparkle(t,[.2,.7,1.15],1.25,7,2)}},
+   {bg:'meadow',text:'Maisie’s cheek feels fat and fuzzy for a little while. She remembers not to nibble it.',act:fuzzy},
+   {bg:'meadow',end:1,text:'Well done, Maisie! Her tooth is cosy and comfy again.',act:cheer}
+  ],
+  grown:{what:['When decay reaches the nerve (the pulp) of a baby tooth, the tooth can sometimes be kept by treating the pulp instead of taking the tooth out.','The tooth is numbed. The decay and the affected part of the pulp are removed, a medicated dressing is placed, and the tooth is filled. A crown is usually fitted on top.','The aim is to keep the baby tooth comfortable until it falls out by itself.'],
+    after:['The lip, cheek and tongue can stay numb for a few hours. Watch that your child does not bite them.','The tooth may feel tender for a day or two.','Contact the clinic if there is lasting pain, swelling or a gumboil beside the tooth. Occasionally the treatment does not work and the tooth has to be taken out.']}};
+
+const sdf={id:'silver-fluoride',kind:'penguin',name:'Percy',emoji:'🐧',title:'Percy’s Penguin Spot',proc:'Silver diamine fluoride',c1:'#A9C7F2',c2:'#4B77C4',
+  pages:[
+   {bg:'meadow',text:'This is Percy the penguin. Percy is black and white, and he loves sliding along on his tummy.',ask:'Can you wave to Percy?',act:hello},
+   {bg:'mouth',lens:1,text:'One of Percy’s teeth has a little hole. Tiny sugar bugs have been nibbling it.',act:hole},
+   {bg:'room',text:'Olive the owl has some special drops that stop holes from growing. No buzzing, and no sleepy juice.',
+    act(S,t){visit(S,t,{});S.tool('paint',[.55,1.95+Math.sin(t*2)*.05,1.2],{in:ease(.5,1.3,t),tz:-.35,tip:0x9FD0FF,s:.85});if(t>1.5)S.fx.sparkle(t,[.5,2.0,1.3],.45,3,4,.26)}},
+   {bg:'mouth',lens:1,text:'First, soft cotton pillows keep the tooth dry. A dab of jelly keeps Percy’s lips safe.',
+    act(S,t){const m=S.mouth(t,'top');m.state={cav:1,stain:1};m.bugsDo('play',t);m.rolls.forEach((r,i)=>{const a=ease(.3+i*.7,1.1+i*.7,t);r.visible=a>0;r.scale.setScalar(.85);r.position.set(lerp(i?5:-5,0,a),i?.3:-.5,i?-1.35:1.5)})}},
+   {bg:'mouth',lens:1,text:'Olive dabs the drops onto the hole with a tiny brush. They taste a bit funny, like a spoon. Percy keeps very still.',ask:'Can you count slowly with Percy?',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25}),u=ease(1,4.6,t);m.state={cav:1,stain:1};m.bugsDo('sleep',t,u);if(u>0)m.fillTo('sdf',lerp(.3,.62,u));m.expr=t>3?'wow':'happy';S.tool('paint',[Math.sin(t*5)*.08,.7+Math.abs(Math.sin(t*5))*.1,.12],{in:ease(.2,.9,t)*(1-ease(4.8,5.5,t)),tz:-.5,tx:.2,tip:0x9FD0FF})}},
+   {bg:'mouth',lens:1,text:'Look! The hole turns black, just like Percy’s coat. Black means the drops are working and the hole has stopped growing. It stays black.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.state={cav:1,stain:1,black:ease(.6,3.4,t)};m.bugsDo('sleep',t,1);const gone=ease(1.2,2.8,t);m.bugs.forEach(x=>{x.scale.multiplyScalar(Math.max(.01,1-gone));x.visible=gone<1});m.expr=t>3.4?'joy':'wow';if(t>3.4){S.fx.sparkle(t,[.1,.9,1],1.2,6,2);zzz(S,t,[.75,1.2,.4])}}},
+   {bg:'wall',text:'If a drop touches Percy’s lip or gum, it leaves a little brown mark. The mark fades away by itself.',act(S,t){S.solo(t,{tilt:.05},'close')}},
+   {bg:'meadow',end:1,text:'Well done, Percy! Olive will check the black spot, and add more drops another day.',act:cheer}
+  ],
+  grown:{what:['Silver diamine fluoride is a liquid that is painted onto a decayed tooth to stop the decay getting bigger. There is no drilling and no injection.','It turns the decayed part of the tooth black, permanently. Healthy tooth is not stained. Please make sure you are happy with how this will look, especially on a front tooth, before you agree.','It can taste metallic. If it touches the lip, gum or skin it can leave a brown mark, which fades over a week or two.','It usually needs repeating, and the tooth is still checked at each visit.'],
+    after:['Follow your dental team’s advice on when to eat and drink afterwards.','Tell the team before treatment if your child is allergic to silver, or has mouth ulcers or sore gums.','Brushing twice a day with fluoride toothpaste still matters.']}};
+
+const mould={id:'impressions',kind:'pig',name:'Polly',emoji:'🐷',title:'Polly’s Squishy Mould',proc:'Impressions and scans',tag:'Impressions',c1:'#A8E6CF',c2:'#47A885',
+  options:[{key:'scan',label:'Include the page about scanning the teeth with a small camera',on:true}],
+  pages:[
+   {bg:'meadow',text:'This is Polly the pig. Polly loves squelching in squishy mud. *Squelch!*',ask:'Can you wave to Polly?',act:hello},
+   {bg:'room',text:'Olive the owl wants to make a copy of Polly’s teeth. For that, she needs a mould.',ask:'Can you open wide like Polly?',act:checkup},
+   {bg:'wall',text:'Olive finds a tray that fits, like a tiny horseshoe, and fills it with squishy pink putty. The putty feels cold.',
+    act(S,t){S.solo(t,{open:.7},'close');const p=mouthOf(S);S.tool('tray',[p[0],p[1]-.05+Math.sin(t*2)*.03,p[2]+lerp(1.6,.55,ease(.5,2,t))],{tz:0,tx:.5})}},
+   {bg:'mouth',lens:1,text:'The tray is pressed over Polly’s teeth. It feels big and squishy, like biting into mud. Polly breathes through her nose and wiggles her toes.',ask:'Can you breathe through your nose and wiggle your toes?',
+    act(S,t){const m=S.mouth(t,'front',{dy:.3});m.putty.visible=true;const d=ease(.6,2.4,t);m.putty.position.y=lerp(4.6,.72,d);m.putty.scale.set(1+.03*d,1-.08*d+Math.sin(t*2)*.01*d,1+.03*d);m.expr='wow'}},
+   {bg:'mouth',lens:1,text:'After a little while the putty goes rubbery. Then out it comes. *Slurp, pop!*',
+    act(S,t){const m=S.mouth(t,'front',{dy:.3}),u=ease(1,2.8,t);m.putty.visible=u<1;m.putty.position.y=.72+u*4.2;m.putty.rotation.z=Math.sin(Math.min(t,1.4)*9)*.03*(1-u);m.expr=t>2.2?'joy':'wow';if(t>2.2)S.fx.sparkle(t,[0,.8,1],2.2,7,3,.3)}},
+   {bg:'room',lens:1,text:'From the mould, Olive makes a model. It is a copy of Polly’s teeth!',act(S,t){const m=S.mouth(t,'front',{dy:.2});m.model();m.g.rotation.y=Math.sin(t*.8)*.35;S.fx.sparkle(t,[0,.6,1.2],2.2,6,5,.3)}},
+   {bg:'mouth',lens:1,opt:'scan',text:'Sometimes Olive uses a tiny camera on a wand instead. It takes hundreds of photos and builds a picture of the teeth on the screen. No putty at all!',
+    act(S,t){const m=S.mouth(t);m.expr='joy';const x=Math.sin(t*.9)*2;S.tool('scanner',[x,1.25,.5],{in:ease(.2,.9,t),tz:-.5,tx:.5});S.fx.put('glow',x,1.0,.6,1.3+.15*Math.sin(t*8),.6);S.fx.sparkle(t,[x,1,.6],.6,4,3,.22)}},
+   {bg:'meadow',end:1,text:'Well done, Polly! One squishy mould, and one very still pig.',act:cheer}
+  ],
+  grown:{what:['An impression is a mould of the teeth. It is used to make models, mouthguards, braces and other things that have to fit exactly.','A tray filled with a soft material is held over the teeth for a minute or two until it sets. It feels bulky and can make some children gag. Breathing through the nose and leaning forward helps.','Some clinics use a small camera, called an intraoral scanner, instead of or as well as moulds.'],
+    after:['There is nothing special to do afterwards. Any bits of material around the lips wipe off.']}};
+
+const dam={id:'rubber-dam',kind:'frog',name:'Fergus',emoji:'🐸',title:'Fergus and the Tooth Trampoline',proc:'Rubber dam',c1:'#B6C3FF',c2:'#6272D9',
+  pages:[
+   {bg:'meadow',text:'This is Fergus the frog. Fergus loves to bounce. *Boing, boing, boing!*',ask:'Can you wave to Fergus?',act(S,t){S.solo(t,{wave:ease(.4,1.1,t),hop:t>2&&t<4.4?.8:0})}},
+   {bg:'room',text:'Olive the owl is going to look after one of Fergus’s teeth. She wants to keep it clean and dry. So she uses a tooth trampoline!',act:checkup},
+   {bg:'mouth',lens:1,text:'First, a little silver ring hugs the tooth. It feels like a tight squeeze. Olive can make the gum sleepy first.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.damAt(ease(.6,2.4,t),0);m.expr=t>1.8&&t<3.4?'wow':'happy'}},
+   {bg:'mouth',lens:1,text:'Then a stretchy sheet pops over the top. Only one tooth peeks through!',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.damAt(1,ease(.6,2.6,t));m.expr=t>2.6?'joy':'happy';if(t>2.6)S.fx.sparkle(t,[0,.7,1],1.3,5,3,.28)}},
+   {bg:'wall',text:'A frame holds the sheet flat, just like a trampoline. Fergus breathes through his nose. He can still swallow, and he can still put his hand up.',ask:'Can you breathe slowly through your nose?',
+    act(S,t){S.solo(t,{breathe:1,armR:ease(3.4,4.2,t)*.9},'close');const p=mouthOf(S);S.tool('damface',[p[0],p[1]-.05,p[2]+.2],{tz:0,in:ease(.4,1.2,t)})}},
+   {bg:'mouth',lens:1,text:'Now the water and the bits stay on top of the trampoline. Fergus’s tongue is tucked safely underneath.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.damAt(1,1);m.expr='joy';for(let i=0;i<8;i++){const life=(t*.55+i/8)%1,a=i*2.4,r=1.4+.9*SC.hash(i),x=Math.cos(a)*r,z=Math.sin(a)*r*.6+.3;
+        if(life<.5)S.fx.put('drop',x,lerp(3.6,-.15,life/.5),z,.2,1);else{const q=(life-.5)/.5;S.fx.put('drop',x*(1+.15*q),-.15+Math.sin(q*PI)*.55,z,.2*(1-.4*q),1-q)}}}},
+   {bg:'mouth',lens:1,text:'When the tooth is finished, the sheet and the ring come off. *Ping!*',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25}),u=ease(.8,2.2,t),v=ease(2.2,3.4,t);if(u<1)m.damAt(1-v,1-u);else m.damAt(1-v,0);m.expr=t>3.4?'joy':'happy';if(t>3.2)S.fx.sparkle(t*1.4,[0,.8,1],1.8,6,4,.34,'star')}},
+   {bg:'meadow',end:1,text:'Well done, Fergus! *Boing!*',act:cheer}
+  ],
+  grown:{what:['A rubber dam is a thin, stretchy sheet that fits over a tooth and keeps it dry and clean during treatment. It is held by a small clip on the tooth and a frame outside the mouth.','It keeps water, materials and small instruments out of the mouth and throat, and keeps the tongue and cheek out of the way.','The clip can feel tight, and the gum can be numbed first. Your child can breathe and swallow normally, and can still put a hand up to pause.'],
+    after:['The gum around the tooth can feel a little sore for a day.','Tell the team beforehand if your child has a latex allergy, so that a latex-free sheet is used.']}};
+
 /* ---- the same procedures for ages 9 to 12: straight second-person guides that reuse the pictures.
    Each page is [page of the younger book whose picture it uses, heading, words, optional "good to know"]. ---- */
 const guide=(base,title,pages,qs)=>({id:base.id+'-guide',band:'older',kind:base.kind,name:base.name,emoji:base.emoji,title,proc:base.proc,tag:base.tag||base.proc,c1:base.c1,c2:base.c2,options:base.options,grown:base.grown,qs,
@@ -3350,7 +3495,63 @@ const toothOutG=guide(toothOut,'Having a tooth out',[
  [8,'Healing','The gum heals over the next week or two. Keep brushing your other teeth as normal, and be gentle near the gap.']
 ],['Which tooth is coming out, and why?','What painkillers can I take?','What happens to the gap afterwards?']);
 
-SC.books=[first,xrays,numbing,varnish,seal,filling,hall,toothOut,air,ga,firstG,xraysG,numbingG,varnishG,sealG,fillingG,hallG,toothOutG,airG,gaG];
+const splintG=guide(splint,'A splint for an injured tooth',[
+ [1,'What has happened','A knock can loosen a tooth or push it out of position. It needs putting back and holding still so that the fibres that anchor it can heal.'],
+ [2,'Checks first','The dentist examines the tooth and takes X-rays to check the root and the bone around it.'],
+ [3,'Numbing','The gum is usually numbed first, with a gel and then a small injection.'],
+ [4,'Putting it back','The tooth is gently pushed back into its normal position. You feel firm pressure.'],
+ [5,'Fitting the splint','A splint is a thin, flexible wire stuck to the injured tooth and the teeth beside it with small blobs of tooth-coloured filling. A blue light sets it. It holds the tooth steady while it heals.'],
+ [6,'What it feels like','The splint feels bumpy against your lip at first. Most people stop noticing it after a day or two.'],
+ [7,'Looking after it','Eat soft food and do not bite with your front teeth. Brush gently with a soft toothbrush after meals, splint included. No contact sport until your dentist says so.','A clean mouth heals faster. Your dentist may also suggest a mouthwash.'],
+ [8,'Coming off','After a few weeks the filling blobs are polished away and the wire comes off. It does not hurt.'],
+ [9,'Afterwards','Injured teeth need checking for a long time, sometimes years. Tell your dentist if the tooth changes colour, hurts, or a spot appears on the gum above it.']
+],['How long will the splint stay on?','When can I play sport again?','What should I look out for?']);
+
+const pulpG=guide(pulp,'Pulp treatment for a baby tooth',[
+ [0,'What is pulp treatment?','Pulp treatment can save a baby tooth with very deep decay, so that it does not have to be taken out. The damaged part of the pulp is removed and the tooth is sealed.'],
+ [1,'Why it is needed','The pulp is the soft centre of a tooth, with its nerve and blood supply. When decay reaches it, the tooth gets sore and can become infected.'],
+ [2,'Your stop signal','Agree a stop signal before you start. Raising your hand is the usual one. If you raise it, the dentist stops.'],
+ [3,'Numbing','A numbing gel goes on the gum, and then local anaesthetic is given next to the tooth with a small injection. You may feel a pinch or a sting for a few seconds.'],
+ [4,'Removing the decay','The decay is cleaned away with a small drill and a water spray. It is noisy and it vibrates.'],
+ [5,'Treating the pulp','The damaged part of the pulp is removed, and a medicated dressing is placed over what is left.'],
+ [6,'Filling','The tooth is filled, and the filling is set with a blue light.'],
+ [7,'A crown on top','A metal crown usually goes over the tooth to protect it, because a tooth with deep decay is weak.'],
+ [8,'While it is numb','Your lip and cheek stay numb for a couple of hours. Do not chew them, and wait before having anything hot.'],
+ [9,'Afterwards','The tooth can be tender for a day or two. Tell an adult if it keeps hurting or the gum beside it swells. Sometimes the treatment does not work and the tooth has to come out later.']
+],['Why not just take the tooth out?','Will it need a crown?','How long will the tooth last?']);
+
+const sdfG=guide(sdf,'Silver diamine fluoride',[
+ [0,'What is it?','Silver diamine fluoride, or SDF, is a liquid that is painted onto a decayed tooth to stop the decay getting bigger. There is no drilling and no injection.'],
+ [1,'How it works','The silver kills the bacteria in the decay, and the fluoride hardens the tooth around it.'],
+ [3,'Getting ready','The tooth is dried and kept dry with cotton rolls. Your lips and gums may be protected with a little petroleum jelly.'],
+ [4,'Painting it on','The liquid is dabbed onto the decay with a tiny brush for a short time. It can taste metallic.'],
+ [5,'The black stain','The decayed part turns black and stays black. That is how you can tell it has worked. Healthy tooth does not stain.','Think about how it will look before you agree, especially on a front tooth. It is fine to ask about other options.'],
+ [6,'Marks on skin','If the liquid touches your lip, gum or skin, it leaves a brown mark that fades over a week or two.'],
+ [7,'Afterwards','It usually needs repeating, and your dentist checks the tooth at each visit. Your dental team will tell you when you can eat and drink.']
+],['Which tooth is it, and how much will the black show?','What are the other options?','How often will it be repeated?']);
+
+const mouldG=guide(mould,'Impressions and scans',[
+ [0,'What is an impression?','An impression is a mould of your teeth. It is used to make a model, or things that have to fit exactly, such as a mouthguard, a retainer or a brace.'],
+ [2,'The tray','A tray the right size for your mouth is filled with a soft material, a bit like thick putty. It feels cold.'],
+ [3,'Taking the mould','The tray is held over your teeth for a minute or two while the material sets. It feels bulky.','If it makes you want to gag, lean forward, breathe slowly through your nose and wiggle your toes. It is over quickly.'],
+ [4,'Out it comes','Once the material has gone rubbery, the tray is lifted out. There is a bit of suction, so it comes away with a pop.'],
+ [5,'The model','Plaster is poured into the mould to make an exact copy of your teeth.'],
+ [6,'Scanning instead','Many clinics now use a scanner: a small camera on a wand that is moved around your teeth. It builds a 3D picture on the screen, with no putty at all.'],
+ [7,'Afterwards','Nothing special. Wipe any bits off your lips and carry on as normal.']
+],['What is the mould for?','Can it be done with a scanner?']);
+
+const damG=guide(dam,'Rubber dam',[
+ [0,'What is rubber dam?','Rubber dam is a thin, stretchy sheet that fits over a tooth and keeps it clean and dry while the dentist works on it.','Tell the team if you have a latex allergy, so they use a latex-free sheet.'],
+ [1,'Why it is used','It keeps water and bits out of your mouth and throat, and keeps your tongue and cheek safely out of the way. Fillings and root treatments also work better on a dry tooth.'],
+ [2,'The clip','A small metal clip grips the tooth near the gum to hold the sheet. It feels tight. The gum can be numbed first if needed.'],
+ [3,'The sheet','The sheet is stretched over the clip, so that only the tooth being treated pokes through.'],
+ [4,'The frame','A frame outside your mouth holds the sheet flat. You breathe through your nose, and you can swallow normally. Your stop signal still works.','Lots of people find treatment easier with the dam on, because nothing drips or sprays into their mouth.'],
+ [5,'During treatment','Everything happens on top of the sheet. You feel much less water in your mouth.'],
+ [6,'Taking it off','At the end the clip is released and it all comes off together in a couple of seconds.'],
+ [7,'Afterwards','The gum where the clip sat can feel a little sore for a day.']
+],['Will my gum be numbed for the clip?','How long will it be on?']);
+
+SC.books=[first,xrays,numbing,varnish,seal,sdf,filling,dam,pulp,hall,toothOut,splint,mould,air,ga,firstG,xraysG,numbingG,varnishG,sealG,sdfG,fillingG,damG,pulpG,hallG,toothOutG,splintG,mouldG,airG,gaG];
 })();
 </script>
 <script>/* Story Card: bookshelf, reader, page turning, read-aloud and the grown-ups sheet. Nothing is stored. */
@@ -3471,7 +3672,7 @@ $('#stopHand').addEventListener('click',()=>{const h=$('#stopHand'),on=h.classLi
 
 /* ---------- today's plan: pick the steps, then show them as a now-and-next row that gets ticked off ---------- */
 const ICON={wave:'<path d="M7 13V6.500a1.500 1.500 0 0 1 3 0V11V4.500a1.500 1.500 0 0 1 3 0V11V5.500a1.500 1.500 0 0 1 3 0V12V8.500a1.500 1.500 0 0 1 3 0V15c0 4-2.500 6.500-6.500 6.500-2.500 0-4-1-5.500-3L4 14.500c-.8-1.300.8-2.600 2-1.500z"/>',chair:'<path d="M7 4v9h9M7 13l-1 7M16 13l2 7M5 20h3M16 20h4M7 8h6"/>',brush:'<path d="M4 20l9-9M12 8l4 4M14 6l4 4 2-2-4-4z"/>',pause:'<path d="M8 5v14M16 5v14"/>',star:'<path d="M12 3l2.700 5.600 6.100.9-4.400 4.300 1 6.100L12 17l-5.400 2.900 1-6.100L3.200 9.500l6.100-.9z"/>'};
-const STEPS=[['hello','Say hello','Arrive and say hello','wave'],['chair','Sit in the big chair','Sit in the chair','chair',0,'first-visit'],['count','Count your teeth','Check-up',0,'fox','first-visit'],['xray','Tooth photos','X-rays',0,'dog','x-rays'],['clean','Tickly clean','Clean and polish','brush'],['varnish','Tooth paint','Fluoride varnish',0,'tiger','varnish'],['seal','Tooth raincoats','Fissure sealants',0,'rabbit','sealants'],['air','Happy air','Inhalation sedation',0,'koala','happy-air'],['numb','Sleepy tooth','Numbing',0,'lion','numbing'],['filling','Mend a tooth','Filling',0,'croc','filling'],['hall','Shiny helmet','Hall crown',0,'hippo','hall-crown'],['out','Tooth comes out','Tooth out',0,'monkey','tooth-out'],['rest','Have a rest','Take a break','pause'],['done','Sticker time','All finished','star']];
+const STEPS=[['hello','Say hello','Arrive and say hello','wave'],['chair','Sit in the big chair','Sit in the chair','chair',0,'first-visit'],['count','Count your teeth','Check-up',0,'fox','first-visit'],['xray','Tooth photos','X-rays',0,'dog','x-rays'],['clean','Tickly clean','Clean and polish','brush'],['varnish','Tooth paint','Fluoride varnish',0,'tiger','varnish'],['seal','Tooth raincoats','Fissure sealants',0,'rabbit','sealants'],['air','Happy air','Inhalation sedation',0,'koala','happy-air'],['numb','Sleepy tooth','Numbing',0,'lion','numbing'],['filling','Mend a tooth','Filling',0,'croc','filling'],['hall','Shiny helmet','Hall crown',0,'hippo','hall-crown'],['sdf','Special drops','Silver diamine fluoride',0,'penguin','silver-fluoride'],['dam','Tooth trampoline','Rubber dam',0,'frog','rubber-dam'],['pulp','Deep-down clean','Pulp treatment',0,'mouse','pulp-treatment'],['out','Tooth comes out','Tooth out',0,'monkey','tooth-out'],['splint','Tooth brace','Splint',0,'cat','tooth-splint'],['mould','Squishy mould','Impressions',0,'pig','impressions'],['rest','Have a rest','Take a break','pause'],['done','Sticker time','All finished','star']];
 const stepOf=id=>STEPS.find(s=>s[0]===id),stepName=s=>band==='older'?s[2]:s[1],plan={steps:[],at:0};
 function stepPic(s){const d=el('span','pic');d.dataset.kind=s[4]||'';if(s[4]){const b=books.find(b=>b.kind===s[4]);d.style.setProperty('--c1',b.c1);if(coverUrl[s[4]]){const i=new Image();i.alt='';i.src=coverUrl[s[4]];d.appendChild(i)}else d.appendChild(el('span','',b.emoji))}else d.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICON[s[3]]+'</svg>';return d}
 function planSetup(){const pal=$('#planPalette');pal.textContent='';STEPS.forEach(s=>{const b=el('button','pill',stepName(s));b.type='button';b.dataset.step=s[0];b.addEventListener('click',()=>{if(plan.steps.length<10){plan.steps.push(s[0]);planSetup()}});pal.appendChild(b)});

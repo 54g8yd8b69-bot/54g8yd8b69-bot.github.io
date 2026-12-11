@@ -272,6 +272,112 @@ const toothOut={id:'tooth-out',kind:'monkey',name:'Milo',emoji:'🐵',title:'Mil
   grown:{what:['The tooth is numbed first with local anaesthetic: a gel, then an injection. Your child stays awake.','The dentist loosens the tooth and lifts it out. Your child will feel firm pushing and may hear noises, but it should not be painful.','Your child bites on a gauze pad afterwards until the bleeding stops.'],
     after:['The lip, cheek and tongue can stay numb for a few hours. Watch that your child does not bite or suck them, and avoid hot food and drinks until the feeling returns.','A little blood in the saliva is normal for the rest of the day. If the gap bleeds, have your child bite firmly on a clean, damp pad for 15 to 20 minutes.','No rinsing, spitting or energetic play for the rest of the day, as these can restart the bleeding. Soft food is best today.','Give pain relief as your dental team advises. Contact the clinic if the bleeding does not stop, or if pain or swelling gets worse.']}};
 
+/* ---- five more books: a splint for an injured front tooth, pulp treatment, silver diamine fluoride, impressions, rubber dam ---- */
+const smile=(S,t)=>{const m=S.mouth(t,'smile');m.frontMode();return m};
+const HERO_X=-.66;
+const deep=(m,o)=>{m.state=Object.assign({cav:1.5,stain:1,pulp:1},o)};
+
+const splint={id:'tooth-splint',kind:'cat',name:'Coco',emoji:'🐱',title:'Coco’s Wobbly Tooth',proc:'Splint for an injured tooth',tag:'Tooth splint',c1:'#C9CCE8',c2:'#7B83BF',
+  options:[{key:'numb',label:'Include the page about numbing the gum',on:true}],
+  pages:[
+   {bg:'meadow',text:'This is Coco the cat. Coco loves zooming along on her scooter. *Wheee!*',ask:'Can you wave to Coco?',act:hello},
+   {bg:'mouth',lens:1,text:'Oh no! Coco took a tumble and bumped her front tooth. Now it is wobbly, and it has moved.',
+    act(S,t){const m=smile(S,t);m.front.shift(1);m.front.teeth[1].rotation.z+=Math.sin(t*5)*.03;m.expr='worry';if(t<2.6)S.fx.sparkle(t*1.6,[HERO_X,-.3,.8],1.1,6,3,.36,'star')}},
+   {bg:'room',text:'Olive the owl has a careful look and takes a tooth photo. “I can help that tooth feel safe again, Coco.”',ask:'Can you open wide like Coco?',act:checkup},
+   {bg:'mouth',lens:1,opt:'numb',text:'First, Olive makes the gum go to sleep, so it does not hurt. Coco feels a little pinch, and then her lip feels fat and fuzzy.',
+    act(S,t){const m=smile(S,t);m.front.shift(1);if(t>.6&&t<3)S.fx.sparkle(t*1.6,[HERO_X,1.0,.7],.5,5,3,.26);m.expr=t>3.2?'sleep':t>.6&&t<1.8?'wow':'worry';if(t>3.6)zzz(S,t,[HERO_X+.5,-.2,.6])}},
+   {bg:'mouth',lens:1,text:'Olive gently pushes the tooth back to where it belongs. Coco feels a big push.',
+    act(S,t){const m=smile(S,t);m.front.shift(1-ease(1,3.2,t));m.expr=t<3.2?'wow':'happy';if(t>3.2)S.fx.sparkle(t,[HERO_X,-.2,.8],.9,5,4,.3)}},
+   {bg:'mouth',lens:1,text:'Then Olive sticks on tiny blobs of filling and a thin, bendy wire. It is a tooth brace! It holds the wobbly tooth still, like a plaster cast for a tooth. The magic blue torch sets it hard.',
+    act(S,t){const m=smile(S,t);m.front.splint(ease(.5,2.6,t),ease(2.8,4,t));m.expr='happy';const on=ease(4.3,5,t)*(1-ease(7.4,8,t));S.tool('light',[.6,-.9,1.2],{in:on,tz:-2.2,tx:.2,beam:t>5?t:0,s:.7});if(t>5&&t<7.4)S.fx.put('glow',0,.1,.9,2.6+.2*Math.sin(t*6),.55)}},
+   {bg:'wall',text:'The brace feels bumpy on Coco’s lip, and a bit strange. After a day or two she hardly notices it.',act(S,t){S.solo(t,{open:.35,tilt:.05},'close');const p=mouthOf(S);S.fx.sparkle(t,[p[0],p[1],p[2]+.2],.4,4,5,.26)}},
+   {bg:'meadow',text:'While the tooth gets better, Coco eats soft food and bites with her back teeth. She brushes very gently. And no scooter tricks for a while!',act(S,t){S.solo(t,{tilt:.05,armL:.2,armR:.2})}},
+   {bg:'mouth',lens:1,text:'A few weeks later, Olive polishes the brace away. Then she keeps a careful eye on Coco’s tooth every time she visits.',
+    act(S,t){const m=smile(S,t),k=ease(1,4,t);m.front.splint(1-k,1-ease(3.6,4.4,t));m.expr=t>4.4?'joy':'happy';S.tool('polish',[lerp(-2,2,k),.0,.6],{in:ease(.3,.9,t)*(1-ease(4.2,4.8,t)),tz:-2.3,tx:.3,spin:t*22});if(t>4.4)S.fx.sparkle(t,[0,.1,.8],2,7,2)}},
+   {bg:'meadow',end:1,text:'Well done, Coco! Her tooth is safe and snug.',act:cheer}
+  ],
+  grown:{what:['After a knock, a tooth that is loose or has moved is put back into place and held still with a splint: a thin, flexible wire fixed to the teeth with small blobs of tooth-coloured filling.','The gum is usually numbed first. X-rays are taken to check the root and the bone.','The splint stays on for a few weeks. The dentist will tell you how long, as it depends on the injury.','It is removed by polishing the filling material away, which does not hurt.'],
+    after:['Soft food while the splint is on, and no biting with the front teeth.','Keep the teeth and the splint clean: brush gently with a soft toothbrush after meals. Use a mouthwash only if your dental team advises one.','No contact sport or rough play until the dentist says so.','Injured teeth need checking for a long time. Come to every review, and contact the clinic if the tooth changes colour, a gumboil appears, the splint comes loose, or there is pain or swelling.']}};
+
+const pulp={id:'pulp-treatment',kind:'mouse',name:'Maisie',emoji:'🐭',title:'Maisie’s Deep-Down Clean',proc:'Pulp treatment on a baby tooth',tag:'Pulp treatment',c1:'#E8B8EA',c2:'#B062B5',
+  options:[{key:'crown',label:'Include the page about the crown on top',on:true}],
+  pages:[
+   {bg:'meadow',text:'This is Maisie the mouse. Maisie loves nibbling cheese and squeezing into tiny places.',ask:'Can you wave to Maisie?',act:hello},
+   {bg:'mouth',lens:1,text:'One of Maisie’s back teeth has a deep hole. It goes all the way down to the soft middle of the tooth, and that makes it sore.',act(S,t){const m=S.mouth(t);deep(m);m.expr='worry';m.bugsDo('play',t)}},
+   {bg:'room',text:'Olive the owl can make it better. “If you want a rest, Maisie, put your hand up and I will stop.”',ask:'Can you put your hand up, like Maisie?',act:stopSignal},
+   {bg:'mouth',lens:1,text:'First, some fruity sleepy jelly on the gum. Then Olive puts sleepy juice beside the tooth. Maisie feels a little pinch… and then her tooth goes to sleep.',act(S,t){filling.pages[3].act(S,t);deep(S.m)}},
+   {bg:'mouth',lens:1,text:'Buzzy the tooth cleaner whizzes round and washes the sugar bugs away. Slurpy the straw drinks up the water.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25}),k=ease(1.2,5,t);deep(m,{stain:1-k,dent:k});m.expr='wow';m.bugsDo('wash',t,ease(1,3.8,t));const on=ease(.3,1,t)*(1-ease(5.4,6,t)),tip=[-.02+Math.sin(t*5)*.1,.5+Math.sin(t*3)*.04,.08];
+      S.tool('drill',tip,{in:on,tz:.6,tx:.15,spin:t*40});S.tool('straw',[1.15,.75,.75],{in:ease(.6,1.3,t),tz:-.2,tx:.35});if(t>1&&t<5.4)S.fx.stream(t,'drop',[tip[0]-.1,tip[1]+.4,.3],[.2,1.5,.6],5,{size:.14,spread:.9,speed:1.8,arc:.3})}},
+   {bg:'mouth',lens:1,text:'Now Olive takes away the poorly bit from the middle of the tooth. Then she pops in some special medicine. It works like a plaster under a bandage.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25}),u=ease(3.2,5.4,t);deep(m,{stain:0,dent:1,pulp:1-ease(.8,2.6,t)});if(u>0)m.fillTo('medicine',lerp(.05,.5,u));m.expr='happy';S.tool('ball',[Math.sin(t*4)*.08,.3+.3*u+Math.abs(Math.sin(t*4))*.06,.1],{in:ease(.3,.9,t)*(1-ease(5.6,6.2,t)),tz:-.5,tx:.2})}},
+   {bg:'mouth',lens:1,text:'The hole is filled right up to the top with soft white filling, and the magic blue torch sets it hard.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.35});deep(m,{stain:0,dent:1,pulp:0});m.fillTo('filling',lerp(.5,1.3,ease(.6,3,t)));m.expr=t>3.6?'joy':'happy';const on=ease(3.4,4,t)*(1-ease(6.6,7.2,t));S.tool('light',[.3,1.75,.25],{in:on,tz:-.55,tx:.2,beam:t>4.1&&t<6.6?t:0,s:.85});if(t>4.1&&t<6.6)S.fx.put('glow',.05,1.05,.6,2.4+.25*Math.sin(t*6),.6)}},
+   {bg:'mouth',lens:1,opt:'crown',text:'Last of all, a shiny tooth helmet goes on top to keep the tooth strong. Maisie bites down hard. *Click!*',
+    act(S,t){const m=S.mouth(t,'front',{dy:.2});deep(m,{stain:0,dent:1,pulp:0});m.fillTo('filling',1.3);m.crownAt(lerp(2.6,0,ease(.6,2.8,t)));m.expr=t<2.8?'wow':'happy';if(t>2.8)S.fx.sparkle(t,[.2,.7,1.15],1.25,7,2)}},
+   {bg:'meadow',text:'Maisie’s cheek feels fat and fuzzy for a little while. She remembers not to nibble it.',act:fuzzy},
+   {bg:'meadow',end:1,text:'Well done, Maisie! Her tooth is cosy and comfy again.',act:cheer}
+  ],
+  grown:{what:['When decay reaches the nerve (the pulp) of a baby tooth, the tooth can sometimes be kept by treating the pulp instead of taking the tooth out.','The tooth is numbed. The decay and the affected part of the pulp are removed, a medicated dressing is placed, and the tooth is filled. A crown is usually fitted on top.','The aim is to keep the baby tooth comfortable until it falls out by itself.'],
+    after:['The lip, cheek and tongue can stay numb for a few hours. Watch that your child does not bite them.','The tooth may feel tender for a day or two.','Contact the clinic if there is lasting pain, swelling or a gumboil beside the tooth. Occasionally the treatment does not work and the tooth has to be taken out.']}};
+
+const sdf={id:'silver-fluoride',kind:'penguin',name:'Percy',emoji:'🐧',title:'Percy’s Penguin Spot',proc:'Silver diamine fluoride',c1:'#A9C7F2',c2:'#4B77C4',
+  pages:[
+   {bg:'meadow',text:'This is Percy the penguin. Percy is black and white, and he loves sliding along on his tummy.',ask:'Can you wave to Percy?',act:hello},
+   {bg:'mouth',lens:1,text:'One of Percy’s teeth has a little hole. Tiny sugar bugs have been nibbling it.',act:hole},
+   {bg:'room',text:'Olive the owl has some special drops that stop holes from growing. No buzzing, and no sleepy juice.',
+    act(S,t){visit(S,t,{});S.tool('paint',[.55,1.95+Math.sin(t*2)*.05,1.2],{in:ease(.5,1.3,t),tz:-.35,tip:0x9FD0FF,s:.85});if(t>1.5)S.fx.sparkle(t,[.5,2.0,1.3],.45,3,4,.26)}},
+   {bg:'mouth',lens:1,text:'First, soft cotton pillows keep the tooth dry. A dab of jelly keeps Percy’s lips safe.',
+    act(S,t){const m=S.mouth(t,'top');m.state={cav:1,stain:1};m.bugsDo('play',t);m.rolls.forEach((r,i)=>{const a=ease(.3+i*.7,1.1+i*.7,t);r.visible=a>0;r.scale.setScalar(.85);r.position.set(lerp(i?5:-5,0,a),i?.3:-.5,i?-1.35:1.5)})}},
+   {bg:'mouth',lens:1,text:'Olive dabs the drops onto the hole with a tiny brush. They taste a bit funny, like a spoon. Percy keeps very still.',ask:'Can you count slowly with Percy?',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25}),u=ease(1,4.6,t);m.state={cav:1,stain:1};m.bugsDo('sleep',t,u);if(u>0)m.fillTo('sdf',lerp(.3,.62,u));m.expr=t>3?'wow':'happy';S.tool('paint',[Math.sin(t*5)*.08,.7+Math.abs(Math.sin(t*5))*.1,.12],{in:ease(.2,.9,t)*(1-ease(4.8,5.5,t)),tz:-.5,tx:.2,tip:0x9FD0FF})}},
+   {bg:'mouth',lens:1,text:'Look! The hole turns black, just like Percy’s coat. Black means the drops are working and the hole has stopped growing. It stays black.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.state={cav:1,stain:1,black:ease(.6,3.4,t)};m.bugsDo('sleep',t,1);const gone=ease(1.2,2.8,t);m.bugs.forEach(x=>{x.scale.multiplyScalar(Math.max(.01,1-gone));x.visible=gone<1});m.expr=t>3.4?'joy':'wow';if(t>3.4){S.fx.sparkle(t,[.1,.9,1],1.2,6,2);zzz(S,t,[.75,1.2,.4])}}},
+   {bg:'wall',text:'If a drop touches Percy’s lip or gum, it leaves a little brown mark. The mark fades away by itself.',act(S,t){S.solo(t,{tilt:.05},'close')}},
+   {bg:'meadow',end:1,text:'Well done, Percy! Olive will check the black spot, and add more drops another day.',act:cheer}
+  ],
+  grown:{what:['Silver diamine fluoride is a liquid that is painted onto a decayed tooth to stop the decay getting bigger. There is no drilling and no injection.','It turns the decayed part of the tooth black, permanently. Healthy tooth is not stained. Please make sure you are happy with how this will look, especially on a front tooth, before you agree.','It can taste metallic. If it touches the lip, gum or skin it can leave a brown mark, which fades over a week or two.','It usually needs repeating, and the tooth is still checked at each visit.'],
+    after:['Follow your dental team’s advice on when to eat and drink afterwards.','Tell the team before treatment if your child is allergic to silver, or has mouth ulcers or sore gums.','Brushing twice a day with fluoride toothpaste still matters.']}};
+
+const mould={id:'impressions',kind:'pig',name:'Polly',emoji:'🐷',title:'Polly’s Squishy Mould',proc:'Impressions and scans',tag:'Impressions',c1:'#A8E6CF',c2:'#47A885',
+  options:[{key:'scan',label:'Include the page about scanning the teeth with a small camera',on:true}],
+  pages:[
+   {bg:'meadow',text:'This is Polly the pig. Polly loves squelching in squishy mud. *Squelch!*',ask:'Can you wave to Polly?',act:hello},
+   {bg:'room',text:'Olive the owl wants to make a copy of Polly’s teeth. For that, she needs a mould.',ask:'Can you open wide like Polly?',act:checkup},
+   {bg:'wall',text:'Olive finds a tray that fits, like a tiny horseshoe, and fills it with squishy pink putty. The putty feels cold.',
+    act(S,t){S.solo(t,{open:.7},'close');const p=mouthOf(S);S.tool('tray',[p[0],p[1]-.05+Math.sin(t*2)*.03,p[2]+lerp(1.6,.55,ease(.5,2,t))],{tz:0,tx:.5})}},
+   {bg:'mouth',lens:1,text:'The tray is pressed over Polly’s teeth. It feels big and squishy, like biting into mud. Polly breathes through her nose and wiggles her toes.',ask:'Can you breathe through your nose and wiggle your toes?',
+    act(S,t){const m=S.mouth(t,'front',{dy:.3});m.putty.visible=true;const d=ease(.6,2.4,t);m.putty.position.y=lerp(4.6,.72,d);m.putty.scale.set(1+.03*d,1-.08*d+Math.sin(t*2)*.01*d,1+.03*d);m.expr='wow'}},
+   {bg:'mouth',lens:1,text:'After a little while the putty goes rubbery. Then out it comes. *Slurp, pop!*',
+    act(S,t){const m=S.mouth(t,'front',{dy:.3}),u=ease(1,2.8,t);m.putty.visible=u<1;m.putty.position.y=.72+u*4.2;m.putty.rotation.z=Math.sin(Math.min(t,1.4)*9)*.03*(1-u);m.expr=t>2.2?'joy':'wow';if(t>2.2)S.fx.sparkle(t,[0,.8,1],2.2,7,3,.3)}},
+   {bg:'room',lens:1,text:'From the mould, Olive makes a model. It is a copy of Polly’s teeth!',act(S,t){const m=S.mouth(t,'front',{dy:.2});m.model();m.g.rotation.y=Math.sin(t*.8)*.35;S.fx.sparkle(t,[0,.6,1.2],2.2,6,5,.3)}},
+   {bg:'mouth',lens:1,opt:'scan',text:'Sometimes Olive uses a tiny camera on a wand instead. It takes hundreds of photos and builds a picture of the teeth on the screen. No putty at all!',
+    act(S,t){const m=S.mouth(t);m.expr='joy';const x=Math.sin(t*.9)*2;S.tool('scanner',[x,1.25,.5],{in:ease(.2,.9,t),tz:-.5,tx:.5});S.fx.put('glow',x,1.0,.6,1.3+.15*Math.sin(t*8),.6);S.fx.sparkle(t,[x,1,.6],.6,4,3,.22)}},
+   {bg:'meadow',end:1,text:'Well done, Polly! One squishy mould, and one very still pig.',act:cheer}
+  ],
+  grown:{what:['An impression is a mould of the teeth. It is used to make models, mouthguards, braces and other things that have to fit exactly.','A tray filled with a soft material is held over the teeth for a minute or two until it sets. It feels bulky and can make some children gag. Breathing through the nose and leaning forward helps.','Some clinics use a small camera, called an intraoral scanner, instead of or as well as moulds.'],
+    after:['There is nothing special to do afterwards. Any bits of material around the lips wipe off.']}};
+
+const dam={id:'rubber-dam',kind:'frog',name:'Fergus',emoji:'🐸',title:'Fergus and the Tooth Trampoline',proc:'Rubber dam',c1:'#B6C3FF',c2:'#6272D9',
+  pages:[
+   {bg:'meadow',text:'This is Fergus the frog. Fergus loves to bounce. *Boing, boing, boing!*',ask:'Can you wave to Fergus?',act(S,t){S.solo(t,{wave:ease(.4,1.1,t),hop:t>2&&t<4.4?.8:0})}},
+   {bg:'room',text:'Olive the owl is going to look after one of Fergus’s teeth. She wants to keep it clean and dry. So she uses a tooth trampoline!',act:checkup},
+   {bg:'mouth',lens:1,text:'First, a little silver ring hugs the tooth. It feels like a tight squeeze. Olive can make the gum sleepy first.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.damAt(ease(.6,2.4,t),0);m.expr=t>1.8&&t<3.4?'wow':'happy'}},
+   {bg:'mouth',lens:1,text:'Then a stretchy sheet pops over the top. Only one tooth peeks through!',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.damAt(1,ease(.6,2.6,t));m.expr=t>2.6?'joy':'happy';if(t>2.6)S.fx.sparkle(t,[0,.7,1],1.3,5,3,.28)}},
+   {bg:'wall',text:'A frame holds the sheet flat, just like a trampoline. Fergus breathes through his nose. He can still swallow, and he can still put his hand up.',ask:'Can you breathe slowly through your nose?',
+    act(S,t){S.solo(t,{breathe:1,armR:ease(3.4,4.2,t)*.9},'close');const p=mouthOf(S);S.tool('damface',[p[0],p[1]-.05,p[2]+.2],{tz:0,in:ease(.4,1.2,t)})}},
+   {bg:'mouth',lens:1,text:'Now the water and the bits stay on top of the trampoline. Fergus’s tongue is tucked safely underneath.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.damAt(1,1);m.expr='joy';for(let i=0;i<8;i++){const life=(t*.55+i/8)%1,a=i*2.4,r=1.4+.9*SC.hash(i),x=Math.cos(a)*r,z=Math.sin(a)*r*.6+.3;
+        if(life<.5)S.fx.put('drop',x,lerp(3.6,-.15,life/.5),z,.2,1);else{const q=(life-.5)/.5;S.fx.put('drop',x*(1+.15*q),-.15+Math.sin(q*PI)*.55,z,.2*(1-.4*q),1-q)}}}},
+   {bg:'mouth',lens:1,text:'When the tooth is finished, the sheet and the ring come off. *Ping!*',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25}),u=ease(.8,2.2,t),v=ease(2.2,3.4,t);if(u<1)m.damAt(1-v,1-u);else m.damAt(1-v,0);m.expr=t>3.4?'joy':'happy';if(t>3.2)S.fx.sparkle(t*1.4,[0,.8,1],1.8,6,4,.34,'star')}},
+   {bg:'meadow',end:1,text:'Well done, Fergus! *Boing!*',act:cheer}
+  ],
+  grown:{what:['A rubber dam is a thin, stretchy sheet that fits over a tooth and keeps it dry and clean during treatment. It is held by a small clip on the tooth and a frame outside the mouth.','It keeps water, materials and small instruments out of the mouth and throat, and keeps the tongue and cheek out of the way.','The clip can feel tight, and the gum can be numbed first. Your child can breathe and swallow normally, and can still put a hand up to pause.'],
+    after:['The gum around the tooth can feel a little sore for a day.','Tell the team beforehand if your child has a latex allergy, so that a latex-free sheet is used.']}};
+
 /* ---- the same procedures for ages 9 to 12: straight second-person guides that reuse the pictures.
    Each page is [page of the younger book whose picture it uses, heading, words, optional "good to know"]. ---- */
 const guide=(base,title,pages,qs)=>({id:base.id+'-guide',band:'older',kind:base.kind,name:base.name,emoji:base.emoji,title,proc:base.proc,tag:base.tag||base.proc,c1:base.c1,c2:base.c2,options:base.options,grown:base.grown,qs,
@@ -400,5 +506,61 @@ const toothOutG=guide(toothOut,'Having a tooth out',[
  [8,'Healing','The gum heals over the next week or two. Keep brushing your other teeth as normal, and be gentle near the gap.']
 ],['Which tooth is coming out, and why?','What painkillers can I take?','What happens to the gap afterwards?']);
 
-SC.books=[first,xrays,numbing,varnish,seal,filling,hall,toothOut,air,ga,firstG,xraysG,numbingG,varnishG,sealG,fillingG,hallG,toothOutG,airG,gaG];
+const splintG=guide(splint,'A splint for an injured tooth',[
+ [1,'What has happened','A knock can loosen a tooth or push it out of position. It needs putting back and holding still so that the fibres that anchor it can heal.'],
+ [2,'Checks first','The dentist examines the tooth and takes X-rays to check the root and the bone around it.'],
+ [3,'Numbing','The gum is usually numbed first, with a gel and then a small injection.'],
+ [4,'Putting it back','The tooth is gently pushed back into its normal position. You feel firm pressure.'],
+ [5,'Fitting the splint','A splint is a thin, flexible wire stuck to the injured tooth and the teeth beside it with small blobs of tooth-coloured filling. A blue light sets it. It holds the tooth steady while it heals.'],
+ [6,'What it feels like','The splint feels bumpy against your lip at first. Most people stop noticing it after a day or two.'],
+ [7,'Looking after it','Eat soft food and do not bite with your front teeth. Brush gently with a soft toothbrush after meals, splint included. No contact sport until your dentist says so.','A clean mouth heals faster. Your dentist may also suggest a mouthwash.'],
+ [8,'Coming off','After a few weeks the filling blobs are polished away and the wire comes off. It does not hurt.'],
+ [9,'Afterwards','Injured teeth need checking for a long time, sometimes years. Tell your dentist if the tooth changes colour, hurts, or a spot appears on the gum above it.']
+],['How long will the splint stay on?','When can I play sport again?','What should I look out for?']);
+
+const pulpG=guide(pulp,'Pulp treatment for a baby tooth',[
+ [0,'What is pulp treatment?','Pulp treatment can save a baby tooth with very deep decay, so that it does not have to be taken out. The damaged part of the pulp is removed and the tooth is sealed.'],
+ [1,'Why it is needed','The pulp is the soft centre of a tooth, with its nerve and blood supply. When decay reaches it, the tooth gets sore and can become infected.'],
+ [2,'Your stop signal','Agree a stop signal before you start. Raising your hand is the usual one. If you raise it, the dentist stops.'],
+ [3,'Numbing','A numbing gel goes on the gum, and then local anaesthetic is given next to the tooth with a small injection. You may feel a pinch or a sting for a few seconds.'],
+ [4,'Removing the decay','The decay is cleaned away with a small drill and a water spray. It is noisy and it vibrates.'],
+ [5,'Treating the pulp','The damaged part of the pulp is removed, and a medicated dressing is placed over what is left.'],
+ [6,'Filling','The tooth is filled, and the filling is set with a blue light.'],
+ [7,'A crown on top','A metal crown usually goes over the tooth to protect it, because a tooth with deep decay is weak.'],
+ [8,'While it is numb','Your lip and cheek stay numb for a couple of hours. Do not chew them, and wait before having anything hot.'],
+ [9,'Afterwards','The tooth can be tender for a day or two. Tell an adult if it keeps hurting or the gum beside it swells. Sometimes the treatment does not work and the tooth has to come out later.']
+],['Why not just take the tooth out?','Will it need a crown?','How long will the tooth last?']);
+
+const sdfG=guide(sdf,'Silver diamine fluoride',[
+ [0,'What is it?','Silver diamine fluoride, or SDF, is a liquid that is painted onto a decayed tooth to stop the decay getting bigger. There is no drilling and no injection.'],
+ [1,'How it works','The silver kills the bacteria in the decay, and the fluoride hardens the tooth around it.'],
+ [3,'Getting ready','The tooth is dried and kept dry with cotton rolls. Your lips and gums may be protected with a little petroleum jelly.'],
+ [4,'Painting it on','The liquid is dabbed onto the decay with a tiny brush for a short time. It can taste metallic.'],
+ [5,'The black stain','The decayed part turns black and stays black. That is how you can tell it has worked. Healthy tooth does not stain.','Think about how it will look before you agree, especially on a front tooth. It is fine to ask about other options.'],
+ [6,'Marks on skin','If the liquid touches your lip, gum or skin, it leaves a brown mark that fades over a week or two.'],
+ [7,'Afterwards','It usually needs repeating, and your dentist checks the tooth at each visit. Your dental team will tell you when you can eat and drink.']
+],['Which tooth is it, and how much will the black show?','What are the other options?','How often will it be repeated?']);
+
+const mouldG=guide(mould,'Impressions and scans',[
+ [0,'What is an impression?','An impression is a mould of your teeth. It is used to make a model, or things that have to fit exactly, such as a mouthguard, a retainer or a brace.'],
+ [2,'The tray','A tray the right size for your mouth is filled with a soft material, a bit like thick putty. It feels cold.'],
+ [3,'Taking the mould','The tray is held over your teeth for a minute or two while the material sets. It feels bulky.','If it makes you want to gag, lean forward, breathe slowly through your nose and wiggle your toes. It is over quickly.'],
+ [4,'Out it comes','Once the material has gone rubbery, the tray is lifted out. There is a bit of suction, so it comes away with a pop.'],
+ [5,'The model','Plaster is poured into the mould to make an exact copy of your teeth.'],
+ [6,'Scanning instead','Many clinics now use a scanner: a small camera on a wand that is moved around your teeth. It builds a 3D picture on the screen, with no putty at all.'],
+ [7,'Afterwards','Nothing special. Wipe any bits off your lips and carry on as normal.']
+],['What is the mould for?','Can it be done with a scanner?']);
+
+const damG=guide(dam,'Rubber dam',[
+ [0,'What is rubber dam?','Rubber dam is a thin, stretchy sheet that fits over a tooth and keeps it clean and dry while the dentist works on it.','Tell the team if you have a latex allergy, so they use a latex-free sheet.'],
+ [1,'Why it is used','It keeps water and bits out of your mouth and throat, and keeps your tongue and cheek safely out of the way. Fillings and root treatments also work better on a dry tooth.'],
+ [2,'The clip','A small metal clip grips the tooth near the gum to hold the sheet. It feels tight. The gum can be numbed first if needed.'],
+ [3,'The sheet','The sheet is stretched over the clip, so that only the tooth being treated pokes through.'],
+ [4,'The frame','A frame outside your mouth holds the sheet flat. You breathe through your nose, and you can swallow normally. Your stop signal still works.','Lots of people find treatment easier with the dam on, because nothing drips or sprays into their mouth.'],
+ [5,'During treatment','Everything happens on top of the sheet. You feel much less water in your mouth.'],
+ [6,'Taking it off','At the end the clip is released and it all comes off together in a couple of seconds.'],
+ [7,'Afterwards','The gum where the clip sat can feel a little sore for a day.']
+],['Will my gum be numbed for the clip?','How long will it be on?']);
+
+SC.books=[first,xrays,numbing,varnish,seal,sdf,filling,dam,pulp,hall,toothOut,splint,mould,air,ga,firstG,xraysG,numbingG,varnishG,sealG,sdfG,fillingG,damG,pulpG,hallG,toothOutG,splintG,mouldG,airG,gaG];
 })();
