@@ -50,10 +50,12 @@
         <div class="page pic">
           <div class="scene" id="scene" data-bg="meadow">
             <canvas id="gl" role="img" aria-label="Animated picture for this page. Tap it to make the character jump."></canvas>
+            <div class="labels" id="labels" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
             <div class="nogl" id="nogl" hidden></div>
           </div>
           <span class="handle" aria-hidden="true"></span>
           <button class="again" id="again" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg><span>Watch again</span></button>
+          <div class="scrub" id="scrub" hidden><button class="pill icon" id="ppBtn" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="ppIcon" d="M8 5v14M16 5v14"/></svg></button><input type="range" id="seek" min="0" max="8" step="0.02" value="0" aria-label="Move through the animation"></div>
         </div>
         <div class="page words">
           <h3 class="ph" id="ph" hidden></h3>

@@ -155,7 +155,8 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 .stacked .turn.prev{left:14px}.stacked .turn.next{right:14px}
 .stacked .turn svg{width:28px;height:28px}
 .stacked .words{padding-top:calc(var(--u)*1.5)}
-.stacked .dots{position:fixed;left:84px;right:84px;bottom:30px;padding:0}
+.stacked .dots{position:fixed;left:80px;right:80px;bottom:24px;padding:6px 8px;flex-wrap:nowrap;gap:clamp(3px,1.4vw,9px);background:var(--paper);border-radius:999px;box-shadow:0 0 0 2px var(--paper-edge);z-index:5}
+.stacked .dots button{flex:0 1 16px;min-width:0;height:auto;aspect-ratio:1;border-width:2px}
 .stacked .leaf{display:none!important}
 
 /* grown-ups sheet */
@@ -220,6 +221,19 @@ dialog::backdrop{background:rgba(61,43,79,.45)}
 #gQr svg{width:100%;height:100%;display:block;stroke:none}
 #gUrl{display:block;margin-top:.4em;font-size:.85rem;color:var(--ink-soft);word-break:break-all}
 
+/* ---------- 9 to 12: a darker stage, labels and a scrubber, closer to the adult explainers ---------- */
+.older .scene.lens{border-radius:calc(var(--u)*2.4);border:calc(var(--u)*.9) solid #fff;box-shadow:0 0 0 3px var(--ink),6px 8px 0 rgba(61,43,79,.14)}
+.older .lens~.handle{display:none}
+.older .scene[data-bg=mouth],.older .scene[data-bg=cut]{background:radial-gradient(circle at 50% 38%,#3E93A1,#1F6474 58%,#124552)}
+.labels{position:absolute;inset:0;pointer-events:none}
+.labels svg{position:absolute;inset:0;width:100%;height:100%;stroke:#fff;stroke-width:.5;fill:none}
+.labels svg circle{fill:rgba(255,255,255,.25);stroke-width:.6}
+.lab{position:absolute;transform:translate(-50%,-50%);padding:.28em .7em;background:#fff;color:var(--ink);border-radius:999px;font:600 calc(var(--u)*1.42)/1.1 var(--display);white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.scrub{display:flex;align-items:center;gap:calc(var(--u)*1.2);width:var(--side)}
+.scrub[hidden]{display:none}
+.scrub .pill{flex:none;font-size:calc(var(--u)*1.5)}
+.scrub input{flex:1;min-width:0;accent-color:var(--c2);height:1.6em}
+
 </style>
 </head>
 <body>
@@ -255,10 +269,12 @@ dialog::backdrop{background:rgba(61,43,79,.45)}
         <div class="page pic">
           <div class="scene" id="scene" data-bg="meadow">
             <canvas id="gl" role="img" aria-label="Animated picture for this page. Tap it to make the character jump."></canvas>
+            <div class="labels" id="labels" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
             <div class="nogl" id="nogl" hidden></div>
           </div>
           <span class="handle" aria-hidden="true"></span>
           <button class="again" id="again" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg><span>Watch again</span></button>
+          <div class="scrub" id="scrub" hidden><button class="pill icon" id="ppBtn" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="ppIcon" d="M8 5v14M16 5v14"/></svg></button><input type="range" id="seek" min="0" max="8" step="0.02" value="0" aria-label="Move through the animation"></div>
         </div>
         <div class="page words">
           <h3 class="ph" id="ph" hidden></h3>
@@ -2636,12 +2652,14 @@ const INK=0x4a3558,DARK=0x2e2238;
 
 /* ---------- materials ---------- */
 function gradMap(steps){const d=new Uint8Array(steps.length*4);steps.forEach((v,i)=>{d[i*4]=d[i*4+1]=d[i*4+2]=v;d[i*4+3]=255});const t=new T.DataTexture(d,steps.length,1,T.RGBAFormat);t.minFilter=t.magFilter=T.NearestFilter;t.needsUpdate=true;return t}
-const GRAD=gradMap([168,214,255]);
+const GRAD=gradMap([168,168,168,214,214,214,255,255]);
+/* the 9 to 12 guides are drawn with smooth shading and a finer ink line */
+function setLook(plain){const d=GRAD.image.data,v=plain?[150,170,190,208,224,238,248,255]:[168,168,168,214,214,214,255,255];for(let i=0;i<8;i++)d[i*4]=d[i*4+1]=d[i*4+2]=v[i];GRAD.magFilter=GRAD.minFilter=plain?T.LinearFilter:T.NearestFilter;GRAD.needsUpdate=true;for(const k in olCache)olCache[k].userData.u.value=(+k)*(plain?.5:1)}
 const matCache={};
 function toon(color,o){const k=color+(o?JSON.stringify(o):'');if(!matCache[k])matCache[k]=new T.MeshToonMaterial(Object.assign({color,gradientMap:GRAD},o||{}));return matCache[k]}
 function flat(color,o){const k='f'+color+(o?JSON.stringify(o):'');if(!matCache[k])matCache[k]=new T.MeshBasicMaterial(Object.assign({color},o||{}));return matCache[k]}
-const olCache={};
-function olMat(th){if(!olCache[th]){const m=new T.MeshBasicMaterial({color:INK,side:T.BackSide});m.onBeforeCompile=sh=>{sh.uniforms.uTh={value:th};sh.vertexShader='uniform float uTh;\n'+sh.vertexShader.replace('#include <begin_vertex>','vec3 transformed = position + normalize(normal) * uTh;')};olCache[th]=m}return olCache[th]}
+const olCache={},LOOK={plain:false};
+function olMat(th){if(!olCache[th]){const m=new T.MeshBasicMaterial({color:INK,side:T.BackSide}),u={value:th*(LOOK.plain?.5:1)};m.userData.u=u;m.onBeforeCompile=sh=>{sh.uniforms.uTh=u;sh.vertexShader='uniform float uTh;\n'+sh.vertexShader.replace('#include <begin_vertex>','vec3 transformed = position + normalize(normal) * uTh;')};olCache[th]=m}return olCache[th]}
 function cv(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);return t}
 let SILVER;
 function silver(){if(!SILVER){const tex=cv(256,256,(x,w)=>{const g=x.createRadialGradient(w*.36,w*.3,4,w*.5,w*.5,w*.56);g.addColorStop(0,'#ffffff');g.addColorStop(.22,'#f1f5fa');g.addColorStop(.55,'#c3ccd8');g.addColorStop(.8,'#8f9bb0');g.addColorStop(1,'#6d7890');x.fillStyle=g;x.fillRect(0,0,w,w);
@@ -2817,6 +2835,50 @@ function ToothSet(){const g=new T.Group(),me={g};
     b.position.set(x,y,z);b.scale.set(1,sy,1);b.eyes.forEach(e=>e.scale.y=eye)})};
   me.reset();return me}
 
+/* ---------- cut-away: a section through three lower back teeth, painted on a plane and redrawn when anything changes ---------- */
+function CutSet(){const PX=144,W=8*PX,H=6*PX,X0=-4,Y1=2.4,cvs=document.createElement('canvas');cvs.width=W;cvs.height=H;const x=cvs.getContext('2d'),tex=new T.CanvasTexture(cvs);
+  const mesh=new T.Mesh(new T.PlaneGeometry(8,6),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));mesh.position.set(0,Y1-3,0);mesh.renderOrder=1;const me={g:mesh,key:''},TAU=PI*2;
+  const C={enamel:'#FDFBF2',dentine:'#F3DDA4',pulp:'#F08A9B',hot:'#DE4860',bone:'#F4E5C6',marrow:'#E6D0A6',gum:'#F6A3AE',gumEdge:'#E57F92',pdl:'#C89A9A',ink:'#4a3558'};
+  const P={outer(c){c.moveTo(-.84,-.5);c.bezierCurveTo(-1.08,-.2,-1.08,.6,-.82,.88);c.bezierCurveTo(-.7,1.04,-.5,1.1,-.34,.98);c.bezierCurveTo(-.2,.86,-.1,.74,0,.74);c.bezierCurveTo(.1,.74,.2,.86,.34,.98);c.bezierCurveTo(.5,1.1,.7,1.04,.82,.88);c.bezierCurveTo(1.08,.6,1.08,-.2,.84,-.5)},
+    roots(c){c.bezierCurveTo(.8,-1.2,.7,-2.2,.55,-2.5);c.bezierCurveTo(.45,-2.62,.36,-2.5,.34,-2.3);c.bezierCurveTo(.3,-1.7,.18,-1.15,0,-1.05);c.bezierCurveTo(-.18,-1.15,-.3,-1.7,-.34,-2.3);c.bezierCurveTo(-.36,-2.5,-.45,-2.62,-.55,-2.5);c.bezierCurveTo(-.7,-2.2,-.8,-1.2,-.84,-.5)},
+    dentine(c){c.moveTo(-.84,-.5);c.lineTo(-.76,-.46);c.bezierCurveTo(-.9,-.2,-.9,.5,-.68,.72);c.bezierCurveTo(-.58,.84,-.46,.86,-.34,.76);c.bezierCurveTo(-.2,.62,-.1,.52,0,.52);c.bezierCurveTo(.1,.52,.2,.62,.34,.76);c.bezierCurveTo(.46,.86,.58,.84,.68,.72);c.bezierCurveTo(.9,.5,.9,-.2,.76,-.46);c.lineTo(.84,-.5)},
+    chamber(c){c.moveTo(-.3,-.45);c.bezierCurveTo(-.5,-.3,-.52,.05,-.4,.28);c.bezierCurveTo(-.34,.38,-.26,.28,-.2,.16);c.bezierCurveTo(-.1,.04,.1,.04,.2,.16);c.bezierCurveTo(.26,.28,.34,.38,.4,.28);c.bezierCurveTo(.52,.05,.5,-.3,.3,-.45)},
+    canals(c){c.bezierCurveTo(.42,-.9,.5,-1.8,.5,-2.36);c.lineTo(.44,-2.36);c.bezierCurveTo(.4,-1.7,.3,-1.0,.14,-.72);c.bezierCurveTo(.05,-.6,-.05,-.6,-.14,-.72);c.bezierCurveTo(-.3,-1.0,-.4,-1.7,-.44,-2.36);c.lineTo(-.5,-2.36);c.bezierCurveTo(-.5,-1.8,-.42,-.9,-.3,-.45)}};
+  const mix=(a,b,k)=>{const h=v=>v[0]==='#'?[parseInt(v.slice(1,3),16),parseInt(v.slice(3,5),16),parseInt(v.slice(5,7),16)]:v.slice(4,-1).split(',').map(Number),p=h(a),q=h(b);return 'rgb('+p.map((v,i)=>Math.round(v+(q[i]-v)*k)).join(',')+')'};
+  function ground(){x.fillStyle=C.bone;x.fillRect(X0,-3.7,8,2.72);x.fillStyle=C.marrow;for(let i=0;i<46;i++){const bx=X0+hash(i*3.7)*8,by=-3.5+hash(i*9.1)*2.2;x.beginPath();x.ellipse(bx,by,.07+.09*hash(i*1.3),.05+.06*hash(i*5.9),hash(i)*3,0,TAU);x.fill()}
+    x.beginPath();x.moveTo(X0,-1.02);for(let i=0;i<=80;i++){const gx=X0+i*.1,k=Math.cos((gx/2.03+.5)*TAU);x.lineTo(gx,-.4+.1*k)}x.lineTo(4,-1.02);x.closePath();x.fillStyle=C.gum;x.fill();x.lineWidth=.03;x.strokeStyle=C.gumEdge;x.stroke()}
+  function tooth(cx,o){o=o||{};x.save();x.translate(cx,(o.lift||0)*2.3);if(o.rot){x.translate(0,-1.4);x.rotate(o.rot);x.translate(0,1.4)}
+    if(o.crown!==undefined){x.save();x.translate(0,(1-o.crown)*2.7+.2);x.scale(1.13,1.1);x.translate(0,-.2);x.beginPath();P.outer(x);x.closePath();x.globalAlpha=o.cement===undefined?1:o.cement;x.fillStyle='#CFEAF7';x.fill();x.restore()}
+    x.beginPath();P.outer(x);P.roots(x);x.closePath();x.fillStyle=C.dentine;x.fill();
+    x.beginPath();P.outer(x);x.closePath();x.fillStyle=C.enamel;x.fill();x.beginPath();P.dentine(x);x.closePath();x.fillStyle=C.dentine;x.fill();
+    x.beginPath();P.chamber(x);P.canals(x);x.closePath();x.fillStyle=mix(C.pulp,'#F7C9CF',o.numb||0);x.fill();if(o.inflamed){x.save();x.beginPath();P.chamber(x);x.closePath();x.clip();x.globalAlpha=o.inflamed;x.fillStyle=C.hot;x.fillRect(-1,-.34,2,1);x.restore()}
+    if(o.slit){x.beginPath();x.moveTo(-.035,.76);x.lineTo(0,.5);x.lineTo(.035,.76);x.closePath();x.fillStyle='#6b5a52';x.fill()}
+    const dk=o.decay||0;if(dk>0||o.prep||o.fill||o.pulpotomy||o.seal){x.save();x.beginPath();P.outer(x);x.closePath();x.clip();
+      const prox=o.site==='prox',ex=prox?.9-.3*dk:0,ey=prox?.3:.76-.36*dk,rx=(prox?.1:.1)+.42*dk,ry=.08+.42*dk,cav=()=>{x.beginPath();x.ellipse(ex,ey,rx*1.06,ry*1.06,0,0,TAU)};
+      if(dk>0){const g=x.createRadialGradient(ex,ey,0,ex,ey,Math.max(rx,ry)),core=mix(mix('#7A4A2B','#4B3A36',o.arrest||0),'#1E1A20',o.black||0),halo=mix(mix('#C99A6B','#8B7468',o.arrest||0),'#3A343C',o.black||0);g.addColorStop(0,core);g.addColorStop(.62,core);g.addColorStop(1,halo);x.beginPath();x.ellipse(ex,ey,rx,ry,0,0,TAU);x.fillStyle=g;x.fill()}
+      if(o.prep){x.save();x.globalCompositeOperation='destination-out';x.globalAlpha=o.prep;cav();x.fill();x.restore()}
+      if(o.pulpotomy){x.save();x.beginPath();P.chamber(x);x.closePath();x.clip();x.globalCompositeOperation='destination-out';x.globalAlpha=o.pulpotomy;x.fillRect(-1,-.47,2,1.2);x.restore()}
+      if(o.dress){x.save();x.beginPath();P.chamber(x);x.closePath();x.clip();x.globalAlpha=o.dress;x.fillStyle='#FFF1BF';x.fillRect(-1,-.47,2,.34);x.strokeStyle='#C9A85A';x.lineWidth=.02;x.strokeRect(-1,-.47,2,.34);x.restore()}
+      if(o.fill){const top=Math.max(ey+ry*1.06,1.2),bot=o.pulpotomy?-.13:ey-ry*1.06,lv=bot+(top-bot)*o.fill;for(const path of o.pulpotomy?[cav,()=>{P.chamber(x);x.closePath()}]:[cav]){x.save();x.beginPath();path();x.clip();x.fillStyle='#F4F8FF';x.fillRect(-1.2,bot,2.4,lv-bot);x.restore()}if(o.fill>.98){cav();x.lineWidth=.022;x.strokeStyle='rgba(110,140,185,.9)';x.stroke()}}
+      x.restore()}
+    if(o.seal){const lv=(o.slit?.5:.74)+((o.slit?.26:0)+.17)*o.seal;x.save();x.beginPath();x.moveTo(-.36,1.0);x.bezierCurveTo(-.2,.86,-.1,.74,-.035,.75);if(o.slit)x.lineTo(0,.5);x.lineTo(.035,.75);x.bezierCurveTo(.1,.74,.2,.86,.36,1.0);x.lineTo(.36,1.3);x.lineTo(-.36,1.3);x.closePath();x.clip();x.fillStyle='#CFE6FF';x.fillRect(-.5,.48,1,lv-.48);x.lineWidth=.02;x.strokeStyle='rgba(90,130,190,.9)';x.beginPath();x.moveTo(-.5,lv);x.lineTo(.5,lv);x.stroke();x.restore()}
+    x.beginPath();P.dentine(x);x.lineWidth=.014;x.strokeStyle='rgba(74,53,88,.3)';x.stroke();x.beginPath();P.outer(x);P.roots(x);x.closePath();x.lineWidth=.034;x.strokeStyle=C.ink;x.stroke();
+    if(o.crown!==undefined){x.save();x.translate(0,(1-o.crown)*2.7+.2);x.scale(1.13,1.1);x.translate(0,-.2);x.lineCap='round';x.beginPath();P.outer(x);x.lineWidth=.13;x.strokeStyle=C.ink;x.stroke();x.beginPath();P.outer(x);x.lineWidth=.085;x.strokeStyle='#B9C3D2';x.stroke();x.beginPath();P.outer(x);x.lineWidth=.025;x.strokeStyle='#F2F5FA';x.stroke();x.restore()}
+    x.restore()}
+  /* o: decay, site, arrest, black, prep, fill, pulpotomy, dress, inflamed, crown (0..1 seated), cement, seal, slit, bristle, lift, rot, clot, numb, sep, gap */
+  me.draw=o=>{const k=JSON.stringify(o,(q,v)=>typeof v==='number'?Math.round(v*200)/200:v);if(k===me.key)return;me.key=k;x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,H);x.setTransform(PX,0,0,-PX,-X0*PX,Y1*PX);x.lineJoin='round';
+    ground();const gap=(o.gap||0)*.1;
+    const socket=()=>{x.beginPath();x.moveTo(.84,-.5);P.roots(x);x.lineWidth=.09;x.strokeStyle=C.pdl;x.stroke()};
+    for(const s of[-1,1]){x.save();x.translate(s*(2.03+gap),0);socket();x.restore();tooth(s*(2.03+gap))}
+    socket();
+    if(o.clot){x.save();x.beginPath();x.moveTo(.84,-.5);P.roots(x);x.closePath();x.globalAlpha=o.clot;x.fillStyle='#B4465A';x.fill();x.restore()}
+    tooth(0,o);
+    if(o.sep)for(const s of[-1,1]){x.beginPath();x.arc(s*1.02,.3,.12*o.sep,0,TAU);x.fillStyle='#4DA3FF';x.fill();x.lineWidth=.03;x.strokeStyle=C.ink;x.stroke()}
+    if(o.bristle){x.beginPath();x.arc(0,.76+.09,.085,0,TAU);x.fillStyle='#7FD1C7';x.globalAlpha=o.bristle;x.fill();x.lineWidth=.02;x.strokeStyle=C.ink;x.stroke();x.fillStyle='#7FD1C7';x.fillRect(-.085,.85,.17,1.6);x.strokeRect(-.085,.85,.17,1.6);x.globalAlpha=1}
+    if(o.numb){for(const s of[-1,1]){const g=x.createRadialGradient(s*.5,-2.3,0,s*.5,-2.3,1.1);g.addColorStop(0,'rgba(120,190,255,'+(.75*o.numb)+')');g.addColorStop(1,'rgba(120,190,255,0)');x.fillStyle=g;x.fillRect(-2,-3.6,4,2.6)}}
+    tex.needsUpdate=true};
+  return me}
+
 /* ---------- dental tools: tip at the origin, handle rising along +Y ---------- */
 function mkTool(kind){const g=new T.Group();
   const handle=(col,len,r,y0)=>part(cap(r,len),col,{p:[0,y0+len/2+r,0],to:g});
@@ -2952,19 +3014,19 @@ function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=ne
   c.reset();return c}
 
 /* ---------- the stage ---------- */
-const CAMS={solo:{p:[0,2.3,11.2],l:[0,1.72,0],f:28},pair:{p:[0,2.35,14.6],l:[0,1.72,0],f:28},close:{p:[0,2.75,7.4],l:[0,2.32,0],f:28},front:{p:[0,3.1,7.5],l:[0,.28,0],f:28},top:{p:[0,5.5,6.3],l:[0,.1,.3],f:27},cover:{p:[1.6,2.7,8.6],l:[0,1.98,0],f:28},bed:{p:[0,3.8,14.4],l:[.15,1.95,0],f:28},smile:{p:[0,-.4,8.8],l:[0,.5,0],f:28}};
+const CAMS={solo:{p:[0,2.3,11.2],l:[0,1.72,0],f:28},pair:{p:[0,2.35,14.6],l:[0,1.72,0],f:28},close:{p:[0,2.75,7.4],l:[0,2.32,0],f:28},front:{p:[0,3.1,7.5],l:[0,.28,0],f:28},top:{p:[0,5.5,6.3],l:[0,.1,.3],f:27},cover:{p:[1.6,2.7,8.6],l:[0,1.98,0],f:28},bed:{p:[0,3.8,14.4],l:[.15,1.95,0],f:28},cut:{p:[0,-.6,11.6],l:[0,-.6,0],f:28},smile:{p:[0,-.4,8.8],l:[0,.5,0],f:28}};
 function Stage(canvas){
   const r=new T.WebGLRenderer({canvas,antialias:true,alpha:true});r.setClearColor(0,0);
   sprites();const scene=new T.Scene(),cam=new T.PerspectiveCamera(28,1,.1,100);
   scene.add(new T.HemisphereLight(0xffffff,0xffdcc8,.42));const dl=new T.DirectionalLight(0xffffff,.66);dl.position.set(3,6,6);scene.add(dl);
   const S=this;S.renderer=r;S.scene=scene;S.camera=cam;S.fx=new FX(scene,160);S.crit={};S.tools={};S.aspect=1;S.boopAt=-9;
-  S.mouthSet=null;S.kind='hippo';S.T={clamp,lerp,ease,pop,hash,PI};
+  S.mouthSet=null;S.cutSet=null;S.labels=[];S.labelsOut=[];S.kind='hippo';S.T={clamp,lerp,ease,pop,hash,PI};
   S.animal=k=>{if(!S.crit[k]){S.crit[k]=critter(k);scene.add(S.crit[k].g)}return S.crit[k]};
   Object.defineProperty(S,'friend',{get(){return S.animal(S.kind)}});Object.defineProperty(S,'owl',{get(){return S.animal('owl')}});
   Object.defineProperty(S,'m',{get(){if(!S.mouthSet){S.mouthSet=ToothSet();scene.add(S.mouthSet.g)}return S.mouthSet}});
   S.size=(w,h,dpr)=>{r.setPixelRatio(dpr);r.setSize(w,h,false);S.aspect=w/h};
   S.cam=(name,o)=>{const c=typeof name==='string'?CAMS[name]:name;o=o||{};S._cam={p:c.p.slice(),l:c.l.slice(),f:c.f};if(o.dx)S._cam.p[0]+=o.dx;if(o.dy){S._cam.p[1]+=o.dy;S._cam.l[1]+=o.dy}if(o.zoom){for(let i=0;i<3;i++)S._cam.p[i]=lerp(S._cam.l[i],S._cam.p[i],1/o.zoom)}};
-  S.reset=()=>{for(const k in S.crit)S.crit[k].reset();for(const k in S.tools)S.tools[k].visible=false;if(S.mouthSet)S.mouthSet.reset();S.fx.reset();S.fx.mute=null;S.cam('solo')};
+  S.reset=()=>{for(const k in S.crit)S.crit[k].reset();for(const k in S.tools)S.tools[k].visible=false;if(S.mouthSet)S.mouthSet.reset();if(S.cutSet)S.cutSet.g.visible=false;S.labels.length=0;S.fx.reset();S.fx.mute=null;S.cam('solo')};
   /* scenes */
   S.solo=(t,o,camName)=>{const f=S.friend;f.g.rotation.y=f.P.yaw||0;S.cam(camName||'solo',f.P.tall&&!camName?{zoom:.86,dy:.28}:undefined);f.pose(t,Object.assign({hop:S.boop(t)},o));return f};
   S.pair=(t,fo,oo,who)=>{S.cam('pair');const f=S.friend,w=S.animal(who||'owl');f.pose(t,Object.assign({hop:S.boop(t)},fo));f.g.position.x=-1.55;f.g.rotation.y=.42+(f.P.yaw?.35:0);w.pose(t+1.7,oo);w.g.position.x=1.75;w.g.rotation.y=-.5;w.g.scale.setScalar(.92);return f};
@@ -2974,15 +3036,20 @@ function Stage(canvas){
   S.bed=(t,fo,who,wo)=>{S.cam('bed');S.tool('bed',[0,0,0],{tz:0});const f=S.friend;f.pose(t,fo);f.g.rotation.set(0,0,PI/2);f.g.position.set(1.55,1.9,0);f.shadow.visible=false;S.tool('blanket',[.85,2.0,.12],{tz:0});
     if(who){const w=S.animal(who);w.pose(t+1.3,wo);w.g.position.set(2.35,0,-1.8);w.g.rotation.y=-.35;if(/Big$/.test(who))w.g.scale.setScalar(1.12)}return f};
   S.mouth=(t,view,o)=>{S.cam(view||'front',o);const m=S.m;m.g.visible=true;m.plain=!!S.plain;S.fx.mute=S.plain?{z:1}:null;const b=S.boop(t);if(b){m.hero.mesh.rotation.z=Math.sin(t*22)*.06*b;m.hero.mesh.scale.set(1+.05*b,1-.05*b*Math.sin(t*22),1+.05*b)}return m};
+  /* the cut-away view, and labels that point at a place in the picture (offset is a fraction of the picture's width) */
+  S.cut=(t,o,camO)=>{if(!S.cutSet){S.cutSet=CutSet();scene.add(S.cutSet.g)}S.cam('cut',camO);S.cutSet.g.visible=true;S.cutSet.draw(o||{});return S.cutSet};
+  S.label=(text,pos,off,a)=>{if(a===undefined||a>.02)S.labels.push({text,pos,off:off||[.15,-.12],a:a===undefined?1:Math.min(1,a)})};
   S.boop=t=>{const d=t-S.boopAt;return d>=0&&d<1.2?1-d/1.2:0};
   /* tools: tip position, then lean; `in` (0..1) slides it in from above */
   S.tool=(name,pos,o)=>{o=o||{};const key=name+(o.id||'');if(!S.tools[key]){S.tools[key]=mkTool(name);scene.add(S.tools[key])}const g=S.tools[key];const a=o.in===undefined?1:o.in;if(a<=0){g.visible=false;return g}
     g.visible=true;const k=1-a,tz=o.tz===undefined?-.5:o.tz,tx=o.tx||0;g.rotation.set(tx,0,tz);g.position.set(pos[0]-Math.sin(tz)*k*5,pos[1]+Math.cos(tz)*k*5,pos[2]+tx*k*4);if(g.spin)g.spin.rotation.y=(o.spin||0);if(g.tipMat&&o.tip!==undefined)g.tipMat.color.setHex(o.tip);if(g.beam){g.beam.visible=!!o.beam;g.beam.material.opacity=.22+.14*Math.sin((o.beam||0)*9)}if(o.s)g.scale.setScalar(o.s);else g.scale.setScalar(1);return g};
-  S.draw=(page,t)=>{S.reset();S.t=t;page.act(S,t);if(S.mouthSet&&S.mouthSet.g.visible)S.mouthSet.apply(t);
+  const V3=new T.Vector3();
+  S.draw=(page,t)=>{if(LOOK.plain!==!!S.plain){LOOK.plain=!!S.plain;setLook(LOOK.plain)}S.reset();S.t=t;page.act(S,t);if(S.mouthSet&&S.mouthSet.g.visible)S.mouthSet.apply(t);
     const c=S._cam,drift=page.still?0:1;cam.position.set(c.p[0]+Math.sin(t*.35)*.1*drift,c.p[1]+Math.sin(t*.27)*.05*drift,c.p[2]);cam.aspect=S.aspect;
-    const half=Math.tan(c.f*PI/360);cam.fov=S.aspect<1?Math.atan(half/S.aspect)*360/PI:c.f;cam.updateProjectionMatrix();cam.lookAt(c.l[0],c.l[1],c.l[2]);r.render(scene,cam)};
+    const half=Math.tan(c.f*PI/360);cam.fov=S.aspect<1?Math.atan(half/S.aspect)*360/PI:c.f;cam.updateProjectionMatrix();cam.lookAt(c.l[0],c.l[1],c.l[2]);r.render(scene,cam);
+    S.labelsOut=S.labels.map(l=>{V3.set(l.pos[0],l.pos[1],l.pos[2]).project(cam);return {text:l.text,x:(V3.x+1)/2,y:(1-V3.y)/2,ox:l.off[0],oy:l.off[1],a:l.a}})};
   /* a still picture of one animal for its book cover */
-  S.cover=(kind,px)=>{S.reset();const keep=S.kind;S.kind=kind;const f=S.friend;f.pose(1.2,{wave:1});f.g.rotation.y=f.P.yaw||.3;f.shadow.visible=false;S.cam('cover',f.P.tall?{zoom:.8,dy:.42}:undefined);const c=S._cam;r.setPixelRatio(1);r.setSize(px,px,false);cam.aspect=1;cam.fov=c.f;cam.position.set(c.p[0],c.p[1],c.p[2]);cam.updateProjectionMatrix();cam.lookAt(c.l[0],c.l[1],c.l[2]);r.render(scene,cam);const url=canvas.toDataURL('image/png');S.kind=keep;return url};
+  S.cover=(kind,px)=>{if(LOOK.plain){LOOK.plain=false;setLook(false)}S.reset();const keep=S.kind;S.kind=kind;const f=S.friend;f.pose(1.2,{wave:1});f.g.rotation.y=f.P.yaw||.3;f.shadow.visible=false;S.cam('cover',f.P.tall?{zoom:.8,dy:.42}:undefined);const c=S._cam;r.setPixelRatio(1);r.setSize(px,px,false);cam.aspect=1;cam.fov=c.f;cam.position.set(c.p[0],c.p[1],c.p[2]);cam.updateProjectionMatrix();cam.lookAt(c.l[0],c.l[1],c.l[2]);r.render(scene,cam);const url=canvas.toDataURL('image/png');S.kind=keep;return url};
 }
 window.SC={Stage,ease,pop,lerp,clamp,hash,PI};
 })();
@@ -3551,6 +3618,44 @@ const damG=guide(dam,'Rubber dam',[
  [7,'Afterwards','The gum where the clip sat can feel a little sore for a day.']
 ],['Will my gum be numbed for the clip?','How long will it be on?']);
 
+/* ---- cut-away chapters for the 9 to 12 guides: the same view as the adult explainers, with labels ---- */
+const lab=(S,t,list)=>list.forEach(([text,pos,off,at])=>S.label(text,pos,off,ease(at,at+.5,t)));
+const LAYERS=[['Enamel',[-.72,.86,.05],[-.2,-.15],1],['Dentine',[-.62,.1,.05],[-.3,-.04],1.6],['Nerve',[.02,-.2,.05],[.27,.16],2.2],['Gum',[1.02,-.4,.05],[.24,-.02],2.8],['Jaw bone',[1.02,-1.9,.05],[.2,.12],3.4]];
+const after=(g,h,pg)=>{const i=g.pages.findIndex(p=>p.h===h);g.pages.splice(i+1,0,Object.assign({bg:'cut',lens:1},pg))};
+
+after(hallG,'Why you need one',{h:'Inside the tooth',text:'In a cut-away you can see the layers. The decay has gone through the hard enamel into the softer dentine, but there is still healthy tooth between it and the nerve.',
+  act(S,t){S.cut(t,{decay:lerp(.2,.6,ease(.4,3.6,t))});lab(S,t,LAYERS.concat([['Decay',[.05,.62,.05],[.2,-.2],4.2]]))}});
+after(hallG,'Fitting the crown',{h:'Fitting, seen from inside',text:'The crown is full of cement when it goes on. As it is pushed down over the whole tooth, the cement fills the space between the crown and the tooth and seals the edges.',
+  act(S,t){S.cut(t,{decay:.6,crown:ease(1,4,t),cement:1,gap:S.opt&&S.opt('sep')?1:0});lab(S,t,[['Metal crown',[-.95,.75+(1-ease(1,4,t))*2.7,.05],[-.2,-.1],.3],['Cement',[.55,1.12+(1-ease(1,4,t))*2.7,.05],[.26,-.06],.8]])}});
+after(hallG,'Sealed',{h:'What happens to the decay',text:'Sealed under the crown, the bacteria are cut off from sugar. They can no longer damage the tooth, so the decay stays where it is.',
+  act(S,t){S.cut(t,{decay:.6,arrest:ease(1,4.5,t),crown:1,cement:1,gap:S.opt&&S.opt('sep')?1:0});lab(S,t,[['Decay sealed in',[.05,.5,.05],[.26,-.26],1.5],['Healthy layer before the nerve',[0,.14,.05],[-.02,.38],2.6]])}});
+
+after(fillingG,'What is decay?',{h:'How decay spreads',text:'Decay starts in the hard enamel. Once it reaches the softer dentine underneath, it spreads faster. Caught before it reaches the nerve, it can be repaired with a filling.',
+  act(S,t){S.cut(t,{decay:lerp(.12,.62,ease(.6,5,t))});lab(S,t,LAYERS.slice(0,3).concat([['Decay',[.05,.62,.05],[.2,-.2],.4]]))}});
+after(fillingG,'Setting it',{h:'The repair, from inside',dur:9,text:'The decayed part is removed, leaving clean, hard tooth. The filling replaces what was lost and is shaped to match the tooth.',
+  act(S,t){const pr=ease(1,3.2,t),fl=ease(4,6.2,t);S.cut(t,{decay:.62,prep:pr,fill:fl});S.tool('drill',[Math.sin(t*6)*.12,.82-.3*pr,.3],{in:ease(.3,.9,t)*(1-ease(3.3,3.8,t)),tz:-.5,tx:.1,spin:t*40,s:.8});
+    if(t>1&&t<3.3)S.fx.stream(t,'drop',[.1,1.1,.4],[.6,1.9,.4],4,{size:.12,spread:.7,speed:1.8});S.tool('light',[.3,1.7,.3],{in:ease(6.3,6.9,t)*(1-ease(8.4,9,t)),tz:-.55,beam:t>6.9&&t<8.4?t:0,s:.8});lab(S,t,[['Clean, hard tooth',[-.36,.42,.05],[-.2,-.26],3.3],['Filling',[.1,.7,.05],[.24,-.2],6.2]])}});
+
+after(pulpG,'Why it is needed',{h:'How deep it goes',text:'Here the decay has reached the pulp. The top part of the pulp is inflamed and sore, but the pulp down in the roots is still healthy.',
+  act(S,t){const k=ease(.5,3.5,t);S.cut(t,{decay:lerp(.7,1.12,k),inflamed:k});lab(S,t,[['Decay',[.05,.6,.05],[.22,-.22],.4],['Inflamed pulp',[-.36,.2,.05],[-.32,-.1],3],['Healthy pulp in the roots',[.47,-1.6,.05],[.1,.24],3.8]])}});
+after(pulpG,'A crown on top',{h:'The whole treatment, from inside',dur:11,text:'In order: the decay is removed, the inflamed top part of the pulp is taken out, a medicated dressing is placed, the tooth is filled, and a crown goes over the top.',
+  act(S,t){const o={decay:1.12,inflamed:1-ease(3.2,4.6,t),prep:ease(.8,2.8,t),pulpotomy:ease(3.2,4.6,t),dress:ease(5,6,t),fill:ease(6.4,7.8,t)};if(t>8)o.crown=ease(8,9.6,t),o.cement=1;S.cut(t,o);
+    lab(S,t,[['Dressing',[-.2,-.3,.05],[-.3,.02],6],['Filling',[.1,.5,.05],[.26,-.14],7.8],['Crown',[-.95,.75,.05],[-.2,-.14],9.6],['Healthy pulp in the roots',[.47,-1.6,.05],[.1,.24],4.6]])}});
+
+after(sealG,'Why the grooves matter',{h:'A groove, close up',text:'This is a groove seen in a cut-away, with a toothbrush bristle for scale. The bottom of the groove is narrower than the bristle, so brushing cannot reach it.',
+  act(S,t){S.cut(t,{slit:1,bristle:ease(.8,1.6,t)},{zoom:2.5,dy:1.35});lab(S,t,[['Toothbrush bristle',[.085,1.6,.05],[.26,-.08],1.6],['Bottom of the groove',[0,.56,.05],[.26,.14],2.4],['Enamel',[-.5,.8,.05],[-.22,.12],3]])}});
+after(sealG,'Step 5: paint it on',{h:'Sealed, from inside',text:'The sealant flows down into the groove and sets hard. Food and bacteria can no longer get in, and the surface is smooth enough to brush clean.',
+  act(S,t){S.cut(t,{slit:1,seal:ease(.8,4,t)},{zoom:2.5,dy:1.35});lab(S,t,[['Sealant',[0,.82,.05],[.24,-.16],4]])}});
+
+after(sdfG,'How it works',{h:'What it does to the decay',text:'The liquid soaks into the decayed part of the tooth. The decay hardens and turns black, and it stops spreading. The healthy tooth around it is not stained.',
+  act(S,t){const k=ease(2.2,5,t);S.cut(t,{decay:.6,black:k,arrest:k});S.tool('paint',[.05+Math.sin(t*5)*.06,1.0,.3],{in:ease(.3,.9,t)*(1-ease(2.6,3.2,t)),tz:-.5,tip:0x9FD0FF,s:.8});lab(S,t,[['Decay',[.05,.6,.05],[.22,-.22],.3],['Hardened and stained black',[.05,.45,.05],[.1,.42],5]])}});
+
+after(toothOutG,'Taking it out',{h:'What is holding it in',dur:9,text:'A tooth is held in its socket by thousands of tiny fibres. Rocking the tooth stretches them until it comes free. The socket then fills with a blood clot, which is the start of healing.',
+  act(S,t){const up=ease(4,6.4,t),w=ease(1.2,1.8,t)*(1-ease(3.8,4.2,t));S.cut(t,{decay:1,arrest:.3,rot:Math.sin(t*5)*.07*w,lift:up,clot:ease(5,7,t)});lab(S,t,[['Root',[-.5,-1.6+up*2.3,.05],[-.28,.02],.4],['Fibres holding the tooth',[.86,-1.3,.05],[.1,-.3],1],['Jaw bone',[-1.02,-2.3,.05],[-.22,.1],1.6],['Blood clot',[.5,-1.7,.05],[.26,.2],6.6]])}});
+
+after(numbingG,'Step 2: the injection',{h:'How it works',text:'The anaesthetic soaks in around the root, where the nerve enters the tooth. It blocks the pain signals for a couple of hours, and then it wears off.',
+  act(S,t){const n=ease(1,4,t);S.cut(t,{numb:n});lab(S,t,[['Nerve',[.02,-.2,.05],[.27,-.2],.4],['Local anaesthetic',[.5,-2.4,.05],[.26,.1],1.6],['Jaw bone',[-1.02,-1.9,.05],[-.22,.12],2.4]])}});
+
 SC.books=[first,xrays,numbing,varnish,seal,sdf,filling,dam,pulp,hall,toothOut,splint,mould,air,ga,firstG,xraysG,numbingG,varnishG,sealG,sdfG,fillingG,damG,pulpG,hallG,toothOutG,splintG,mouldG,airG,gaG];
 })();
 </script>
@@ -3607,19 +3712,29 @@ function show(){const b=st.book,p=st.pages[st.i],n=st.pages.length;
   if(!stage)$('#nogl').innerHTML='<b>'+b.emoji+'</b><span>The moving pictures need 3D graphics, which this computer has switched off. The story still works.</span>';
   play();say(speech(p))}
 const speech=p=>(p.h?p.h+'. ':'')+p.text+(p.ask?' '+p.ask:'')+(p.tip?' Good to know: '+p.tip:'');
-function play(){st.t0=performance.now();st.fixed=reduced?7:null;if(stage)stage.boopAt=-9}
+function play(){st.t0=performance.now();st.fixed=reduced?7:null;if(stage)stage.boopAt=-9;const p=st.pages[st.i];$('#seek').max=p.dur||8;ppSync()}
+/* the 9 to 12 guides get a play/pause button and a slider to move through the animation */
+const pageT=()=>st.fixed!==null?st.fixed:(performance.now()-st.t0)/1000;
+function ppSync(){const paused=st.fixed!==null;$('#ppIcon').setAttribute('d',paused?'M8 5l11 7-11 7z':'M8 5v14M16 5v14');$('#ppBtn').setAttribute('aria-label',paused?'Play':'Pause');if(paused)$('#seek').value=st.fixed}
+$('#ppBtn').addEventListener('click',()=>{if(st.fixed!==null){const from=st.fixed>=+$('#seek').max-.05?0:st.fixed;st.t0=performance.now()-from*1000;st.fixed=null}else st.fixed=Math.min(pageT(),+$('#seek').max);ppSync()});
+$('#seek').addEventListener('input',()=>{st.fixed=+$('#seek').value;ppSync()});
+/* labels that point at parts of the picture */
+const labBox=$('#labels'),labSvg=labBox.querySelector('svg'),SVGNS='http://www.w3.org/2000/svg';
+function syncLabels(){const L=stage&&st.book?stage.labelsOut:[];while(labBox.children.length-1<L.length){labBox.appendChild(el('span','lab'));const g=document.createElementNS(SVGNS,'g');g.appendChild(document.createElementNS(SVGNS,'line'));const c=document.createElementNS(SVGNS,'circle');c.setAttribute('r','1.1');g.appendChild(c);labSvg.appendChild(g)}
+  for(let i=0;i<labBox.children.length-1;i++){const sp=labBox.children[i+1],g=labSvg.children[i],l=L[i];if(!l){sp.style.display='none';g.style.display='none';continue}sp.style.display='';g.style.display='';if(sp.textContent!==l.text)sp.textContent=l.text;
+    const ax=l.x*100,ay=l.y*100,px=(l.x+l.ox)*100,py=(l.y+l.oy)*100;sp.style.left=px+'%';sp.style.top=py+'%';sp.style.opacity=l.a;g.style.opacity=l.a;const ln=g.firstChild,c=g.lastChild;ln.setAttribute('x1',ax);ln.setAttribute('y1',ay);ln.setAttribute('x2',px);ln.setAttribute('y2',py);c.setAttribute('cx',ax);c.setAttribute('cy',ay)}}
 function go(i,quick){if(!st.book||st.turning)return;i=Math.max(0,Math.min(st.pages.length-1,i));if(i===st.i)return;const dir=i>st.i?'next':'prev';
   if(quick||reduced||reader.classList.contains('stacked')){st.i=i;show();return}
   st.turning=true;const leaf=$('#leaf');leaf.className='leaf '+dir;scene.classList.add('fade');
   setTimeout(()=>{st.i=i;show();scene.classList.remove('fade')},240);setTimeout(()=>{leaf.className='leaf';st.turning=false},510)}
 function open(id){const b=byId[id];if(!b)return close();st.book=b;st.pages=pagesFor(b);st.i=0;setBand(bandOf(b));const older=band==='older';if(stage){stage.kind=b.kind;stage.plain=older}
-  reader.classList.toggle('older',older);$('#grownLbl').textContent=older?'For parents':'For grown-ups';$('#another').textContent=older?'Choose another guide':'Choose another story';
+  reader.classList.toggle('older',older);$('#scrub').hidden=!older||!stage;$('#again').hidden=older||!stage;$('#grownLbl').textContent=older?'For parents':'For grown-ups';$('#another').textContent=older?'Choose another guide':'Choose another story';
   reader.style.setProperty('--c1',b.c1);reader.style.setProperty('--c2',b.c2);$('#bookTitle').textContent=b.title;
   const dots=$('#dots');dots.textContent='';st.pages.forEach((p,k)=>{const d=el('button');d.type='button';d.setAttribute('aria-label','Page '+(k+1));d.addEventListener('click',()=>go(k));dots.appendChild(d)});
   view('reader');show();if(!st.raf)st.raf=requestAnimationFrame(frame)}
 function view(v){for(const id of['shelf','reader','practice','plan'])$('#'+id).hidden=id!==v;if(v!=='practice'&&typeof practiceStop==='function')practiceStop()}
 function close(){st.book=null;hush();view('shelf');if(st.raf){cancelAnimationFrame(st.raf);st.raf=0}}
-function frame(now){st.raf=requestAnimationFrame(frame);if(!stage||!st.book||document.hidden)return;const p=st.pages[st.i];stage.draw(p,st.fixed!==null?st.fixed:(now-st.t0)/1000)}
+function frame(now){st.raf=requestAnimationFrame(frame);if(!stage||!st.book||document.hidden)return;const p=st.pages[st.i],t=st.fixed!==null?st.fixed:(now-st.t0)/1000;stage.draw(p,t);syncLabels();if(st.fixed===null&&!$('#scrub').hidden)$('#seek').value=Math.min(t,+$('#seek').max)}
 function route(){const id=location.hash.slice(1);if(byId[id]){if(!st.book||st.book.id!==id)open(id)}else{if(st.book)close();if(id==='older')setBand('older');else if(id==='shelf')setBand('young');view(id==='practice'||id==='plan'?id:'shelf')}}
 const home=()=>{location.hash=band==='older'?'older':'shelf'};
 addEventListener('hashchange',route);
@@ -3688,7 +3803,7 @@ $('#planDone').addEventListener('click',()=>{plan.at=Math.min(plan.steps.length,
 planSetup();
 
 /* for tests: open a book, jump to a page and draw one still frame */
-window.storyCard={books,state:st,plan,open:id=>{location.hash=id;open(id)},go:i=>go(i,true),still:t=>{if(st.raf){cancelAnimationFrame(st.raf);st.raf=0}st.fixed=t;if(stage)stage.draw(st.pages[st.i],t)},has3D:!!stage};
+window.storyCard={books,state:st,plan,open:id=>{location.hash=id;open(id)},go:i=>go(i,true),still:t=>{if(st.raf){cancelAnimationFrame(st.raf);st.raf=0}st.fixed=t;if(stage){stage.draw(st.pages[st.i],t);syncLabels();ppSync()}},has3D:!!stage};
 route();
 })();
 </script>

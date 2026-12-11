@@ -562,5 +562,43 @@ const damG=guide(dam,'Rubber dam',[
  [7,'Afterwards','The gum where the clip sat can feel a little sore for a day.']
 ],['Will my gum be numbed for the clip?','How long will it be on?']);
 
+/* ---- cut-away chapters for the 9 to 12 guides: the same view as the adult explainers, with labels ---- */
+const lab=(S,t,list)=>list.forEach(([text,pos,off,at])=>S.label(text,pos,off,ease(at,at+.5,t)));
+const LAYERS=[['Enamel',[-.72,.86,.05],[-.2,-.15],1],['Dentine',[-.62,.1,.05],[-.3,-.04],1.6],['Nerve',[.02,-.2,.05],[.27,.16],2.2],['Gum',[1.02,-.4,.05],[.24,-.02],2.8],['Jaw bone',[1.02,-1.9,.05],[.2,.12],3.4]];
+const after=(g,h,pg)=>{const i=g.pages.findIndex(p=>p.h===h);g.pages.splice(i+1,0,Object.assign({bg:'cut',lens:1},pg))};
+
+after(hallG,'Why you need one',{h:'Inside the tooth',text:'In a cut-away you can see the layers. The decay has gone through the hard enamel into the softer dentine, but there is still healthy tooth between it and the nerve.',
+  act(S,t){S.cut(t,{decay:lerp(.2,.6,ease(.4,3.6,t))});lab(S,t,LAYERS.concat([['Decay',[.05,.62,.05],[.2,-.2],4.2]]))}});
+after(hallG,'Fitting the crown',{h:'Fitting, seen from inside',text:'The crown is full of cement when it goes on. As it is pushed down over the whole tooth, the cement fills the space between the crown and the tooth and seals the edges.',
+  act(S,t){S.cut(t,{decay:.6,crown:ease(1,4,t),cement:1,gap:S.opt&&S.opt('sep')?1:0});lab(S,t,[['Metal crown',[-.95,.75+(1-ease(1,4,t))*2.7,.05],[-.2,-.1],.3],['Cement',[.55,1.12+(1-ease(1,4,t))*2.7,.05],[.26,-.06],.8]])}});
+after(hallG,'Sealed',{h:'What happens to the decay',text:'Sealed under the crown, the bacteria are cut off from sugar. They can no longer damage the tooth, so the decay stays where it is.',
+  act(S,t){S.cut(t,{decay:.6,arrest:ease(1,4.5,t),crown:1,cement:1,gap:S.opt&&S.opt('sep')?1:0});lab(S,t,[['Decay sealed in',[.05,.5,.05],[.26,-.26],1.5],['Healthy layer before the nerve',[0,.14,.05],[-.02,.38],2.6]])}});
+
+after(fillingG,'What is decay?',{h:'How decay spreads',text:'Decay starts in the hard enamel. Once it reaches the softer dentine underneath, it spreads faster. Caught before it reaches the nerve, it can be repaired with a filling.',
+  act(S,t){S.cut(t,{decay:lerp(.12,.62,ease(.6,5,t))});lab(S,t,LAYERS.slice(0,3).concat([['Decay',[.05,.62,.05],[.2,-.2],.4]]))}});
+after(fillingG,'Setting it',{h:'The repair, from inside',dur:9,text:'The decayed part is removed, leaving clean, hard tooth. The filling replaces what was lost and is shaped to match the tooth.',
+  act(S,t){const pr=ease(1,3.2,t),fl=ease(4,6.2,t);S.cut(t,{decay:.62,prep:pr,fill:fl});S.tool('drill',[Math.sin(t*6)*.12,.82-.3*pr,.3],{in:ease(.3,.9,t)*(1-ease(3.3,3.8,t)),tz:-.5,tx:.1,spin:t*40,s:.8});
+    if(t>1&&t<3.3)S.fx.stream(t,'drop',[.1,1.1,.4],[.6,1.9,.4],4,{size:.12,spread:.7,speed:1.8});S.tool('light',[.3,1.7,.3],{in:ease(6.3,6.9,t)*(1-ease(8.4,9,t)),tz:-.55,beam:t>6.9&&t<8.4?t:0,s:.8});lab(S,t,[['Clean, hard tooth',[-.36,.42,.05],[-.2,-.26],3.3],['Filling',[.1,.7,.05],[.24,-.2],6.2]])}});
+
+after(pulpG,'Why it is needed',{h:'How deep it goes',text:'Here the decay has reached the pulp. The top part of the pulp is inflamed and sore, but the pulp down in the roots is still healthy.',
+  act(S,t){const k=ease(.5,3.5,t);S.cut(t,{decay:lerp(.7,1.12,k),inflamed:k});lab(S,t,[['Decay',[.05,.6,.05],[.22,-.22],.4],['Inflamed pulp',[-.36,.2,.05],[-.32,-.1],3],['Healthy pulp in the roots',[.47,-1.6,.05],[.1,.24],3.8]])}});
+after(pulpG,'A crown on top',{h:'The whole treatment, from inside',dur:11,text:'In order: the decay is removed, the inflamed top part of the pulp is taken out, a medicated dressing is placed, the tooth is filled, and a crown goes over the top.',
+  act(S,t){const o={decay:1.12,inflamed:1-ease(3.2,4.6,t),prep:ease(.8,2.8,t),pulpotomy:ease(3.2,4.6,t),dress:ease(5,6,t),fill:ease(6.4,7.8,t)};if(t>8)o.crown=ease(8,9.6,t),o.cement=1;S.cut(t,o);
+    lab(S,t,[['Dressing',[-.2,-.3,.05],[-.3,.02],6],['Filling',[.1,.5,.05],[.26,-.14],7.8],['Crown',[-.95,.75,.05],[-.2,-.14],9.6],['Healthy pulp in the roots',[.47,-1.6,.05],[.1,.24],4.6]])}});
+
+after(sealG,'Why the grooves matter',{h:'A groove, close up',text:'This is a groove seen in a cut-away, with a toothbrush bristle for scale. The bottom of the groove is narrower than the bristle, so brushing cannot reach it.',
+  act(S,t){S.cut(t,{slit:1,bristle:ease(.8,1.6,t)},{zoom:2.5,dy:1.35});lab(S,t,[['Toothbrush bristle',[.085,1.6,.05],[.26,-.08],1.6],['Bottom of the groove',[0,.56,.05],[.26,.14],2.4],['Enamel',[-.5,.8,.05],[-.22,.12],3]])}});
+after(sealG,'Step 5: paint it on',{h:'Sealed, from inside',text:'The sealant flows down into the groove and sets hard. Food and bacteria can no longer get in, and the surface is smooth enough to brush clean.',
+  act(S,t){S.cut(t,{slit:1,seal:ease(.8,4,t)},{zoom:2.5,dy:1.35});lab(S,t,[['Sealant',[0,.82,.05],[.24,-.16],4]])}});
+
+after(sdfG,'How it works',{h:'What it does to the decay',text:'The liquid soaks into the decayed part of the tooth. The decay hardens and turns black, and it stops spreading. The healthy tooth around it is not stained.',
+  act(S,t){const k=ease(2.2,5,t);S.cut(t,{decay:.6,black:k,arrest:k});S.tool('paint',[.05+Math.sin(t*5)*.06,1.0,.3],{in:ease(.3,.9,t)*(1-ease(2.6,3.2,t)),tz:-.5,tip:0x9FD0FF,s:.8});lab(S,t,[['Decay',[.05,.6,.05],[.22,-.22],.3],['Hardened and stained black',[.05,.45,.05],[.1,.42],5]])}});
+
+after(toothOutG,'Taking it out',{h:'What is holding it in',dur:9,text:'A tooth is held in its socket by thousands of tiny fibres. Rocking the tooth stretches them until it comes free. The socket then fills with a blood clot, which is the start of healing.',
+  act(S,t){const up=ease(4,6.4,t),w=ease(1.2,1.8,t)*(1-ease(3.8,4.2,t));S.cut(t,{decay:1,arrest:.3,rot:Math.sin(t*5)*.07*w,lift:up,clot:ease(5,7,t)});lab(S,t,[['Root',[-.5,-1.6+up*2.3,.05],[-.28,.02],.4],['Fibres holding the tooth',[.86,-1.3,.05],[.1,-.3],1],['Jaw bone',[-1.02,-2.3,.05],[-.22,.1],1.6],['Blood clot',[.5,-1.7,.05],[.26,.2],6.6]])}});
+
+after(numbingG,'Step 2: the injection',{h:'How it works',text:'The anaesthetic soaks in around the root, where the nerve enters the tooth. It blocks the pain signals for a couple of hours, and then it wears off.',
+  act(S,t){const n=ease(1,4,t);S.cut(t,{numb:n});lab(S,t,[['Nerve',[.02,-.2,.05],[.27,-.2],.4],['Local anaesthetic',[.5,-2.4,.05],[.26,.1],1.6],['Jaw bone',[-1.02,-1.9,.05],[-.22,.12],2.4]])}});
+
 SC.books=[first,xrays,numbing,varnish,seal,sdf,filling,dam,pulp,hall,toothOut,splint,mould,air,ga,firstG,xraysG,numbingG,varnishG,sealG,sdfG,fillingG,damG,pulpG,hallG,toothOutG,splintG,mouldG,airG,gaG];
 })();

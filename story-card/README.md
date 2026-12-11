@@ -22,6 +22,8 @@ Animated picture books that show a child what happens at the dentist. The childr
 
 There are two shelves. **Under 9** holds the storybooks above. **9 to 12** holds a plainer guide to each of the same six procedures: second person, proper terms explained once, a heading on every page, "good to know" boxes and three questions to ask at the end. The guides reuse the storybooks' pictures, drawn without faces on the teeth, sugar bugs or the nightcap.
 
+The 9 to 12 guides also have **cut-away chapters** in the style of the adult explainers in Visual Consent: a section through three back teeth showing enamel, dentine, nerve, gum and jaw bone, with labels on leader lines. They show decay spreading, a filling, a crown seating on its cement, pulp treatment, a sealed groove, silver diamine fluoride, an extraction and where local anaesthetic works. That shelf is drawn with smooth shading on a dark teal stage, and has a play/pause button and a slider instead of "Watch again". The section is painted on a canvas in `CutSet` (engine.js) and redrawn only when its inputs change.
+
 Olive the owl is the dental team in every book. Bruno the bear is the anaesthetist ("the sleep doctor") in the general anaesthetic book.
 
 ## Besides the books
