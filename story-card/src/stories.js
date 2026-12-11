@@ -13,36 +13,43 @@ const visit=(S,t,fo,oo)=>S.pair(t,fo,Object.assign({armL:.45},oo));
 const hole=(S,t)=>{const m=S.mouth(t);m.state={cav:1,stain:1};m.expr='worry';m.bugsDo('play',t)};
 const checkup=(S,t)=>{visit(S,t,{open:ease(.9,1.7,t)});S.tool('mirror',[-.72,1.98,1.35],{in:ease(1.2,2.2,t),tz:-1.05,tx:.15,s:.8});if(t>2.4)S.fx.sparkle(t,[-.9,2.0,1.4],.5,3,4,.26)};
 /* the path a brush or nozzle follows along the grooves on top of the tooth */
+/* after separators there is a little space each side of the tooth for the crown */
+const roomFor=(S,m)=>{if(S.opts&&S.opts['hall-crown.sep'])m.gap(1)};
 const groovePath=u=>u<.5?[lerp(-.62,.62,u*2),.98,0]:[0,.98,lerp(-.52,.52,(u-.5)*2)];
 
 const hall={id:'hall-crown',kind:'hippo',name:'Hattie',emoji:'🦛',title:'Hattie’s Shiny Helmet',proc:'Hall crown',c1:'#B9A3E3',c2:'#8C74C9',
-  options:[{key:'sep',label:'Include the page about separators (little blue bands placed a few days before)',on:false}],
+  options:[{key:'sep',label:'Include the two pages about separators (untick if the tooth already has gaps beside it)',on:true}],
   pages:[
    {bg:'meadow',text:'This is Hattie the hippo. Hattie loves splashing in muddy puddles and munching her lunch.',ask:'Can you wave to Hattie?',act:hello},
    {bg:'mouth',lens:1,text:'But one of Hattie’s back teeth has a little hole. Tiny sugar bugs have been nibbling it.',act:hole},
    {bg:'room',text:'So Hattie visits Olive the owl, who looks after teeth. Olive counts Hattie’s teeth with a tiny mirror. *One, two, three…*',ask:'Can you open wide like a hippo?',act:checkup},
-   {bg:'mouth',lens:1,opt:'sep',text:'Hattie’s teeth are squished close together. So Olive pops in two tiny blue bands to make some room. They feel like a bit of food stuck between her teeth. In a few days, Hattie comes back.',
-    act(S,t){const m=S.mouth(t);m.state={cav:1,stain:1};m.expr=t>1.6?'wow':'worry';m.bugsDo('play',t);m.seps.forEach((s,i)=>{const a=pop(.9+i*1.1,1.6+i*1.1,t);s.visible=a>0;s.position.y=lerp(2.4,.28,Math.min(1,a));s.scale.setScalar(Math.max(.01,a))});if(t>3.2)S.fx.sparkle(t,[0,.5,1.1],1.3,4,6,.26)}},
+   {bg:'mouth',lens:1,opt:'sep',text:'Hattie’s teeth are squished close together, so the helmet needs a little room. Olive wiggles a tiny blue band down between the teeth. *Wiggle, wiggle, pop!* One on each side. They feel tight, like a bit of food stuck between her teeth.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.state={cav:1,stain:1};m.bugsDo('play',t);const k0=clamp((t-.7)/2.6),k1=clamp((t-3.7)/2.6);m.sepIn(0,k0,t);m.sepIn(1,k1,t);
+      const busy=(k0>.2&&k0<.8)||(k1>.2&&k1<.8);m.expr=busy?'wow':t<.7?'worry':'happy';if(busy)m.hero.mesh.rotation.z=Math.sin(t*9)*.012;
+      for(const [i,k] of [[0,k0],[1,k1]])if(k>.8&&k<1)S.fx.sparkle(t*2,[m.seps[i].userData.x,.45,1],.5,4,i*5+2,.3,'star');if(t>6.6)S.fx.sparkle(t,[0,.5,1.1],1.4,4,6,.26)}},
+   {bg:'mouth',lens:1,opt:'sep',text:'Hattie goes home with her blue bands in. A few days later she comes back, and Olive lifts them out. Now there is a tiny gap on each side. Just enough room for a helmet!',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.state={cav:1,stain:1};m.bugsDo('play',t);m.gap(1);m.sepIn(0,1,t);m.sepIn(1,1,t);if(t>1.2)m.sepOut(0,clamp((t-1.2)/1.5),t);if(t>3)m.sepOut(1,clamp((t-3)/1.5),t);
+      m.expr=t>4.5?'joy':'happy';if(t>4.6)for(const s of[-1,1])S.fx.sparkle(t,[s*1.07,.5,1],.4,3,s+4,.28)}},
    {bg:'mouth',lens:1,text:'Olive has shiny tooth helmets in lots of sizes. *Too big… too small…* just right!',
-    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.state={cav:1,stain:1};m.bugsDo('play',t);const ph=t<3?0:t<5.8?1:2,t0=[.3,3.1,5.9][ph],inn=ease(t0,t0+.7,t),out=ph<2?ease(t0+2,t0+2.6,t):0;
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});roomFor(S,m);m.state={cav:1,stain:1};m.bugsDo('play',t);const ph=t<3?0:t<5.8?1:2,t0=[.3,3.1,5.9][ph],inn=ease(t0,t0+.7,t),out=ph<2?ease(t0+2,t0+2.6,t):0;
       const y=lerp(3.8,[.55,1.02,.72][ph],inn)+out*3.6;m.crownAt(y,{s:[1.3,.74,1][ph],rz:ph===0?Math.sin(t*7)*.15*inn*(1-out):ph===1?Math.sin(t*9)*.05:0,x:ph===0?Math.sin(t*7)*.07*inn:0});
       m.expr=ph===2&&t>6.7?'joy':'wow';if(ph===2&&t>6.6)S.fx.sparkle(t,[0,1.3,1],1.5,7,3)}},
    {bg:'mouth',lens:1,text:'Olive fills the helmet with special tooth glue. *Squish!*',
-    act(S,t){const m=S.mouth(t,'front',{dy:.5});m.state={cav:1,stain:1};m.bugsDo('play',t);const flip=ease(4.9,6.2,t);m.crownAt(1.85+Math.sin(t*2)*.04-flip*.3,{rx:PI*(1-flip),glue:Math.max(.05,ease(1.2,3.6,t))});
+    act(S,t){const m=S.mouth(t,'front',{dy:.5});roomFor(S,m);m.state={cav:1,stain:1};m.bugsDo('play',t);const flip=ease(4.9,6.2,t);m.crownAt(1.85+Math.sin(t*2)*.04-flip*.3,{rx:PI*(1-flip),glue:Math.max(.05,ease(1.2,3.6,t))});
       S.tool('syringe',[.05,2.5,.1],{in:ease(.3,1,t)*(1-ease(3.9,4.6,t)),tz:-.75,s:.8});if(t>1.2&&t<3.7)S.fx.stream(t,'drop',[.05,2.5,.3],[0,2.3,.3],3,{size:.15,color:0xCFEAF7,spread:.1})}},
    {bg:'mouth',lens:1,text:'On goes the helmet! Hattie bites down hard on a soft cotton pillow. *Push… push… click!* It feels tight, like a big squeezy hug. The glue tastes a bit funny.',ask:'Can you bite your teeth together?',
-    act(S,t){const m=S.mouth(t,'front',{dy:.2});m.state={cav:1,stain:1};const a=ease(.4,1.8,t),b=ease(3.2,4.6,t);let y=lerp(lerp(2.4,.42,a),0,b);if(t>3.2&&t<4.6)y+=Math.sin(t*20)*.012;m.bugsDo('sleep',t,ease(.6,1.6,t));m.crownAt(y);
+    act(S,t){const m=S.mouth(t,'front',{dy:.2});roomFor(S,m);m.state={cav:1,stain:1};const a=ease(.4,1.8,t),b=ease(3.2,4.6,t);let y=lerp(lerp(2.4,.42,a),0,b);if(t>3.2&&t<4.6)y+=Math.sin(t*20)*.012;m.bugsDo('sleep',t,ease(.6,1.6,t));m.crownAt(y);
       const r=m.rolls[0],rin=ease(2.2,3,t),rout=ease(8.2,9,t);r.visible=rin>0&&rout<1;r.position.set(0,y+1.3+(1-rin)*2.8+rout*3.2,.1);r.scale.set(1-.2*b*(1-rout),1,1);
       m.expr=t<4.6?'wow':'happy';const ring=ease(4.2,4.9,t)*(1-ease(6.6,7.6,t));m.ring.visible=ring>.03;m.ring.scale.setScalar(.9+.14*ring);m.blanch(ease(4.2,5,t));
       if(t>4.5&&t<5.7)S.fx.sparkle(t*1.8,[0,.4,1.1],2,8,9,.5,'star');
       const w=m.rolls[1];w.visible=t>5.9&&t<8;w.rotation.set(0,0,.5);w.scale.setScalar(.7);w.position.set(lerp(-1.9,1.9,ease(6.1,7.7,t)),-.3,1.25)}},
    {bg:'mouth',lens:1,text:'The helmet is on! Underneath, the sugar bugs have fallen fast asleep. They can’t make the hole any bigger.',
-    act(S,t){const m=S.mouth(t);m.state={cav:1,stain:1};m.crownAt(0);m.blanch(.5);m.expr=(t%4)<2.7?'happy':'joy';S.fx.sparkle(t,[.2,.7,1.15],1.25,7,2);S.fx.rise(t,'z',[.75,1.2,.4],3,{h:1.2,size:.4,spread:.25,speed:.2})}},
+    act(S,t){const m=S.mouth(t);roomFor(S,m);m.state={cav:1,stain:1};m.crownAt(0);m.blanch(.5);m.expr=(t%4)<2.7?'happy':'joy';S.fx.sparkle(t,[.2,.7,1.15],1.25,7,2);S.fx.rise(t,'z',[.75,1.2,.4],3,{h:1.2,size:.4,spread:.25,speed:.2})}},
    {bg:'meadow',text:'Hattie’s tooth feels a bit tall when she bites. After a little while, it feels just like her other teeth.',
     act(S,t){S.solo(t,{open:.35+.35*Math.max(0,Math.sin(t*2.4))},'close');const p=mouthOf(S);S.fx.sparkle(t,[p[0]+.3,p[1],p[2]+.2],.35,3,5,.3)}},
    {bg:'meadow',end:1,text:'Well done, Hattie! Her shiny helmet keeps her tooth safe until it wobbles out, ready for a grown-up tooth.',act:cheer}
   ],
-  grown:{what:['A ready-made metal crown is cemented over a baby back tooth to seal in the decay. The tooth is not drilled, and an injection is not usually needed.','If the teeth are tight together, small elastic separators may be placed first and left for a few days to make room.','The crown is pushed on and your child bites it into place. It feels tight for a moment, and the cement can taste unpleasant.'],
+  grown:{what:['A ready-made metal crown is cemented over a baby back tooth to seal in the decay. The tooth is not drilled, and an injection is not usually needed.','Small elastic separators are placed between the teeth first and left for a few days to make room, so the crown is fitted at a second visit. They can feel tight, like food stuck between the teeth. Tell the clinic if one comes out early.','The crown is pushed on and your child bites it into place. It feels tight for a moment, and the cement can taste unpleasant.'],
     after:['The bite can feel high at first. This usually settles over the next few weeks.','The gum around the crown can look pale or feel a little sore for a day or so.','The crown stays on until the baby tooth falls out by itself.','Contact the clinic if there is lasting pain, swelling, or the crown comes off.']}};
 
 const seal={id:'sealants',kind:'rabbit',name:'Rosie',emoji:'🐰',title:'Rosie’s Tooth Raincoats',proc:'Fissure sealants',c1:'#8FCDF0',c2:'#4F9FD3',

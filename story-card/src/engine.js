@@ -132,9 +132,9 @@ function mkBug(col){const g=new T.Group();part(ell(.17,.15,.16),col,{ol:.025,to:
 function ToothSet(){const g=new T.Group(),me={g};
   part(ell(4.4,1.05,1.55),0xF58FA6,{p:[0,-1.52,0],to:g});
   const collarMat=new T.MeshToonMaterial({color:0xFFA9BC,gradientMap:GRAD});
-  const xs=[-2.03,0,2.03];me.teeth=[];me.tints=[];
+  const xs=[-2.03,0,2.03];me.teeth=[];me.tints=[];me.cols=[];
   xs.forEach((x,i)=>{const tm=new ToothMesh();tm.mesh.position.set(x,i===1?0:-.06,0);if(i!==1)tm.mesh.scale.setScalar(.95);g.add(tm.mesh);me.teeth.push(tm);
-    const col=new T.Mesh(new T.TorusGeometry(.93,.17,10,36),i===1?collarMat:toon(0xFFA9BC));col.rotation.x=PI/2;col.scale.set(1,.93,1);col.position.set(x,-.5,0);g.add(col)});
+    const col=new T.Mesh(new T.TorusGeometry(.93,.17,10,36),i===1?collarMat:toon(0xFFA9BC));col.rotation.x=PI/2;col.scale.set(1,.93,1);col.position.set(x,-.5,0);g.add(col);me.cols.push(col)});
   me.collar=collarMat;const hero=me.teeth[1];me.hero=hero;
   me.face=mkFace();me.face.position.set(0,-.02,.93);hero.mesh.add(me.face);
   me.fill=new FillMesh();hero.mesh.add(me.fill.mesh);
@@ -142,13 +142,22 @@ function ToothSet(){const g=new T.Group(),me={g};
   me.glue=part(ell(.86,.1,.8),0xCFEAF7,{ol:.03,to:me.crown,p:[0,-.46,0]});
   me.ring=part(new T.TorusGeometry(1.0,.1,10,36),0xCFEAF7,{ol:.02,r:[PI/2,0,0],p:[0,-.42,0],to:g});
   me.bugs=[0xB48AE8,0x8FD694,0xFF9F5A].map(c=>{const b=mkBug(c);g.add(b);return b});
-  me.seps=[-1,1].map(s=>part(new T.TorusGeometry(.2,.07,10,24),0x4DA3FF,{ol:.025,r:[0,PI/2,0],p:[s*1.02,.28,0],to:g}));
+  me.seps=[-1,1].map(s=>{const b=part(new T.TorusGeometry(.2,.07,10,24),0x4DA3FF,{ol:.025,r:[0,PI/2,0],p:[s*1.02,.28,0],to:g});b.userData.x=s*1.02;
+    /* the two lengths of floss that stretch the band while it is worked down through the contact */
+    b.floss=[-1,1].map(q=>part(cyl(.016,.016,1.5,8),0xffffff,{ol:.012,p:[q*.9,.36,0],r:[0,0,-q*1.05],to:b}));return b});
   const capG=new T.Group();part(new T.ConeGeometry(.62,1.05,24),0x7FA8F5,{p:[0,.5,0],to:capG});part(new T.TorusGeometry(.6,.13,10,28),0xffffff,{r:[PI/2,0,0],to:capG,ol:.03});part(ell(.16,.16,.16),0xffffff,{p:[0,1.05,0],to:capG,ol:.03});capG.position.set(.1,1.0,0);capG.rotation.z=-.3;g.add(capG);me.cap=capG;
   me.rolls=[0,1].map(()=>part(cap(.22,1.5),0xFFFDF6,{r:[0,0,PI/2],to:g}));
   me.crumbs=[[.0,.2],[-.3,.0],[.34,.02],[.02,-.3],[-.02,.52]].map(([x,z],i)=>part(ell(.07,.05,.06),0xD99A4E,{p:[x,.84,z],r:[0,i,0],ol:.02,to:hero.mesh}));
   me.reset=()=>{g.visible=false;me.state={cav:0,stain:0,dent:0};me.expr='happy';me.fill.mesh.visible=false;me.crown.visible=false;me.glue.visible=false;me.ring.visible=false;me.cap.visible=false;
-    me.bugs.forEach(b=>{b.visible=false;b.rotation.set(0,0,0)});me.seps.forEach(b=>{b.visible=false;b.scale.setScalar(1)});me.rolls.forEach(b=>{b.visible=false;b.rotation.set(0,0,PI/2);b.scale.setScalar(1)});me.crumbs.forEach(b=>{b.visible=false;b.scale.setScalar(1)});me.cap.scale.setScalar(1);me.ring.scale.setScalar(1);
+    me.bugs.forEach(b=>{b.visible=false;b.rotation.set(0,0,0)});me.seps.forEach(b=>{b.visible=false;b.scale.setScalar(1);b.rotation.set(0,PI/2,0);b.position.set(b.userData.x,.28,0);b.floss.forEach(f=>f.visible=false)});me.gap(0);me.rolls.forEach(b=>{b.visible=false;b.rotation.set(0,0,PI/2);b.scale.setScalar(1)});me.crumbs.forEach(b=>{b.visible=false;b.scale.setScalar(1)});me.cap.scale.setScalar(1);me.ring.scale.setScalar(1);
     me.teeth.forEach(t=>t.mat.color.setRGB(1,1,1));me.collar.color.setHex(0xFFA9BC);hero.mesh.position.set(0,0,0);hero.mesh.rotation.set(0,0,0);hero.mesh.scale.setScalar(1);me.face.position.set(0,-.02,.93);me.face.visible=true};
+  /* the little space the separators leave on each side of the tooth */
+  me.gap=a=>{[0,2].forEach(i=>{const x=xs[i]+(i?1:-1)*.1*a;me.teeth[i].mesh.position.x=x;me.cols[i].position.x=x})};
+  /* one separator going in: k 0..1. Stretched between its floss, see-sawed down through the contact, then let go so it springs round it */
+  me.sepIn=(i,k,t)=>{const b=me.seps[i];if(k<=0){b.visible=false;return}b.visible=true;const arrive=ease(0,.18,k),down=ease(.2,.74,k),rel=pop(.78,1,k),st=1-Math.min(1,rel)+.12*Math.max(0,rel-1);
+    b.position.y=lerp(3.4,1.5,arrive)+(.28-1.5)*down;b.scale.set(1+.8*st,1-.42*st,1);b.rotation.set(0,PI/2,Math.sin(t*9)*.34*(down>0&&down<1?1:.25)*Math.min(1,st*2));b.floss.forEach(f=>f.visible=rel<.5)};
+  /* one separator coming out a few days later */
+  me.sepOut=(i,k,t)=>{const b=me.seps[i];b.visible=k<1;const up=ease(.25,1,k);b.position.y=.28+Math.sin(Math.min(k,.25)/.25*PI)*.06+up*3.4;b.rotation.set(0,PI/2,up*5*(i?1:-1));b.position.x=b.userData.x*(1+.1*up)};
   me.apply=t=>{hero.update(me.state);me.face.set(me.expr,t)};
   /* kind: etch (blue gel), seal (white coat), filling (white, in the hole) */
   me.fillTo=(kind,level)=>{const f=me.fill;f.mesh.visible=true;if(kind==='filling')f.update(me.state,level,.62,true,[1,1,1],[.78,.84,.93]);else if(kind==='etch')f.update(me.state,level,.8,false,[.38,.68,1],[.25,.52,.92]);else f.update(me.state,level,.8,false,[.84,.93,1],[.42,.66,.93])};

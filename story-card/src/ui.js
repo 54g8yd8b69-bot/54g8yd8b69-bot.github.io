@@ -10,7 +10,7 @@ books.forEach(b=>(b.options||[]).forEach(o=>st.opts[b.id+'.'+o.key]=o.on));
 /* ask for 3D quietly first, so a computer without it gets the words and a note instead of console errors */
 let stage=null;
 const can3D=(()=>{try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}})();
-if(can3D){try{stage=new SC.Stage($('#gl'))}catch(e){stage=null}}
+if(can3D){try{stage=new SC.Stage($('#gl'));stage.opts=st.opts}catch(e){stage=null}}
 if(!stage){$('#gl').hidden=true;$('#nogl').hidden=false;$('#again').hidden=true}
 
 /* ---------- bookshelf ---------- */

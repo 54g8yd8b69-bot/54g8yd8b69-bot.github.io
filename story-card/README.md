@@ -28,7 +28,7 @@ Nothing is saved or sent anywhere. There are no boxes to type in.
 - Friendly names: sugar bugs, tooth helmet, tooth raincoat, tooth shampoo, sleepy jelly and sleepy juice, magic blue torch, cotton pillows, Slurpy the straw, Buzzy the tooth cleaner, happy air.
 - Every operative book shows the hand-up stop signal or says it does not hurt, whichever is true.
 - No needle or blood is drawn.
-- The separators page (Hall crown) is off by default and the numbing pages (filling) are on; both are ticked in the grown-ups sheet.
+- A Hall crown needs separators: the story shows the bands being worked down through the contacts, then lifted out a few days later, before the crown is tried in. Those two pages and the numbing pages (filling) are on by default; the grown-ups sheet can untick them.
 - Fluoride varnish aftercare follows the Childsmile leaflet (soft food for the rest of the day, no fluoride drops or tablets for two days).
 
 ## Tests
