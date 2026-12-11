@@ -330,7 +330,7 @@ run({name:'Landing page',fn:async()=>{
     await pg.click('#exportTop');await pg.click('#expView button[data-v="report"]');
     const w=await pg.evaluate(()=>lastCanvas.width);expect(w===1240,'report not rendered');
     expect((await pg.request.get(BASE+'/smile-card/manifest.webmanifest')).ok(),'Smile Card manifest missing');await noErrors(pg)});
-  await test('Story Card opens under the site CSP, shelves its six books, draws every page of each and saves nothing',async()=>{const pg=await page('/story-card/');
+  await test('Story Card opens under the site CSP, shelves six storybooks and six guides for older children, draws every page of each and saves nothing',async()=>{const pg=await page('/story-card/');
     await pg.waitForSelector('.book');expect(await pg.locator('.book').count()===6,'six books expected on the shelf');
     const csp=await pg.getAttribute('meta[http-equiv="Content-Security-Policy"]','content');expect(/default-src 'none'/.test(csp)&&/connect-src 'none'/.test(csp),'Story Card must carry the site content security policy: '+csp);
     await pg.click('.book[data-id="hall-crown"]');await pg.waitForSelector('#reader:not([hidden])');expect(await pg.evaluate(()=>location.hash)==='#hall-crown','the open book is not in the address');
@@ -341,13 +341,17 @@ run({name:'Landing page',fn:async()=>{
     expect(await pg.isChecked('#opt-hall-crown-sep'),'the Hall crown story must show separator placement unless it is unticked');await pg.uncheck('#opt-hall-crown-sep');expect(await pg.evaluate(()=>storyCard.state.pages.length)===before-2,'the two separator pages were not removed');await pg.check('#opt-hall-crown-sep');expect(await pg.evaluate(()=>storyCard.state.pages.length)===before,'the separator pages did not come back');await pg.keyboard.press('Escape');
     // every page of every book draws at several moments, with and without its optional pages; with no 3D the words still work and the page says why there is no picture
     const drawn=await pg.evaluate(()=>{let k=0;for(const b of storyCard.books)for(const on of[true,false]){for(const key in storyCard.state.opts)storyCard.state.opts[key]=on;storyCard.open(b.id);const n=storyCard.state.pages.length;for(let i=0;i<n;i++){storyCard.go(i);for(const t of[0,1.5,4,7.5])storyCard.still(t);k++}}return k});
-    expect(drawn>=100,'only '+drawn+' pages drawn');if(!await pg.evaluate(()=>storyCard.has3D))expect(await pg.isVisible('#nogl'),'no message where the picture should be');
+    expect(drawn>=200,'only '+drawn+' pages drawn');if(!await pg.evaluate(()=>storyCard.has3D))expect(await pg.isVisible('#nogl'),'no message where the picture should be');
     expect(await pg.isVisible('#end'),'the last page has no ending');
     // nothing is stored, and it has no service worker of its own
     expect(await pg.evaluate(()=>Object.keys(localStorage).length===0&&Object.keys(sessionStorage).length===0),'Story Card must not store anything');
     expect(await pg.evaluate(()=>!navigator.serviceWorker||navigator.serviceWorker.getRegistrations().then(r=>r.every(x=>!/story-card/.test(x.scope)))),'Story Card must not register a service worker of its own');
     expect((await pg.request.get(BASE+'/story-card/manifest.webmanifest')).ok(),'Story Card manifest missing');
-    await pg.click('#another');await pg.waitForSelector('#shelf:not([hidden])');await Promise.all([pg.waitForURL(BASE+'/'),pg.click('#homelink')]);expect(await pg.locator('a.app').count()>=6,'not on the launcher');await noErrors(pg);await pg.context().close()});
+    await pg.click('#another');await pg.waitForSelector('#shelf:not([hidden])');
+    // the shelf for ages 9 to 12: the same six procedures as plainer guides, with a heading on each page and questions at the end
+    await pg.click('#bandOlder');await pg.waitForFunction(()=>document.querySelectorAll('.book .cover.guide').length===6);await pg.click('.book[data-id="hall-crown-guide"]');await pg.waitForSelector('#reader.older:not([hidden])');
+    expect((await pg.textContent('#ph')).length>5&&!await pg.isVisible('#story.first'),'the guide page has no heading');await pg.evaluate(()=>storyCard.go(storyCard.state.pages.length-1));expect(await pg.locator('#qsList li').count()>=2&&!await pg.isVisible('#sticker'),'the guide should end with questions, not a sticker');
+    await pg.click('#toShelf');await pg.waitForSelector('#shelf.older:not([hidden])');await Promise.all([pg.waitForURL(BASE+'/'),pg.click('#homelink')]);expect(await pg.locator('a.app').count()>=6,'not on the launcher');await noErrors(pg);await pg.context().close()});
   await test('Visual Consent opens under the site CSP, lists its explainers, opens one, remembers it and returns to the launcher',async()=>{const pg=await page('/visual-consent/');
     await pg.waitForSelector('.xcard',{timeout:20000});expect(await pg.locator('.xcard').count()>20,'explainers not listed');
     const csp=await pg.getAttribute('meta[http-equiv="Content-Security-Policy"]','content');expect(/default-src 'none'/.test(csp)&&/connect-src 'none'/.test(csp),'Visual Consent must carry the site content security policy: '+csp);

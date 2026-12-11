@@ -55,7 +55,7 @@ function sprites(){
 function FX(scene,n){this.s=[];for(let i=0;i<n;i++){const sp=new T.Sprite(new T.SpriteMaterial({map:TEX.star,transparent:true,depthWrite:false}));sp.visible=false;sp.renderOrder=5;scene.add(sp);this.s.push(sp)}this.i=0}
 FX.prototype={
   reset(){for(let i=0;i<this.i;i++)this.s[i].visible=false;this.i=0},
-  put(type,x,y,z,size,alpha,rot,color){const sp=this.s[this.i];if(!sp||!(alpha>0.01)||!(size>0))return;this.i++;sp.visible=true;const m=sp.material;m.map=TEX[type];m.opacity=Math.min(1,alpha);m.rotation=rot||0;m.color.setHex(color===undefined?0xffffff:color);sp.position.set(x,y,z);sp.scale.set(size,size,1)},
+  put(type,x,y,z,size,alpha,rot,color){const sp=this.s[this.i];if(this.mute&&this.mute[type])return;if(!sp||!(alpha>0.01)||!(size>0))return;this.i++;sp.visible=true;const m=sp.material;m.map=TEX[type];m.opacity=Math.min(1,alpha);m.rotation=rot||0;m.color.setHex(color===undefined?0xffffff:color);sp.position.set(x,y,z);sp.scale.set(size,size,1)},
   /* twinkles scattered round a point */
   sparkle(t,c,r,n,seed,size,type){for(let i=0;i<n;i++){const a=hash(seed+i*3.1)*6.283,rr=r*(.45+.55*hash(seed+i*1.7)),life=(t*.55+hash(seed+i*7.3))%1,s=Math.sin(life*PI);this.put(type||'spark',c[0]+Math.cos(a)*rr,c[1]+Math.sin(a)*rr*.85,c[2]+.25,(size||.34)*s,s,life*1.5)}},
   /* things that drift upwards and fade */
@@ -158,7 +158,8 @@ function ToothSet(){const g=new T.Group(),me={g};
     b.position.y=lerp(3.4,1.5,arrive)+(.28-1.5)*down;b.scale.set(1+.8*st,1-.42*st,1);b.rotation.set(0,PI/2,Math.sin(t*9)*.34*(down>0&&down<1?1:.25)*Math.min(1,st*2));b.floss.forEach(f=>f.visible=rel<.5)};
   /* one separator coming out a few days later */
   me.sepOut=(i,k,t)=>{const b=me.seps[i];b.visible=k<1;const up=ease(.25,1,k);b.position.y=.28+Math.sin(Math.min(k,.25)/.25*PI)*.06+up*3.4;b.rotation.set(0,PI/2,up*5*(i?1:-1));b.position.x=b.userData.x*(1+.1*up)};
-  me.apply=t=>{hero.update(me.state);[0,2].forEach(i=>me.teeth[i].update(me.sick[i]?{cav:1,stain:1}:{}));me.face.set(me.expr,t)};
+  /* plain: the older guides draw the tooth without a face, sugar bugs or nightcap */
+  me.apply=t=>{if(me.plain){me.face.visible=false;me.cap.visible=false;me.bugs.forEach(b=>b.visible=false)}hero.update(me.state);[0,2].forEach(i=>me.teeth[i].update(me.sick[i]?{cav:1,stain:1}:{}));me.face.set(me.expr,t)};
   /* kind: etch (blue gel), seal (white coat), filling (white, in the hole) */
   me.fillTo=(kind,level)=>{const f=me.fill;f.mesh.visible=true;if(kind==='filling')f.update(me.state,level,.62,true,[1,1,1],[.78,.84,.93]);else if(kind==='etch')f.update(me.state,level,.8,false,[.38,.68,1],[.25,.52,.92]);else f.update(me.state,level,.8,false,[.84,.93,1],[.42,.66,.93])};
   me.crownAt=(y,o)=>{o=o||{};const c=me.crown;c.visible=true;c.position.set(o.x||0,y,0);c.rotation.set(o.rx||0,0,o.rz||0);c.scale.setScalar(o.s||1);me.glue.visible=!!o.glue;if(y<.6&&!o.rx&&(o.s||1)>=1)me.bugs.forEach(b=>b.visible=false);if(o.glue)me.glue.scale.set(o.glue,1,o.glue);if(y<.3&&!o.rx){me.face.position.z=.93+.11*(1-y/.3)}};
@@ -278,7 +279,7 @@ function Stage(canvas){
   Object.defineProperty(S,'m',{get(){if(!S.mouthSet){S.mouthSet=ToothSet();scene.add(S.mouthSet.g)}return S.mouthSet}});
   S.size=(w,h,dpr)=>{r.setPixelRatio(dpr);r.setSize(w,h,false);S.aspect=w/h};
   S.cam=(name,o)=>{const c=typeof name==='string'?CAMS[name]:name;o=o||{};S._cam={p:c.p.slice(),l:c.l.slice(),f:c.f};if(o.dx)S._cam.p[0]+=o.dx;if(o.dy){S._cam.p[1]+=o.dy;S._cam.l[1]+=o.dy}if(o.zoom){for(let i=0;i<3;i++)S._cam.p[i]=lerp(S._cam.l[i],S._cam.p[i],1/o.zoom)}};
-  S.reset=()=>{for(const k in S.crit)S.crit[k].reset();for(const k in S.tools)S.tools[k].visible=false;if(S.mouthSet)S.mouthSet.reset();S.fx.reset();S.cam('solo')};
+  S.reset=()=>{for(const k in S.crit)S.crit[k].reset();for(const k in S.tools)S.tools[k].visible=false;if(S.mouthSet)S.mouthSet.reset();S.fx.reset();S.fx.mute=null;S.cam('solo')};
   /* scenes */
   S.solo=(t,o,camName)=>{const f=S.friend;f.g.rotation.y=f.P.yaw||0;S.cam(camName||'solo',f.P.tall&&!camName?{zoom:.86,dy:.28}:undefined);f.pose(t,Object.assign({hop:S.boop(t)},o));return f};
   S.pair=(t,fo,oo,who)=>{S.cam('pair');const f=S.friend,w=S.animal(who||'owl');f.pose(t,Object.assign({hop:S.boop(t)},fo));f.g.position.x=-1.55;f.g.rotation.y=.42+(f.P.yaw?.35:0);w.pose(t+1.7,oo);w.g.position.x=1.75;w.g.rotation.y=-.5;w.g.scale.setScalar(.92);return f};
@@ -287,7 +288,7 @@ function Stage(canvas){
   /* the child lying in a hospital bed, with someone standing by it */
   S.bed=(t,fo,who,wo)=>{S.cam('bed');S.tool('bed',[0,0,0],{tz:0});const f=S.friend;f.pose(t,fo);f.g.rotation.set(0,0,PI/2);f.g.position.set(1.55,1.9,0);f.shadow.visible=false;S.tool('blanket',[.85,2.0,.12],{tz:0});
     if(who){const w=S.animal(who);w.pose(t+1.3,wo);w.g.position.set(2.35,0,-1.8);w.g.rotation.y=-.35;if(/Big$/.test(who))w.g.scale.setScalar(1.12)}return f};
-  S.mouth=(t,view,o)=>{S.cam(view||'front',o);const m=S.m;m.g.visible=true;const b=S.boop(t);if(b){m.hero.mesh.rotation.z=Math.sin(t*22)*.06*b;m.hero.mesh.scale.set(1+.05*b,1-.05*b*Math.sin(t*22),1+.05*b)}return m};
+  S.mouth=(t,view,o)=>{S.cam(view||'front',o);const m=S.m;m.g.visible=true;m.plain=!!S.plain;S.fx.mute=S.plain?{z:1}:null;const b=S.boop(t);if(b){m.hero.mesh.rotation.z=Math.sin(t*22)*.06*b;m.hero.mesh.scale.set(1+.05*b,1-.05*b*Math.sin(t*22),1+.05*b)}return m};
   S.boop=t=>{const d=t-S.boopAt;return d>=0&&d<1.2?1-d/1.2:0};
   /* tools: tip position, then lean; `in` (0..1) slides it in from above */
   S.tool=(name,pos,o)=>{o=o||{};const key=name+(o.id||'');if(!S.tools[key]){S.tools[key]=mkTool(name);scene.add(S.tools[key])}const g=S.tools[key];const a=o.in===undefined?1:o.in;if(a<=0){g.visible=false;return g}

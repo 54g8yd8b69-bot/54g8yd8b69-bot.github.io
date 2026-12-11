@@ -41,6 +41,13 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 .cover .sunburst{position:absolute;left:14%;top:8%;width:78%;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.3)}
 .cover b{position:relative;margin:0 10px 12px 24px;padding:.4em .55em;background:var(--paper);border:3px solid var(--ink);border-radius:12px;font:600 1.06rem/1.15 var(--display);text-align:center;text-wrap:balance}
 .book small{display:block;margin:8px 0 0;text-align:center;font:500 .92rem var(--display);color:var(--ink-soft)}
+.bands{display:inline-flex;gap:10px;margin:18px 0 0}
+.bands .pill{font-size:1.05rem;padding:.5em 1.2em}
+/* covers of the guides for ages 9 to 12: darker, title in white, no picture-book label */
+.cover.guide{background:linear-gradient(168deg,color-mix(in srgb,var(--c2) 62%,#2A1F3B),#2A1F3B 96%);justify-content:flex-start}
+.cover.guide b{order:-1;margin:14px 12px 0 26px;padding:0;background:none;border:0;color:#fff;font-size:1.12rem;text-align:left}
+.cover.guide img,.cover.guide .emoji{top:auto;bottom:2%;left:14%;width:80%}
+.cover.guide .sunburst{top:auto;bottom:6%;left:17%;width:74%;background:color-mix(in srgb,var(--c1) 55%,transparent)}
 .shelf-foot{max-width:66ch;margin:30px 0 0;font-size:.92rem;color:var(--ink-soft);text-align:center}
 
 /* ---------- reader ---------- */
@@ -84,6 +91,18 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 .story{font:400 calc(var(--u)*2.72)/1.46 var(--story);color:var(--ink);text-wrap:pretty}
 .story.first::first-letter{font:700 2.9em/.8 var(--display);float:left;padding:.08em .04em 0 0;color:var(--c2)}
 .sfx{font:600 1.04em var(--display);color:var(--c2);white-space:nowrap}
+.ph{margin:0;font:600 calc(var(--u)*3)/1.12 var(--display);color:var(--c2);text-wrap:balance}
+/* ages 9 to 12: a cleaner page, a heading on every page and a plain information box */
+.older .scene:not(.lens){transform:none;border-radius:calc(var(--u)*2.4)}
+.older .words{gap:calc(var(--u)*1.7)}
+.older .story{font-size:calc(var(--u)*2.5);line-height:1.5}
+.older .ask{border:0;border-left:calc(var(--u)*.7) solid var(--c2);border-radius:calc(var(--u)*1.2);background:color-mix(in srgb,var(--c1) 20%,#fff);font:400 calc(var(--u)*1.95)/1.4 var(--story)}
+.older .ask svg{display:none}
+.older .ask b{font:600 1em var(--display);color:var(--c2)}
+.qs{flex:1 1 100%;font:400 calc(var(--u)*1.95)/1.4 var(--story)}
+.qs b{font:600 calc(var(--u)*2.1) var(--display);color:var(--c2)}
+.qs ul{margin:.3em 0 0;padding-left:1.2em}
+.older .end-btns{flex-direction:row;flex-wrap:wrap}
 .ask{display:flex;align-items:center;gap:.7em;padding:.7em 1em;border:3px dashed var(--c2);border-radius:calc(var(--u)*2.2);background:color-mix(in srgb,var(--c1) 22%,#fff);font:600 calc(var(--u)*2.15)/1.25 var(--display)}
 .ask[hidden],.end[hidden]{display:none}
 .ask svg{width:1.9em;height:1.9em;flex:none;fill:var(--c2);stroke:none}

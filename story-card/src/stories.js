@@ -14,7 +14,7 @@ const hole=(S,t)=>{const m=S.mouth(t);m.state={cav:1,stain:1};m.expr='worry';m.b
 const checkup=(S,t)=>{visit(S,t,{open:ease(.9,1.7,t)});S.tool('mirror',[-.72,1.98,1.35],{in:ease(1.2,2.2,t),tz:-1.05,tx:.15,s:.8});if(t>2.4)S.fx.sparkle(t,[-.9,2.0,1.4],.5,3,4,.26)};
 /* the path a brush or nozzle follows along the grooves on top of the tooth */
 /* after separators there is a little space each side of the tooth for the crown */
-const roomFor=(S,m)=>{if(S.opts&&S.opts['hall-crown.sep'])m.gap(1)};
+const roomFor=(S,m)=>{if(S.opt&&S.opt('sep'))m.gap(1)};
 const groovePath=u=>u<.5?[lerp(-.62,.62,u*2),.98,0]:[0,.98,lerp(-.52,.52,(u-.5)*2)];
 
 const hall={id:'hall-crown',kind:'hippo',name:'Hattie',emoji:'🦛',title:'Hattie’s Shiny Helmet',proc:'Hall crown',c1:'#B9A3E3',c2:'#8C74C9',
@@ -174,7 +174,7 @@ const ga={id:'special-sleep',kind:'panda',name:'Penny',emoji:'🐼',title:'Penny
    {bg:'dream',text:'Penny’s grown-up gives her a cuddle and stays until she is fast asleep. This special sleep is not like sleeping at night. Penny cannot feel anything at all, and Bruno watches over her every minute.',
     act(S,t){S.bed(t,{eyes:.1,breathe:1},'bear',{});zzz(S,t,[-1.7,3.0,.6]);S.fx.rise(t,'star',[0,.4,-1.2],5,{h:5,size:.3,spread:8,speed:.09,spin:.4})}},
    {bg:'mouth',lens:1,text:'While Penny sleeps, Olive makes her teeth better. Teeth that can be mended are cleaned and filled.',
-    act(S,t){const m=S.mouth(t,'front',{dy:.3}),k=ease(.6,2.6,t),u=ease(3,5.6,t),lv=lerp(.24,1.2,u);m.state={cav:lerp(1,1.12,k),stain:1-k,dent:k};if(u>0)m.fillTo('filling',lv);m.expr='sleep';if(S.opts&&S.opts['special-sleep.xla'])m.sick[0]=1;
+    act(S,t){const m=S.mouth(t,'front',{dy:.3}),k=ease(.6,2.6,t),u=ease(3,5.6,t),lv=lerp(.24,1.2,u);m.state={cav:lerp(1,1.12,k),stain:1-k,dent:k};if(u>0)m.fillTo('filling',lv);m.expr='sleep';if(S.opt&&S.opt('xla'))m.sick[0]=1;
       if(t>.6&&t<2.8)S.fx.sparkle(t*1.5,[0,.95,.5],.5,5,2,.28);S.tool('ball',[Math.sin(t*4)*.1,Math.min(lv,.92)+.06,.12],{in:ease(2.8,3.4,t)*(1-ease(5.8,6.4,t)),tz:-.5,tx:.2});zzz(S,t,[.95,1.6,.4]);if(t>6)S.fx.sparkle(t,[.1,.8,1.1],1.1,5,7)}},
    {bg:'mouth',lens:1,opt:'xla',text:'Teeth that are too poorly to mend are gently wiggled out. Penny does not feel a thing.',
     act(S,t){const m=S.mouth(t,'front',{dy:.3,dx:-.5});m.state={cav:1.12,stain:0,dent:1};m.fillTo('filling',1.2);m.expr='sleep';m.sick[0]=1;const L=m.teeth[0].mesh,w=ease(.8,1.4,t)*(1-ease(2.6,3,t)),up=ease(2.8,4.6,t);
@@ -190,5 +190,88 @@ const ga={id:'special-sleep',kind:'panda',name:'Penny',emoji:'🐼',title:'Penny
   grown:{what:['A general anaesthetic is given in hospital by an anaesthetist. Your child is fully asleep and feels nothing during the treatment. It is usually a day visit.','Your child must not eat or drink for a set time beforehand. The hospital gives you exact times. Follow them carefully, or the treatment may have to be put off.','Numbing cream is usually put on the backs of the hands. The anaesthetic is started either with gas through a mask or through a small tube in the hand, and the anaesthetist decides with you on the day.','A parent or carer can usually stay until the child is asleep and is called back as they wake up.','The dentist then does the planned treatment, which may include fillings, crowns and taking teeth out.'],
     after:['Your child may be sleepy, unsteady, tearful or feel sick for a few hours, and may have a sore throat.','A responsible adult needs to stay with them for the rest of the day and overnight.','If teeth were taken out, a little bleeding or pink saliva is normal. The team will show you what to do and what pain relief to give.','Follow the written instructions the hospital gives you about eating, pain relief, mouth care and going back to nursery or school.','Every general anaesthetic carries some risk. The anaesthetist will talk this through with you beforehand.']}};
 
-SC.books=[hall,seal,filling,varnish,air,ga];
+/* ---- the same six procedures for ages 9 to 12: straight second-person guides that reuse the pictures.
+   Each page is [page of the younger book whose picture it uses, heading, words, optional "good to know"]. ---- */
+const guide=(base,title,pages,qs)=>({id:base.id+'-guide',band:'older',kind:base.kind,name:base.name,emoji:base.emoji,title,proc:base.proc,tag:base.tag||base.proc,c1:base.c1,c2:base.c2,options:base.options,grown:base.grown,qs,
+  pages:pages.map(([i,h,text,tip])=>{const b=base.pages[i];return {bg:b.bg,lens:b.lens,opt:b.opt,end:b.end,act:b.act,h,text,tip}})});
+
+const hallG=guide(hall,'Getting a Hall crown',[
+ [0,'What is a Hall crown?','A Hall crown is a metal cap that fits over a baby back tooth that has decay in it. It seals the decay in so it cannot get any bigger. There is no drilling, and usually no injection.'],
+ [1,'Why you need one','Decay is a soft, brown patch where bacteria have damaged the tooth. The bacteria need sugar from your food to keep going. Once the crown seals them in, they are cut off and the decay stops.'],
+ [2,'First, a look','Your dentist checks the tooth with a small mirror and works out which size of crown will fit.'],
+ [3,'Making space','Back teeth usually sit tightly together. Small elastic bands called separators are flossed in between the teeth on each side. They feel tight, like food stuck between your teeth.','They stay in for a few days. Try not to pick at them, and tell the clinic if one comes out early.'],
+ [4,'A few days later','Back at the clinic, the separators are lifted out. They leave a small gap on each side, which is just enough room for the crown.'],
+ [5,'Finding the right size','Crowns come in lots of sizes. Your dentist tries one or two until one fits snugly.'],
+ [6,'Filling it with cement','The crown is filled with dental cement, which works like glue.'],
+ [7,'Fitting the crown','The crown is pushed over the tooth, and you bite down hard on a cotton roll to seat it. It feels tight for a moment, and the cement can taste a bit odd. The extra cement is wiped away.','The push only takes a few seconds. You can raise your hand if you need a break.'],
+ [8,'Sealed','That is it. The decay is sealed underneath and cannot spread. The gum can look pale or feel a bit tender for a day or so.'],
+ [9,'Afterwards','Your bite will feel high at first, as if the tooth is too tall. Your teeth adjust over the next few weeks, and then it feels normal.'],
+ [10,'How long does it last?','The crown stays on until the baby tooth falls out by itself. The adult tooth then comes through underneath as normal.']
+],['Will I need separators first?','How many visits will it take?','What should I do if it feels sore?']);
+
+const sealG=guide(seal,'Fissure sealants',[
+ [0,'What are fissure sealants?','Sealants are a thin protective coating painted onto the biting surfaces of your back teeth. They stop food and bacteria getting stuck in the grooves. There is no drilling and no injection.'],
+ [1,'Why the grooves matter','The grooves on back teeth are called fissures. They can be too narrow for toothbrush bristles to clean properly, which makes them the most common place for decay to start.'],
+ [3,'Step 1: clean','The tooth is cleaned with a small spinning brush. It tickles a bit.'],
+ [4,'Step 2: keep it dry','Cotton rolls and a suction tube keep the tooth dry. Sealant only sticks to a dry tooth, so try to keep your tongue still.'],
+ [5,'Step 3: prepare the surface','A blue gel is put on for a short time. It roughens the enamel very slightly so the sealant can grip. It can taste sour if it touches your tongue.'],
+ [6,'Step 4: wash and dry','The gel is washed off with water and the tooth is dried with air. The sprays are noisy, but they do not hurt.'],
+ [7,'Step 5: paint it on','The liquid sealant is painted on and flows into the grooves.'],
+ [8,'Step 6: set it','A bright blue light sets the sealant hard in a few seconds. You wear tinted glasses to protect your eyes.'],
+ [9,'Done','The grooves are now sealed and smooth, so they are much easier to keep clean. It takes a few minutes for each tooth.'],
+ [10,'Afterwards','You can eat and drink straight away. The teeth might feel slightly different when you bite for a day or two. Sealants do not replace brushing: it is still twice a day with fluoride toothpaste.']
+],['Which teeth are being sealed?','How long do sealants last?','How will you check them?']);
+
+const fillingG=guide(filling,'Getting a filling',[
+ [0,'What is a filling?','A filling repairs a tooth that has a hole in it, called a cavity, caused by decay. The decay is removed and the hole is filled so the tooth is strong again.'],
+ [1,'What is decay?','Bacteria in plaque turn sugar into acid. Over time the acid dissolves the tooth and makes a hole. A filling stops it getting deeper.'],
+ [2,'You have a stop signal','Before starting, agree a stop signal with your dentist. Raising your hand is the usual one. If you raise it, they stop.'],
+ [3,'Numbing the tooth','A numbing gel goes on the gum first. Then local anaesthetic is given next to the tooth with a small injection. You may feel a pinch or a sting for a few seconds, and then the area goes numb.','Numb means you can still feel pushing and vibration, but it should not hurt. If it does, raise your hand.'],
+ [4,'Removing the decay','The dentist uses a small drill with a water spray to clean the decay away. It is noisy and it vibrates, and you will feel water in your mouth. A suction tube takes the water away.'],
+ [5,'Filling the hole','The clean hole is filled with a soft, tooth-coloured material, which is shaped to match your tooth.'],
+ [6,'Setting it','A blue light hardens the filling in a few seconds.'],
+ [7,'Checking the bite','You bite together to check the filling is not too high. If it is, it is smoothed down until your bite feels normal.'],
+ [8,'While it is still numb','Your lip, cheek and tongue can stay numb for a couple of hours. Do not chew or bite them: you will not feel it at the time, and it will hurt later. Wait for the feeling to come back before you have anything hot.'],
+ [9,'Afterwards','The tooth can feel a bit different for a few days. Tell your dentist if it hurts when you bite, or if the filling feels high.']
+],['Will I need an injection?','What is the filling made of?','How do I stop this happening to another tooth?']);
+
+const varnishG=guide(varnish,'Fluoride varnish',[
+ [0,'What is fluoride varnish?','Fluoride varnish is a concentrated fluoride coating that is painted onto your teeth. Fluoride strengthens the enamel and makes it harder for acid to damage it.','Tell the team if you have asthma or allergies, especially to sticking plasters.'],
+ [2,'Step 1: dry','Your teeth are dried with cotton so the varnish sticks.'],
+ [3,'Step 2: paint','The varnish is painted on with a small brush. It takes a minute or two and does not hurt. It tastes fruity and feels sticky.'],
+ [4,'How it works','The varnish sets when it touches saliva. It stays on your teeth for several hours and releases fluoride into the enamel.'],
+ [5,'Afterwards','Your teeth may look slightly yellow and feel coated until you next brush. Stick to soft foods for the rest of the day so the varnish stays on. Your dental team will tell you when to eat, drink and brush.'],
+ [6,'How often?','Varnish works best when it is repeated. Your dental team will tell you how often you need it.']
+],['How often should I have it?','When can I eat and brush today?']);
+
+const airG=guide(air,'Inhalation sedation',[
+ [0,'What is inhalation sedation?','Inhalation sedation is a mix of nitrous oxide and oxygen that you breathe through a small mask on your nose. Some people call it gas and air, or happy air. It helps you feel relaxed, and you stay awake the whole time.'],
+ [1,'Why it is offered','Lots of people feel nervous about dental treatment. That is normal. Sedation takes the edge off, so the treatment is easier to get through.'],
+ [2,'The nose mask','The mask is soft and sits over your nose only, so your mouth is free for the dentist. You can try it on first.'],
+ [3,'Breathing','Breathe in and out slowly through your nose. The gas only works if you breathe through your nose, so try not to talk much or breathe through your mouth.','A blocked nose makes it hard to work. If you have a cold on the day, let the clinic know.'],
+ [4,'What it feels like','After a few minutes you may feel warm, floaty and relaxed. Tingling in your fingers and toes is common, and some people get the giggles. You are still in control and you can talk.'],
+ [5,'During treatment','The dentist carries on with your treatment while you breathe the gas. You might still need the tooth numbed. If you want to stop, raise your hand.'],
+ [6,'Wearing off','At the end you breathe pure oxygen for a few minutes. The effects wear off quickly and you feel like yourself again.'],
+ [7,'Afterwards','You need an adult with you to take you home. Follow the clinic’s advice about eating beforehand and what to do for the rest of the day.']
+],['Should I eat before I come?','Will I still need an injection?','Can I go back to school afterwards?']);
+
+const gaG=guide(ga,'Having a general anaesthetic',[
+ [0,'What is a general anaesthetic?','A general anaesthetic, or GA, is medicine that puts you into a deep, controlled sleep in hospital. You will not see, hear or feel anything while your teeth are treated. An anaesthetist looks after you the whole time.'],
+ [1,'Why you are having one','A GA is used when there is a lot of treatment to do at once, or when it would be too difficult to do while you are awake.'],
+ [2,'Before you come: no food','Your stomach has to be empty for an anaesthetic to be safe. The hospital will give you exact times to stop eating and drinking. Stick to them, or your treatment may be postponed.'],
+ [3,'Checks on the day','A nurse does some checks and puts a clip on your finger. The clip shines a red light to measure the oxygen in your blood. It does not hurt.'],
+ [4,'Numbing cream','Numbing cream goes on the backs of your hands under a clear dressing. It takes a while to work, and it makes the skin numb.'],
+ [5,'Meeting the anaesthetist','The anaesthetist is the doctor who gives the anaesthetic and stays with you from start to finish. They ask some questions and explain how you will go to sleep. It is a good time to ask yours.'],
+ [6,'Going to sleep: the mask','One way is to breathe anaesthetic gas through a mask. It smells a bit like felt-tip pens. You feel sleepy after several breaths.'],
+ [7,'Going to sleep: the cannula','The other way is through a cannula, a thin plastic tube placed in the back of your hand where the cream was. You may feel a scratch or some pushing. The medicine can feel cold in your arm, and it works in seconds.'],
+ [8,'While you are asleep','This is not like normal sleep. You will not feel anything, and you will not wake up until the anaesthetist brings you round. A parent or carer can usually stay with you until you are asleep.'],
+ [9,'The treatment','The dentist does everything that was planned in one go. Teeth that can be saved are filled or crowned.'],
+ [10,'Teeth coming out','Teeth that are too badly decayed to save are taken out. You will not feel it happening.'],
+ [11,'Waking up','You wake up in the recovery room with a nurse beside you. Feeling groggy, wobbly or a bit sick is common, and your throat can be sore. Tell the nurse how you feel, because they can give you something to help.'],
+ [12,'Where teeth came out','You may bite on a gauze pad for a while. A little blood in your spit is normal and makes it look pink. Your mouth may also feel numb for a couple of hours.'],
+ [13,'Going home','Once you are properly awake and have had a drink, the cannula comes out and you can go home. Take it easy for the rest of the day, with an adult around.'],
+ [14,'The next few days','Follow the hospital’s instructions for eating, painkillers and cleaning your teeth. Tell an adult if anything worries you.']
+],['When do I stop eating and drinking?','Which teeth are being treated or taken out?','When can I go back to school and sport?']);
+
+SC.books=[hall,seal,filling,varnish,air,ga,hallG,sealG,fillingG,varnishG,airG,gaG];
 })();

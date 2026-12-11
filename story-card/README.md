@@ -11,6 +11,8 @@ Animated picture books that show a child what happens at the dentist. The childr
 | Kiki and the Happy Air | koala | Inhalation sedation |
 | Penny's Special Sleep | panda | Treatment under general anaesthetic |
 
+There are two shelves. **Under 9** holds the storybooks above. **9 to 12** holds a plainer guide to each of the same six procedures: second person, proper terms explained once, a heading on every page, "good to know" boxes and three questions to ask at the end. The guides reuse the storybooks' pictures, drawn without faces on the teeth, sugar bugs or the nightcap.
+
 Olive the owl is the dental team in every book. Bruno the bear is the anaesthetist ("the sleep doctor") in the general anaesthetic book.
 
 ## How it is put together

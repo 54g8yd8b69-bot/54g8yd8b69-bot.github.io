@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Story Card</title>
-<meta name="claude:search" content="Story Card is a children's dental storybook app with animated 3D cartoon animals. A dentist and child pick a picture book and turn its pages to see what happens during a Hall crown, fissure sealants, a filling, fluoride varnish, inhalation sedation (happy air) or treatment under general anaesthetic. Pastel storybook look with a hippo, rabbit, crocodile, tiger, koala, panda and an owl dentist. Paediatric dentistry patient education, anxiety reduction, tell-show-do.">
+<meta name="claude:search" content="Story Card is a children's dental storybook app with animated 3D cartoon animals. A dentist and child pick a picture book and turn its pages to see what happens during a Hall crown, fissure sealants, a filling, fluoride varnish, inhalation sedation (happy air) or treatment under general anaesthetic. Pastel storybook look with a hippo, rabbit, crocodile, tiger, koala, panda and an owl dentist. Two shelves: storybooks for under 9s and plainer step-by-step guides for ages 9 to 12. Paediatric dentistry patient education, anxiety reduction, tell-show-do.">
 <meta name="description" content="Animated storybooks that show children what happens at the dentist: Hall crown, fissure sealants, fillings, fluoride varnish, happy air and a general anaesthetic.">
 <meta name="theme-color" content="#DDF1EE">
 <meta name="apple-mobile-web-app-title" content="Story Card">
@@ -61,6 +61,13 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 .cover .sunburst{position:absolute;left:14%;top:8%;width:78%;aspect-ratio:1;border-radius:50%;background:rgba(255,255,255,.3)}
 .cover b{position:relative;margin:0 10px 12px 24px;padding:.4em .55em;background:var(--paper);border:3px solid var(--ink);border-radius:12px;font:600 1.06rem/1.15 var(--display);text-align:center;text-wrap:balance}
 .book small{display:block;margin:8px 0 0;text-align:center;font:500 .92rem var(--display);color:var(--ink-soft)}
+.bands{display:inline-flex;gap:10px;margin:18px 0 0}
+.bands .pill{font-size:1.05rem;padding:.5em 1.2em}
+/* covers of the guides for ages 9 to 12: darker, title in white, no picture-book label */
+.cover.guide{background:linear-gradient(168deg,color-mix(in srgb,var(--c2) 62%,#2A1F3B),#2A1F3B 96%);justify-content:flex-start}
+.cover.guide b{order:-1;margin:14px 12px 0 26px;padding:0;background:none;border:0;color:#fff;font-size:1.12rem;text-align:left}
+.cover.guide img,.cover.guide .emoji{top:auto;bottom:2%;left:14%;width:80%}
+.cover.guide .sunburst{top:auto;bottom:6%;left:17%;width:74%;background:color-mix(in srgb,var(--c1) 55%,transparent)}
 .shelf-foot{max-width:66ch;margin:30px 0 0;font-size:.92rem;color:var(--ink-soft);text-align:center}
 
 /* ---------- reader ---------- */
@@ -104,6 +111,18 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 .story{font:400 calc(var(--u)*2.72)/1.46 var(--story);color:var(--ink);text-wrap:pretty}
 .story.first::first-letter{font:700 2.9em/.8 var(--display);float:left;padding:.08em .04em 0 0;color:var(--c2)}
 .sfx{font:600 1.04em var(--display);color:var(--c2);white-space:nowrap}
+.ph{margin:0;font:600 calc(var(--u)*3)/1.12 var(--display);color:var(--c2);text-wrap:balance}
+/* ages 9 to 12: a cleaner page, a heading on every page and a plain information box */
+.older .scene:not(.lens){transform:none;border-radius:calc(var(--u)*2.4)}
+.older .words{gap:calc(var(--u)*1.7)}
+.older .story{font-size:calc(var(--u)*2.5);line-height:1.5}
+.older .ask{border:0;border-left:calc(var(--u)*.7) solid var(--c2);border-radius:calc(var(--u)*1.2);background:color-mix(in srgb,var(--c1) 20%,#fff);font:400 calc(var(--u)*1.95)/1.4 var(--story)}
+.older .ask svg{display:none}
+.older .ask b{font:600 1em var(--display);color:var(--c2)}
+.qs{flex:1 1 100%;font:400 calc(var(--u)*1.95)/1.4 var(--story)}
+.qs b{font:600 calc(var(--u)*2.1) var(--display);color:var(--c2)}
+.qs ul{margin:.3em 0 0;padding-left:1.2em}
+.older .end-btns{flex-direction:row;flex-wrap:wrap}
 .ask{display:flex;align-items:center;gap:.7em;padding:.7em 1em;border:3px dashed var(--c2);border-radius:calc(var(--u)*2.2);background:color-mix(in srgb,var(--c1) 22%,#fff);font:600 calc(var(--u)*2.15)/1.25 var(--display)}
 .ask[hidden],.end[hidden]{display:none}
 .ask svg{width:1.9em;height:1.9em;flex:none;fill:var(--c2);stroke:none}
@@ -162,10 +181,11 @@ dialog::backdrop{background:rgba(61,43,79,.45)}
     <header class="shelf-head">
       <a class="homelink" id="homelink" href="/" hidden>All apps</a>
       <h1>Story Card</h1>
-      <p>Tooth stories for brave little patients. Pick a book and read it together.</p>
+      <p id="shelfLead">Tooth stories for brave little patients. Pick a book and read it together.</p>
+      <div class="bands" role="group" aria-label="Age group"><button class="pill" id="bandYoung" type="button" aria-pressed="true">Under 9</button><button class="pill" id="bandOlder" type="button" aria-pressed="false">9 to 12</button></div>
     </header>
     <div class="shelf-row" id="books"></div>
-    <footer class="shelf-foot">For grown-ups: each story shows a child what to expect, in words they know. It is a picture book, not a treatment plan, and your dental team will explain what is right for your child. Nothing you do here is saved or sent anywhere.</footer>
+    <footer class="shelf-foot" id="shelfFoot">For grown-ups: each story shows a child what to expect, in words they know. It is a picture book, not a treatment plan, and your dental team will explain what is right for your child. Nothing you do here is saved or sent anywhere.</footer>
   </section>
 
   <section id="reader" class="view" hidden>
@@ -174,7 +194,7 @@ dialog::backdrop{background:rgba(61,43,79,.45)}
       <h2 id="bookTitle"></h2>
       <div class="bar-r">
         <button class="pill" id="speakBtn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10z"/><path d="M16 9c1.3 1.6 1.3 4.4 0 6M18.5 6.5c2.8 3 2.8 8 0 11"/></svg><span>Read to me</span></button>
-        <button class="pill" id="grownBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.6-6 6-6s6 2.4 6 6"/><circle cx="17.5" cy="9.5" r="2.3"/><path d="M17 14.2c2.4.2 4 2 4 4.8"/></svg>For grown-ups</button>
+        <button class="pill" id="grownBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.6-6 6-6s6 2.4 6 6"/><circle cx="17.5" cy="9.5" r="2.3"/><path d="M17 14.2c2.4.2 4 2 4 4.8"/></svg><span id="grownLbl">For grown-ups</span></button>
         <button class="pill icon" id="fsBtn" type="button" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       </div>
     </header>
@@ -190,10 +210,12 @@ dialog::backdrop{background:rgba(61,43,79,.45)}
           <button class="again" id="again" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg><span>Watch again</span></button>
         </div>
         <div class="page words">
+          <h3 class="ph" id="ph" hidden></h3>
           <div class="story" id="story" aria-live="polite"></div>
-          <div class="ask" id="ask" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="26" rx="9" ry="7.5"/><ellipse cx="8.5" cy="17" rx="3.6" ry="4.6"/><ellipse cx="16" cy="10" rx="3.6" ry="4.8"/><ellipse cx="24.5" cy="10" rx="3.6" ry="4.8"/><ellipse cx="31.5" cy="17" rx="3.6" ry="4.6"/></svg><span id="askText"></span></div>
+          <div class="ask" id="ask" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="26" rx="9" ry="7.5"/><ellipse cx="8.5" cy="17" rx="3.6" ry="4.6"/><ellipse cx="16" cy="10" rx="3.6" ry="4.8"/><ellipse cx="24.5" cy="10" rx="3.6" ry="4.8"/><ellipse cx="31.5" cy="17" rx="3.6" ry="4.6"/></svg><span><b id="askLabel"></b><span id="askText"></span></span></div>
           <div class="end" id="end" hidden>
-            <div class="sticker" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50 14l10.6 21.5 23.7 3.4-17.1 16.7 4 23.6L50 68.1 28.8 79.2l4-23.6L15.7 38.9l23.7-3.4z"/></svg><span id="stickerText"></span></div>
+            <div class="qs" id="qs" hidden><b>Questions you could ask</b><ul id="qsList"></ul></div>
+            <div class="sticker" id="sticker" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50 14l10.6 21.5 23.7 3.4-17.1 16.7 4 23.6L50 68.1 28.8 79.2l4-23.6L15.7 38.9l23.7-3.4z"/></svg><span id="stickerText"></span></div>
             <div class="end-btns"><button class="pill sun" id="readAgain" type="button">Read it again</button><button class="pill" id="another" type="button">Choose another story</button></div>
           </div>
           <div class="pno" id="pno"></div>
@@ -282,7 +304,7 @@ function sprites(){
 function FX(scene,n){this.s=[];for(let i=0;i<n;i++){const sp=new T.Sprite(new T.SpriteMaterial({map:TEX.star,transparent:true,depthWrite:false}));sp.visible=false;sp.renderOrder=5;scene.add(sp);this.s.push(sp)}this.i=0}
 FX.prototype={
   reset(){for(let i=0;i<this.i;i++)this.s[i].visible=false;this.i=0},
-  put(type,x,y,z,size,alpha,rot,color){const sp=this.s[this.i];if(!sp||!(alpha>0.01)||!(size>0))return;this.i++;sp.visible=true;const m=sp.material;m.map=TEX[type];m.opacity=Math.min(1,alpha);m.rotation=rot||0;m.color.setHex(color===undefined?0xffffff:color);sp.position.set(x,y,z);sp.scale.set(size,size,1)},
+  put(type,x,y,z,size,alpha,rot,color){const sp=this.s[this.i];if(this.mute&&this.mute[type])return;if(!sp||!(alpha>0.01)||!(size>0))return;this.i++;sp.visible=true;const m=sp.material;m.map=TEX[type];m.opacity=Math.min(1,alpha);m.rotation=rot||0;m.color.setHex(color===undefined?0xffffff:color);sp.position.set(x,y,z);sp.scale.set(size,size,1)},
   /* twinkles scattered round a point */
   sparkle(t,c,r,n,seed,size,type){for(let i=0;i<n;i++){const a=hash(seed+i*3.1)*6.283,rr=r*(.45+.55*hash(seed+i*1.7)),life=(t*.55+hash(seed+i*7.3))%1,s=Math.sin(life*PI);this.put(type||'spark',c[0]+Math.cos(a)*rr,c[1]+Math.sin(a)*rr*.85,c[2]+.25,(size||.34)*s,s,life*1.5)}},
   /* things that drift upwards and fade */
@@ -385,7 +407,8 @@ function ToothSet(){const g=new T.Group(),me={g};
     b.position.y=lerp(3.4,1.5,arrive)+(.28-1.5)*down;b.scale.set(1+.8*st,1-.42*st,1);b.rotation.set(0,PI/2,Math.sin(t*9)*.34*(down>0&&down<1?1:.25)*Math.min(1,st*2));b.floss.forEach(f=>f.visible=rel<.5)};
   /* one separator coming out a few days later */
   me.sepOut=(i,k,t)=>{const b=me.seps[i];b.visible=k<1;const up=ease(.25,1,k);b.position.y=.28+Math.sin(Math.min(k,.25)/.25*PI)*.06+up*3.4;b.rotation.set(0,PI/2,up*5*(i?1:-1));b.position.x=b.userData.x*(1+.1*up)};
-  me.apply=t=>{hero.update(me.state);[0,2].forEach(i=>me.teeth[i].update(me.sick[i]?{cav:1,stain:1}:{}));me.face.set(me.expr,t)};
+  /* plain: the older guides draw the tooth without a face, sugar bugs or nightcap */
+  me.apply=t=>{if(me.plain){me.face.visible=false;me.cap.visible=false;me.bugs.forEach(b=>b.visible=false)}hero.update(me.state);[0,2].forEach(i=>me.teeth[i].update(me.sick[i]?{cav:1,stain:1}:{}));me.face.set(me.expr,t)};
   /* kind: etch (blue gel), seal (white coat), filling (white, in the hole) */
   me.fillTo=(kind,level)=>{const f=me.fill;f.mesh.visible=true;if(kind==='filling')f.update(me.state,level,.62,true,[1,1,1],[.78,.84,.93]);else if(kind==='etch')f.update(me.state,level,.8,false,[.38,.68,1],[.25,.52,.92]);else f.update(me.state,level,.8,false,[.84,.93,1],[.42,.66,.93])};
   me.crownAt=(y,o)=>{o=o||{};const c=me.crown;c.visible=true;c.position.set(o.x||0,y,0);c.rotation.set(o.rx||0,0,o.rz||0);c.scale.setScalar(o.s||1);me.glue.visible=!!o.glue;if(y<.6&&!o.rx&&(o.s||1)>=1)me.bugs.forEach(b=>b.visible=false);if(o.glue)me.glue.scale.set(o.glue,1,o.glue);if(y<.3&&!o.rx){me.face.position.z=.93+.11*(1-y/.3)}};
@@ -505,7 +528,7 @@ function Stage(canvas){
   Object.defineProperty(S,'m',{get(){if(!S.mouthSet){S.mouthSet=ToothSet();scene.add(S.mouthSet.g)}return S.mouthSet}});
   S.size=(w,h,dpr)=>{r.setPixelRatio(dpr);r.setSize(w,h,false);S.aspect=w/h};
   S.cam=(name,o)=>{const c=typeof name==='string'?CAMS[name]:name;o=o||{};S._cam={p:c.p.slice(),l:c.l.slice(),f:c.f};if(o.dx)S._cam.p[0]+=o.dx;if(o.dy){S._cam.p[1]+=o.dy;S._cam.l[1]+=o.dy}if(o.zoom){for(let i=0;i<3;i++)S._cam.p[i]=lerp(S._cam.l[i],S._cam.p[i],1/o.zoom)}};
-  S.reset=()=>{for(const k in S.crit)S.crit[k].reset();for(const k in S.tools)S.tools[k].visible=false;if(S.mouthSet)S.mouthSet.reset();S.fx.reset();S.cam('solo')};
+  S.reset=()=>{for(const k in S.crit)S.crit[k].reset();for(const k in S.tools)S.tools[k].visible=false;if(S.mouthSet)S.mouthSet.reset();S.fx.reset();S.fx.mute=null;S.cam('solo')};
   /* scenes */
   S.solo=(t,o,camName)=>{const f=S.friend;f.g.rotation.y=f.P.yaw||0;S.cam(camName||'solo',f.P.tall&&!camName?{zoom:.86,dy:.28}:undefined);f.pose(t,Object.assign({hop:S.boop(t)},o));return f};
   S.pair=(t,fo,oo,who)=>{S.cam('pair');const f=S.friend,w=S.animal(who||'owl');f.pose(t,Object.assign({hop:S.boop(t)},fo));f.g.position.x=-1.55;f.g.rotation.y=.42+(f.P.yaw?.35:0);w.pose(t+1.7,oo);w.g.position.x=1.75;w.g.rotation.y=-.5;w.g.scale.setScalar(.92);return f};
@@ -514,7 +537,7 @@ function Stage(canvas){
   /* the child lying in a hospital bed, with someone standing by it */
   S.bed=(t,fo,who,wo)=>{S.cam('bed');S.tool('bed',[0,0,0],{tz:0});const f=S.friend;f.pose(t,fo);f.g.rotation.set(0,0,PI/2);f.g.position.set(1.55,1.9,0);f.shadow.visible=false;S.tool('blanket',[.85,2.0,.12],{tz:0});
     if(who){const w=S.animal(who);w.pose(t+1.3,wo);w.g.position.set(2.35,0,-1.8);w.g.rotation.y=-.35;if(/Big$/.test(who))w.g.scale.setScalar(1.12)}return f};
-  S.mouth=(t,view,o)=>{S.cam(view||'front',o);const m=S.m;m.g.visible=true;const b=S.boop(t);if(b){m.hero.mesh.rotation.z=Math.sin(t*22)*.06*b;m.hero.mesh.scale.set(1+.05*b,1-.05*b*Math.sin(t*22),1+.05*b)}return m};
+  S.mouth=(t,view,o)=>{S.cam(view||'front',o);const m=S.m;m.g.visible=true;m.plain=!!S.plain;S.fx.mute=S.plain?{z:1}:null;const b=S.boop(t);if(b){m.hero.mesh.rotation.z=Math.sin(t*22)*.06*b;m.hero.mesh.scale.set(1+.05*b,1-.05*b*Math.sin(t*22),1+.05*b)}return m};
   S.boop=t=>{const d=t-S.boopAt;return d>=0&&d<1.2?1-d/1.2:0};
   /* tools: tip position, then lean; `in` (0..1) slides it in from above */
   S.tool=(name,pos,o)=>{o=o||{};const key=name+(o.id||'');if(!S.tools[key]){S.tools[key]=mkTool(name);scene.add(S.tools[key])}const g=S.tools[key];const a=o.in===undefined?1:o.in;if(a<=0){g.visible=false;return g}
@@ -544,7 +567,7 @@ const hole=(S,t)=>{const m=S.mouth(t);m.state={cav:1,stain:1};m.expr='worry';m.b
 const checkup=(S,t)=>{visit(S,t,{open:ease(.9,1.7,t)});S.tool('mirror',[-.72,1.98,1.35],{in:ease(1.2,2.2,t),tz:-1.05,tx:.15,s:.8});if(t>2.4)S.fx.sparkle(t,[-.9,2.0,1.4],.5,3,4,.26)};
 /* the path a brush or nozzle follows along the grooves on top of the tooth */
 /* after separators there is a little space each side of the tooth for the crown */
-const roomFor=(S,m)=>{if(S.opts&&S.opts['hall-crown.sep'])m.gap(1)};
+const roomFor=(S,m)=>{if(S.opt&&S.opt('sep'))m.gap(1)};
 const groovePath=u=>u<.5?[lerp(-.62,.62,u*2),.98,0]:[0,.98,lerp(-.52,.52,(u-.5)*2)];
 
 const hall={id:'hall-crown',kind:'hippo',name:'Hattie',emoji:'🦛',title:'Hattie’s Shiny Helmet',proc:'Hall crown',c1:'#B9A3E3',c2:'#8C74C9',
@@ -704,7 +727,7 @@ const ga={id:'special-sleep',kind:'panda',name:'Penny',emoji:'🐼',title:'Penny
    {bg:'dream',text:'Penny’s grown-up gives her a cuddle and stays until she is fast asleep. This special sleep is not like sleeping at night. Penny cannot feel anything at all, and Bruno watches over her every minute.',
     act(S,t){S.bed(t,{eyes:.1,breathe:1},'bear',{});zzz(S,t,[-1.7,3.0,.6]);S.fx.rise(t,'star',[0,.4,-1.2],5,{h:5,size:.3,spread:8,speed:.09,spin:.4})}},
    {bg:'mouth',lens:1,text:'While Penny sleeps, Olive makes her teeth better. Teeth that can be mended are cleaned and filled.',
-    act(S,t){const m=S.mouth(t,'front',{dy:.3}),k=ease(.6,2.6,t),u=ease(3,5.6,t),lv=lerp(.24,1.2,u);m.state={cav:lerp(1,1.12,k),stain:1-k,dent:k};if(u>0)m.fillTo('filling',lv);m.expr='sleep';if(S.opts&&S.opts['special-sleep.xla'])m.sick[0]=1;
+    act(S,t){const m=S.mouth(t,'front',{dy:.3}),k=ease(.6,2.6,t),u=ease(3,5.6,t),lv=lerp(.24,1.2,u);m.state={cav:lerp(1,1.12,k),stain:1-k,dent:k};if(u>0)m.fillTo('filling',lv);m.expr='sleep';if(S.opt&&S.opt('xla'))m.sick[0]=1;
       if(t>.6&&t<2.8)S.fx.sparkle(t*1.5,[0,.95,.5],.5,5,2,.28);S.tool('ball',[Math.sin(t*4)*.1,Math.min(lv,.92)+.06,.12],{in:ease(2.8,3.4,t)*(1-ease(5.8,6.4,t)),tz:-.5,tx:.2});zzz(S,t,[.95,1.6,.4]);if(t>6)S.fx.sparkle(t,[.1,.8,1.1],1.1,5,7)}},
    {bg:'mouth',lens:1,opt:'xla',text:'Teeth that are too poorly to mend are gently wiggled out. Penny does not feel a thing.',
     act(S,t){const m=S.mouth(t,'front',{dy:.3,dx:-.5});m.state={cav:1.12,stain:0,dent:1};m.fillTo('filling',1.2);m.expr='sleep';m.sick[0]=1;const L=m.teeth[0].mesh,w=ease(.8,1.4,t)*(1-ease(2.6,3,t)),up=ease(2.8,4.6,t);
@@ -720,7 +743,90 @@ const ga={id:'special-sleep',kind:'panda',name:'Penny',emoji:'🐼',title:'Penny
   grown:{what:['A general anaesthetic is given in hospital by an anaesthetist. Your child is fully asleep and feels nothing during the treatment. It is usually a day visit.','Your child must not eat or drink for a set time beforehand. The hospital gives you exact times. Follow them carefully, or the treatment may have to be put off.','Numbing cream is usually put on the backs of the hands. The anaesthetic is started either with gas through a mask or through a small tube in the hand, and the anaesthetist decides with you on the day.','A parent or carer can usually stay until the child is asleep and is called back as they wake up.','The dentist then does the planned treatment, which may include fillings, crowns and taking teeth out.'],
     after:['Your child may be sleepy, unsteady, tearful or feel sick for a few hours, and may have a sore throat.','A responsible adult needs to stay with them for the rest of the day and overnight.','If teeth were taken out, a little bleeding or pink saliva is normal. The team will show you what to do and what pain relief to give.','Follow the written instructions the hospital gives you about eating, pain relief, mouth care and going back to nursery or school.','Every general anaesthetic carries some risk. The anaesthetist will talk this through with you beforehand.']}};
 
-SC.books=[hall,seal,filling,varnish,air,ga];
+/* ---- the same six procedures for ages 9 to 12: straight second-person guides that reuse the pictures.
+   Each page is [page of the younger book whose picture it uses, heading, words, optional "good to know"]. ---- */
+const guide=(base,title,pages,qs)=>({id:base.id+'-guide',band:'older',kind:base.kind,name:base.name,emoji:base.emoji,title,proc:base.proc,tag:base.tag||base.proc,c1:base.c1,c2:base.c2,options:base.options,grown:base.grown,qs,
+  pages:pages.map(([i,h,text,tip])=>{const b=base.pages[i];return {bg:b.bg,lens:b.lens,opt:b.opt,end:b.end,act:b.act,h,text,tip}})});
+
+const hallG=guide(hall,'Getting a Hall crown',[
+ [0,'What is a Hall crown?','A Hall crown is a metal cap that fits over a baby back tooth that has decay in it. It seals the decay in so it cannot get any bigger. There is no drilling, and usually no injection.'],
+ [1,'Why you need one','Decay is a soft, brown patch where bacteria have damaged the tooth. The bacteria need sugar from your food to keep going. Once the crown seals them in, they are cut off and the decay stops.'],
+ [2,'First, a look','Your dentist checks the tooth with a small mirror and works out which size of crown will fit.'],
+ [3,'Making space','Back teeth usually sit tightly together. Small elastic bands called separators are flossed in between the teeth on each side. They feel tight, like food stuck between your teeth.','They stay in for a few days. Try not to pick at them, and tell the clinic if one comes out early.'],
+ [4,'A few days later','Back at the clinic, the separators are lifted out. They leave a small gap on each side, which is just enough room for the crown.'],
+ [5,'Finding the right size','Crowns come in lots of sizes. Your dentist tries one or two until one fits snugly.'],
+ [6,'Filling it with cement','The crown is filled with dental cement, which works like glue.'],
+ [7,'Fitting the crown','The crown is pushed over the tooth, and you bite down hard on a cotton roll to seat it. It feels tight for a moment, and the cement can taste a bit odd. The extra cement is wiped away.','The push only takes a few seconds. You can raise your hand if you need a break.'],
+ [8,'Sealed','That is it. The decay is sealed underneath and cannot spread. The gum can look pale or feel a bit tender for a day or so.'],
+ [9,'Afterwards','Your bite will feel high at first, as if the tooth is too tall. Your teeth adjust over the next few weeks, and then it feels normal.'],
+ [10,'How long does it last?','The crown stays on until the baby tooth falls out by itself. The adult tooth then comes through underneath as normal.']
+],['Will I need separators first?','How many visits will it take?','What should I do if it feels sore?']);
+
+const sealG=guide(seal,'Fissure sealants',[
+ [0,'What are fissure sealants?','Sealants are a thin protective coating painted onto the biting surfaces of your back teeth. They stop food and bacteria getting stuck in the grooves. There is no drilling and no injection.'],
+ [1,'Why the grooves matter','The grooves on back teeth are called fissures. They can be too narrow for toothbrush bristles to clean properly, which makes them the most common place for decay to start.'],
+ [3,'Step 1: clean','The tooth is cleaned with a small spinning brush. It tickles a bit.'],
+ [4,'Step 2: keep it dry','Cotton rolls and a suction tube keep the tooth dry. Sealant only sticks to a dry tooth, so try to keep your tongue still.'],
+ [5,'Step 3: prepare the surface','A blue gel is put on for a short time. It roughens the enamel very slightly so the sealant can grip. It can taste sour if it touches your tongue.'],
+ [6,'Step 4: wash and dry','The gel is washed off with water and the tooth is dried with air. The sprays are noisy, but they do not hurt.'],
+ [7,'Step 5: paint it on','The liquid sealant is painted on and flows into the grooves.'],
+ [8,'Step 6: set it','A bright blue light sets the sealant hard in a few seconds. You wear tinted glasses to protect your eyes.'],
+ [9,'Done','The grooves are now sealed and smooth, so they are much easier to keep clean. It takes a few minutes for each tooth.'],
+ [10,'Afterwards','You can eat and drink straight away. The teeth might feel slightly different when you bite for a day or two. Sealants do not replace brushing: it is still twice a day with fluoride toothpaste.']
+],['Which teeth are being sealed?','How long do sealants last?','How will you check them?']);
+
+const fillingG=guide(filling,'Getting a filling',[
+ [0,'What is a filling?','A filling repairs a tooth that has a hole in it, called a cavity, caused by decay. The decay is removed and the hole is filled so the tooth is strong again.'],
+ [1,'What is decay?','Bacteria in plaque turn sugar into acid. Over time the acid dissolves the tooth and makes a hole. A filling stops it getting deeper.'],
+ [2,'You have a stop signal','Before starting, agree a stop signal with your dentist. Raising your hand is the usual one. If you raise it, they stop.'],
+ [3,'Numbing the tooth','A numbing gel goes on the gum first. Then local anaesthetic is given next to the tooth with a small injection. You may feel a pinch or a sting for a few seconds, and then the area goes numb.','Numb means you can still feel pushing and vibration, but it should not hurt. If it does, raise your hand.'],
+ [4,'Removing the decay','The dentist uses a small drill with a water spray to clean the decay away. It is noisy and it vibrates, and you will feel water in your mouth. A suction tube takes the water away.'],
+ [5,'Filling the hole','The clean hole is filled with a soft, tooth-coloured material, which is shaped to match your tooth.'],
+ [6,'Setting it','A blue light hardens the filling in a few seconds.'],
+ [7,'Checking the bite','You bite together to check the filling is not too high. If it is, it is smoothed down until your bite feels normal.'],
+ [8,'While it is still numb','Your lip, cheek and tongue can stay numb for a couple of hours. Do not chew or bite them: you will not feel it at the time, and it will hurt later. Wait for the feeling to come back before you have anything hot.'],
+ [9,'Afterwards','The tooth can feel a bit different for a few days. Tell your dentist if it hurts when you bite, or if the filling feels high.']
+],['Will I need an injection?','What is the filling made of?','How do I stop this happening to another tooth?']);
+
+const varnishG=guide(varnish,'Fluoride varnish',[
+ [0,'What is fluoride varnish?','Fluoride varnish is a concentrated fluoride coating that is painted onto your teeth. Fluoride strengthens the enamel and makes it harder for acid to damage it.','Tell the team if you have asthma or allergies, especially to sticking plasters.'],
+ [2,'Step 1: dry','Your teeth are dried with cotton so the varnish sticks.'],
+ [3,'Step 2: paint','The varnish is painted on with a small brush. It takes a minute or two and does not hurt. It tastes fruity and feels sticky.'],
+ [4,'How it works','The varnish sets when it touches saliva. It stays on your teeth for several hours and releases fluoride into the enamel.'],
+ [5,'Afterwards','Your teeth may look slightly yellow and feel coated until you next brush. Stick to soft foods for the rest of the day so the varnish stays on. Your dental team will tell you when to eat, drink and brush.'],
+ [6,'How often?','Varnish works best when it is repeated. Your dental team will tell you how often you need it.']
+],['How often should I have it?','When can I eat and brush today?']);
+
+const airG=guide(air,'Inhalation sedation',[
+ [0,'What is inhalation sedation?','Inhalation sedation is a mix of nitrous oxide and oxygen that you breathe through a small mask on your nose. Some people call it gas and air, or happy air. It helps you feel relaxed, and you stay awake the whole time.'],
+ [1,'Why it is offered','Lots of people feel nervous about dental treatment. That is normal. Sedation takes the edge off, so the treatment is easier to get through.'],
+ [2,'The nose mask','The mask is soft and sits over your nose only, so your mouth is free for the dentist. You can try it on first.'],
+ [3,'Breathing','Breathe in and out slowly through your nose. The gas only works if you breathe through your nose, so try not to talk much or breathe through your mouth.','A blocked nose makes it hard to work. If you have a cold on the day, let the clinic know.'],
+ [4,'What it feels like','After a few minutes you may feel warm, floaty and relaxed. Tingling in your fingers and toes is common, and some people get the giggles. You are still in control and you can talk.'],
+ [5,'During treatment','The dentist carries on with your treatment while you breathe the gas. You might still need the tooth numbed. If you want to stop, raise your hand.'],
+ [6,'Wearing off','At the end you breathe pure oxygen for a few minutes. The effects wear off quickly and you feel like yourself again.'],
+ [7,'Afterwards','You need an adult with you to take you home. Follow the clinic’s advice about eating beforehand and what to do for the rest of the day.']
+],['Should I eat before I come?','Will I still need an injection?','Can I go back to school afterwards?']);
+
+const gaG=guide(ga,'Having a general anaesthetic',[
+ [0,'What is a general anaesthetic?','A general anaesthetic, or GA, is medicine that puts you into a deep, controlled sleep in hospital. You will not see, hear or feel anything while your teeth are treated. An anaesthetist looks after you the whole time.'],
+ [1,'Why you are having one','A GA is used when there is a lot of treatment to do at once, or when it would be too difficult to do while you are awake.'],
+ [2,'Before you come: no food','Your stomach has to be empty for an anaesthetic to be safe. The hospital will give you exact times to stop eating and drinking. Stick to them, or your treatment may be postponed.'],
+ [3,'Checks on the day','A nurse does some checks and puts a clip on your finger. The clip shines a red light to measure the oxygen in your blood. It does not hurt.'],
+ [4,'Numbing cream','Numbing cream goes on the backs of your hands under a clear dressing. It takes a while to work, and it makes the skin numb.'],
+ [5,'Meeting the anaesthetist','The anaesthetist is the doctor who gives the anaesthetic and stays with you from start to finish. They ask some questions and explain how you will go to sleep. It is a good time to ask yours.'],
+ [6,'Going to sleep: the mask','One way is to breathe anaesthetic gas through a mask. It smells a bit like felt-tip pens. You feel sleepy after several breaths.'],
+ [7,'Going to sleep: the cannula','The other way is through a cannula, a thin plastic tube placed in the back of your hand where the cream was. You may feel a scratch or some pushing. The medicine can feel cold in your arm, and it works in seconds.'],
+ [8,'While you are asleep','This is not like normal sleep. You will not feel anything, and you will not wake up until the anaesthetist brings you round. A parent or carer can usually stay with you until you are asleep.'],
+ [9,'The treatment','The dentist does everything that was planned in one go. Teeth that can be saved are filled or crowned.'],
+ [10,'Teeth coming out','Teeth that are too badly decayed to save are taken out. You will not feel it happening.'],
+ [11,'Waking up','You wake up in the recovery room with a nurse beside you. Feeling groggy, wobbly or a bit sick is common, and your throat can be sore. Tell the nurse how you feel, because they can give you something to help.'],
+ [12,'Where teeth came out','You may bite on a gauze pad for a while. A little blood in your spit is normal and makes it look pink. Your mouth may also feel numb for a couple of hours.'],
+ [13,'Going home','Once you are properly awake and have had a drink, the cannula comes out and you can go home. Take it easy for the rest of the day, with an adult around.'],
+ [14,'The next few days','Follow the hospital’s instructions for eating, painkillers and cleaning your teeth. Tell an adult if anything worries you.']
+],['When do I stop eating and drinking?','Which teeth are being treated or taken out?','When can I go back to school and sport?']);
+
+SC.books=[hall,seal,filling,varnish,air,ga,hallG,sealG,fillingG,varnishG,airG,gaG];
 })();
 </script>
 <script>/* Story Card: bookshelf, reader, page turning, read-aloud and the grown-ups sheet. Nothing is stored. */
@@ -735,17 +841,25 @@ books.forEach(b=>(b.options||[]).forEach(o=>st.opts[b.id+'.'+o.key]=o.on));
 /* ask for 3D quietly first, so a computer without it gets the words and a note instead of console errors */
 let stage=null;
 const can3D=(()=>{try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}})();
-if(can3D){try{stage=new SC.Stage($('#gl'));stage.opts=st.opts}catch(e){stage=null}}
+if(can3D){try{stage=new SC.Stage($('#gl'));stage.opt=key=>!!(st.book&&st.opts[st.book.id+'.'+key])}catch(e){stage=null}}
 if(!stage){$('#gl').hidden=true;$('#nogl').hidden=false;$('#again').hidden=true}
 
 /* ---------- bookshelf ---------- */
-const shelf=$('#books');
-books.forEach(b=>{const btn=el('button','book');btn.type='button';btn.dataset.id=b.id;btn.style.setProperty('--c1',b.c1);btn.style.setProperty('--c2',b.c2);
-  const cover=el('span','cover');cover.appendChild(el('span','sunburst'));const pic=el('span','emoji',b.emoji);pic.setAttribute('aria-hidden','true');cover.appendChild(pic);cover.appendChild(el('b','',b.title));
-  btn.appendChild(cover);btn.appendChild(el('span','plank'));btn.appendChild(el('small','',b.tag||b.proc));btn.setAttribute('aria-label',b.title+'. A story about '+b.proc.toLowerCase()+'.');btn.addEventListener('click',()=>{location.hash=b.id});shelf.appendChild(btn)});
+/* two shelves: storybooks for under 9s, and plainer guides to the same procedures for ages 9 to 12 */
+const shelf=$('#books'),coverUrl={},bandOf=b=>b.band||'young',footYoung=$('#shelfFoot').textContent;let band='young';
+function buildShelf(){shelf.textContent='';const older=band==='older';$('#shelf').classList.toggle('older',older);$('#bandYoung').setAttribute('aria-pressed',!older);$('#bandOlder').setAttribute('aria-pressed',older);
+  $('#shelfLead').textContent=older?'What actually happens, step by step. Pick a guide.':'Tooth stories for brave little patients. Pick a book and read it together.';
+  $('#shelfFoot').textContent=older?'For parents and carers: each guide explains one procedure in plain language for children of about 9 to 12. It is general information, not a treatment plan, and your dental team will explain what is right for your child. Nothing you do here is saved or sent anywhere.':footYoung;
+  books.filter(b=>bandOf(b)===band).forEach(b=>{const btn=el('button','book');btn.type='button';btn.dataset.id=b.id;btn.style.setProperty('--c1',b.c1);btn.style.setProperty('--c2',b.c2);
+    const cover=el('span','cover'+(older?' guide':''));cover.appendChild(el('span','sunburst'));let pic;if(coverUrl[b.kind]){pic=new Image();pic.alt='';pic.src=coverUrl[b.kind]}else{pic=el('span','emoji',b.emoji);pic.dataset.kind=b.kind;pic.setAttribute('aria-hidden','true')}cover.appendChild(pic);cover.appendChild(el('b','',b.title));
+    btn.appendChild(cover);btn.appendChild(el('span','plank'));if(!older)btn.appendChild(el('small','',b.tag||b.proc));btn.setAttribute('aria-label',b.title+(older?'. A guide to ':'. A story about ')+b.proc.toLowerCase()+'.');btn.addEventListener('click',()=>{location.hash=b.id});shelf.appendChild(btn)})}
+function setBand(x){if(x!==band){band=x;buildShelf()}}
+buildShelf();
+$('#bandYoung').addEventListener('click',()=>{location.hash='shelf'});$('#bandOlder').addEventListener('click',()=>{location.hash='older'});
 /* cover pictures are drawn from the 3D characters, one per frame so the shelf appears straight away */
-function drawCovers(i){if(!stage||i>=books.length){if(stage&&st.book)fit();return}if(st.book){setTimeout(()=>drawCovers(i),400);return}
-  try{const b=books[i],url=stage.cover(b.kind,420),img=new Image();img.alt='';img.src=url;const c=shelf.children[i].querySelector('.cover'),e=c.querySelector('.emoji');c.replaceChild(img,e)}catch(e){return}
+const kinds=[...new Set(books.map(b=>b.kind))];
+function drawCovers(i){if(!stage||i>=kinds.length){if(stage&&st.book)fit();return}if(st.book){setTimeout(()=>drawCovers(i),400);return}
+  try{const k=kinds[i];coverUrl[k]=stage.cover(k,420);shelf.querySelectorAll('.emoji').forEach(e=>{if(e.dataset.kind===k){const img=new Image();img.alt='';img.src=coverUrl[k];e.replaceWith(img)}})}catch(e){return}
   requestAnimationFrame(()=>drawCovers(i+1))}
 requestAnimationFrame(()=>drawCovers(0));
 if(/(^|\.)notile\.co\.uk$|^localhost$|^127\./.test(location.hostname))$('#homelink').hidden=false;
@@ -760,29 +874,33 @@ function fit(){if(!st.book)return;const w=desk.clientWidth,h=desk.clientHeight,s
   spread.style.setProperty('--side',Math.round(side)+'px');if(stage){const u=parseFloat(getComputedStyle(spread).getPropertyValue('--u'))||10,inner=Math.max(60,Math.round(side-2*u*(scene.classList.contains('lens')?1.7:.9)));stage.size(inner,inner,Math.min(window.devicePixelRatio||1,2))}}
 function show(){const b=st.book,p=st.pages[st.i],n=st.pages.length;
   scene.dataset.bg=p.bg;scene.classList.toggle('lens',!!p.lens);fit();
-  const s=$('#story');s.innerHTML=fmt(p.text);s.classList.toggle('first',st.i===0);
-  $('#ask').hidden=!p.ask;$('#askText').textContent=p.ask||'';$('#end').hidden=!p.end;if(p.end)$('#stickerText').textContent='Brave like '+b.name+'!';
+  const older=bandOf(b)==='older',s=$('#story'),ph=$('#ph'),note=p.ask||p.tip;ph.hidden=!p.h;ph.textContent=p.h||'';s.innerHTML=fmt(p.text);s.classList.toggle('first',st.i===0&&!older);
+  $('#ask').hidden=!note;$('#askLabel').textContent=p.tip?'Good to know: ':'';$('#askText').textContent=note||'';$('#end').hidden=!p.end;$('#sticker').hidden=older;$('#qs').hidden=!older;
+  if(p.end){if(older){const u=$('#qsList');u.textContent='';(b.qs||[]).forEach(q=>u.appendChild(el('li','',q)))}else $('#stickerText').textContent='Brave like '+b.name+'!'}
   $('#pno').textContent=(st.i+1)+' of '+n;$('#prev').disabled=st.i===0;$('#next').disabled=st.i===n-1;
   [...$('#dots').children].forEach((d,k)=>d.setAttribute('aria-current',k===st.i?'true':'false'));
   if(!stage)$('#nogl').innerHTML='<b>'+b.emoji+'</b><span>The moving pictures need 3D graphics, which this computer has switched off. The story still works.</span>';
-  play();say(p.text+(p.ask?' '+p.ask:''))}
+  play();say(speech(p))}
+const speech=p=>(p.h?p.h+'. ':'')+p.text+(p.ask?' '+p.ask:'')+(p.tip?' Good to know: '+p.tip:'');
 function play(){st.t0=performance.now();st.fixed=reduced?7:null;if(stage)stage.boopAt=-9}
 function go(i,quick){if(!st.book||st.turning)return;i=Math.max(0,Math.min(st.pages.length-1,i));if(i===st.i)return;const dir=i>st.i?'next':'prev';
   if(quick||reduced||reader.classList.contains('stacked')){st.i=i;show();return}
   st.turning=true;const leaf=$('#leaf');leaf.className='leaf '+dir;scene.classList.add('fade');
   setTimeout(()=>{st.i=i;show();scene.classList.remove('fade')},240);setTimeout(()=>{leaf.className='leaf';st.turning=false},510)}
-function open(id){const b=byId[id];if(!b)return close();st.book=b;st.pages=pagesFor(b);st.i=0;if(stage)stage.kind=b.kind;
+function open(id){const b=byId[id];if(!b)return close();st.book=b;st.pages=pagesFor(b);st.i=0;setBand(bandOf(b));const older=band==='older';if(stage){stage.kind=b.kind;stage.plain=older}
+  reader.classList.toggle('older',older);$('#grownLbl').textContent=older?'For parents':'For grown-ups';$('#another').textContent=older?'Choose another guide':'Choose another story';
   reader.style.setProperty('--c1',b.c1);reader.style.setProperty('--c2',b.c2);$('#bookTitle').textContent=b.title;
   const dots=$('#dots');dots.textContent='';st.pages.forEach((p,k)=>{const d=el('button');d.type='button';d.setAttribute('aria-label','Page '+(k+1));d.addEventListener('click',()=>go(k));dots.appendChild(d)});
   $('#shelf').hidden=true;reader.hidden=false;show();if(!st.raf)st.raf=requestAnimationFrame(frame)}
 function close(){st.book=null;hush();reader.hidden=true;$('#shelf').hidden=false;if(st.raf){cancelAnimationFrame(st.raf);st.raf=0}}
 function frame(now){st.raf=requestAnimationFrame(frame);if(!stage||!st.book||document.hidden)return;const p=st.pages[st.i];stage.draw(p,st.fixed!==null?st.fixed:(now-st.t0)/1000)}
-function route(){const id=location.hash.slice(1);if(byId[id]){if(!st.book||st.book.id!==id)open(id)}else if(st.book)close()}
+function route(){const id=location.hash.slice(1);if(byId[id]){if(!st.book||st.book.id!==id)open(id)}else{if(st.book)close();if(id==='older')setBand('older');else if(id==='shelf')setBand('young')}}
+const home=()=>{location.hash=band==='older'?'older':'shelf'};
 addEventListener('hashchange',route);
 
 /* ---------- controls ---------- */
 $('#next').addEventListener('click',()=>go(st.i+1));$('#prev').addEventListener('click',()=>go(st.i-1));
-$('#toShelf').addEventListener('click',()=>{location.hash='shelf'});$('#another').addEventListener('click',()=>{location.hash='shelf'});
+$('#toShelf').addEventListener('click',home);$('#another').addEventListener('click',home);
 $('#readAgain').addEventListener('click',()=>go(0));
 $('#again').addEventListener('click',()=>{st.t0=performance.now();st.fixed=null;if(stage)stage.boopAt=-9});
 $('#gl').addEventListener('pointerdown',()=>{if(stage&&st.fixed===null)stage.boopAt=(performance.now()-st.t0)/1000});
@@ -797,12 +915,12 @@ if(!document.documentElement.requestFullscreen)$('#fsBtn').hidden=true;
 const canSpeak='speechSynthesis' in window&&'SpeechSynthesisUtterance' in window;if(!canSpeak)$('#speakBtn').hidden=true;
 function hush(){try{if(canSpeak)speechSynthesis.cancel()}catch(e){}}
 function say(text){hush();if(!st.speak||!canSpeak)return;try{const u=new SpeechSynthesisUtterance(text.replace(/\*/g,''));u.lang='en-GB';u.rate=.88;u.pitch=1.08;const v=speechSynthesis.getVoices().find(v=>/^en[-_]GB/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
-$('#speakBtn').addEventListener('click',()=>{st.speak=!st.speak;$('#speakBtn').setAttribute('aria-pressed',st.speak);if(st.speak){const p=st.pages[st.i];say(p.text+(p.ask?' '+p.ask:''))}else hush()});
+$('#speakBtn').addEventListener('click',()=>{st.speak=!st.speak;$('#speakBtn').setAttribute('aria-pressed',st.speak);if(st.speak)say(speech(st.pages[st.i]));else hush()});
 
 /* ---------- grown-ups ---------- */
 const dlg=$('#grown');
-function noteLine(b){return b.proc+' explained to the child and accompanying adult using an animated picture story (Story Card: '+b.title+').'}
-$('#grownBtn').addEventListener('click',()=>{const b=st.book;if(!b)return;$('#gTitle').textContent='For grown-ups: '+b.proc.toLowerCase();
+function noteLine(b){return b.proc+' explained to the child and accompanying adult using an animated '+(bandOf(b)==='older'?'step-by-step guide':'picture story')+' (Story Card: '+b.title+').'}
+$('#grownBtn').addEventListener('click',()=>{const b=st.book;if(!b)return;$('#gTitle').textContent=(bandOf(b)==='older'?'For parents and carers: ':'For grown-ups: ')+b.proc.toLowerCase();
   const fill=(id,items)=>{const u=$(id);u.textContent='';items.forEach(t=>u.appendChild(el('li','',t)))};fill('#gWhat',b.grown.what);fill('#gAfter',b.grown.after);
   const box=$('#gOpts');box.textContent='';$('#gOptsBox').hidden=!(b.options&&b.options.length);(b.options||[]).forEach(o=>{const l=el('label'),c=el('input');c.type='checkbox';c.id='opt-'+b.id+'-'+o.key;c.checked=!!st.opts[b.id+'.'+o.key];
     c.addEventListener('change',()=>{st.opts[b.id+'.'+o.key]=c.checked;const cur=st.pages[st.i];st.pages=pagesFor(b);let k=st.pages.indexOf(cur);if(k<0)k=Math.min(st.i,st.pages.length-1);st.i=k;

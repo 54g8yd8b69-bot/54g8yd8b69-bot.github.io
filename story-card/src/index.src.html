@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Story Card</title>
-<meta name="claude:search" content="Story Card is a children's dental storybook app with animated 3D cartoon animals. A dentist and child pick a picture book and turn its pages to see what happens during a Hall crown, fissure sealants, a filling, fluoride varnish, inhalation sedation (happy air) or treatment under general anaesthetic. Pastel storybook look with a hippo, rabbit, crocodile, tiger, koala, panda and an owl dentist. Paediatric dentistry patient education, anxiety reduction, tell-show-do.">
+<meta name="claude:search" content="Story Card is a children's dental storybook app with animated 3D cartoon animals. A dentist and child pick a picture book and turn its pages to see what happens during a Hall crown, fissure sealants, a filling, fluoride varnish, inhalation sedation (happy air) or treatment under general anaesthetic. Pastel storybook look with a hippo, rabbit, crocodile, tiger, koala, panda and an owl dentist. Two shelves: storybooks for under 9s and plainer step-by-step guides for ages 9 to 12. Paediatric dentistry patient education, anxiety reduction, tell-show-do.">
 <meta name="description" content="Animated storybooks that show children what happens at the dentist: Hall crown, fissure sealants, fillings, fluoride varnish, happy air and a general anaesthetic.">
 <meta name="theme-color" content="#DDF1EE">
 <meta name="apple-mobile-web-app-title" content="Story Card">
@@ -23,10 +23,11 @@
     <header class="shelf-head">
       <a class="homelink" id="homelink" href="/" hidden>All apps</a>
       <h1>Story Card</h1>
-      <p>Tooth stories for brave little patients. Pick a book and read it together.</p>
+      <p id="shelfLead">Tooth stories for brave little patients. Pick a book and read it together.</p>
+      <div class="bands" role="group" aria-label="Age group"><button class="pill" id="bandYoung" type="button" aria-pressed="true">Under 9</button><button class="pill" id="bandOlder" type="button" aria-pressed="false">9 to 12</button></div>
     </header>
     <div class="shelf-row" id="books"></div>
-    <footer class="shelf-foot">For grown-ups: each story shows a child what to expect, in words they know. It is a picture book, not a treatment plan, and your dental team will explain what is right for your child. Nothing you do here is saved or sent anywhere.</footer>
+    <footer class="shelf-foot" id="shelfFoot">For grown-ups: each story shows a child what to expect, in words they know. It is a picture book, not a treatment plan, and your dental team will explain what is right for your child. Nothing you do here is saved or sent anywhere.</footer>
   </section>
 
   <section id="reader" class="view" hidden>
@@ -35,7 +36,7 @@
       <h2 id="bookTitle"></h2>
       <div class="bar-r">
         <button class="pill" id="speakBtn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10z"/><path d="M16 9c1.3 1.6 1.3 4.4 0 6M18.5 6.5c2.8 3 2.8 8 0 11"/></svg><span>Read to me</span></button>
-        <button class="pill" id="grownBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.6-6 6-6s6 2.4 6 6"/><circle cx="17.5" cy="9.5" r="2.3"/><path d="M17 14.2c2.4.2 4 2 4 4.8"/></svg>For grown-ups</button>
+        <button class="pill" id="grownBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.6-6 6-6s6 2.4 6 6"/><circle cx="17.5" cy="9.5" r="2.3"/><path d="M17 14.2c2.4.2 4 2 4 4.8"/></svg><span id="grownLbl">For grown-ups</span></button>
         <button class="pill icon" id="fsBtn" type="button" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       </div>
     </header>
@@ -51,10 +52,12 @@
           <button class="again" id="again" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg><span>Watch again</span></button>
         </div>
         <div class="page words">
+          <h3 class="ph" id="ph" hidden></h3>
           <div class="story" id="story" aria-live="polite"></div>
-          <div class="ask" id="ask" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="26" rx="9" ry="7.5"/><ellipse cx="8.5" cy="17" rx="3.6" ry="4.6"/><ellipse cx="16" cy="10" rx="3.6" ry="4.8"/><ellipse cx="24.5" cy="10" rx="3.6" ry="4.8"/><ellipse cx="31.5" cy="17" rx="3.6" ry="4.6"/></svg><span id="askText"></span></div>
+          <div class="ask" id="ask" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="26" rx="9" ry="7.5"/><ellipse cx="8.5" cy="17" rx="3.6" ry="4.6"/><ellipse cx="16" cy="10" rx="3.6" ry="4.8"/><ellipse cx="24.5" cy="10" rx="3.6" ry="4.8"/><ellipse cx="31.5" cy="17" rx="3.6" ry="4.6"/></svg><span><b id="askLabel"></b><span id="askText"></span></span></div>
           <div class="end" id="end" hidden>
-            <div class="sticker" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50 14l10.6 21.5 23.7 3.4-17.1 16.7 4 23.6L50 68.1 28.8 79.2l4-23.6L15.7 38.9l23.7-3.4z"/></svg><span id="stickerText"></span></div>
+            <div class="qs" id="qs" hidden><b>Questions you could ask</b><ul id="qsList"></ul></div>
+            <div class="sticker" id="sticker" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50 14l10.6 21.5 23.7 3.4-17.1 16.7 4 23.6L50 68.1 28.8 79.2l4-23.6L15.7 38.9l23.7-3.4z"/></svg><span id="stickerText"></span></div>
             <div class="end-btns"><button class="pill sun" id="readAgain" type="button">Read it again</button><button class="pill" id="another" type="button">Choose another story</button></div>
           </div>
           <div class="pno" id="pno"></div>
