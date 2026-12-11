@@ -190,7 +190,89 @@ const ga={id:'special-sleep',kind:'panda',name:'Penny',emoji:'🐼',title:'Penny
   grown:{what:['A general anaesthetic is given in hospital by an anaesthetist. Your child is fully asleep and feels nothing during the treatment. It is usually a day visit.','Your child must not eat or drink for a set time beforehand. The hospital gives you exact times. Follow them carefully, or the treatment may have to be put off.','Numbing cream is usually put on the backs of the hands. The anaesthetic is started either with gas through a mask or through a small tube in the hand, and the anaesthetist decides with you on the day.','A parent or carer can usually stay until the child is asleep and is called back as they wake up.','The dentist then does the planned treatment, which may include fillings, crowns and taking teeth out.'],
     after:['Your child may be sleepy, unsteady, tearful or feel sick for a few hours, and may have a sore throat.','A responsible adult needs to stay with them for the rest of the day and overnight.','If teeth were taken out, a little bleeding or pink saliva is normal. The team will show you what to do and what pain relief to give.','Follow the written instructions the hospital gives you about eating, pain relief, mouth care and going back to nursery or school.','Every general anaesthetic carries some risk. The anaesthetist will talk this through with you beforehand.']}};
 
-/* ---- the same six procedures for ages 9 to 12: straight second-person guides that reuse the pictures.
+/* ---- four more books: first visit, X-rays, numbing on its own, and a tooth out with numbing ---- */
+const stopSignal=(S,t)=>{visit(S,t,{armR:ease(1.4,2.1,t)},{nod:Math.sin(t*3)*.06})};
+const SPOT=[-1.02,-.3,1.02];
+const jelly=(S,t)=>{const m=S.mouth(t,'front',{dy:.25});m.expr=t>1.6?'wow':'happy';S.tool('bud',[SPOT[0]+Math.sin(t*5)*.05,SPOT[1]+Math.cos(t*5)*.04,SPOT[2]],{in:ease(.3,1,t)*(1-ease(5.6,6.2,t)),tz:.75,tx:.3});if(t>1.4)S.fx.sparkle(t,SPOT,.42,4,3,.26)};
+const juice=(S,t)=>{const m=S.mouth(t,'front',{dy:.25});if(t>.6&&t<2.6)S.fx.sparkle(t*1.6,SPOT,.45,5,3,.26);const a=pop(3,3.7,t);m.cap.visible=a>0;m.cap.scale.setScalar(Math.max(.01,a));m.expr=t>3.3?'sleep':t>.6&&t<1.8?'wow':'happy';if(t>3.8)zzz(S,t,[.85,1.9,.3])};
+/* the middle tooth is rocked from a to b, then lifted out by c */
+const pull=(m,t,a,b,c)=>{const w=ease(a,a+.5,t)*(1-ease(b-.2,b,t)),up=ease(b,c,t),H=m.hero.mesh;H.rotation.z=Math.sin(t*7)*.08*w;H.position.y=up*3.8;H.scale.setScalar(1-.45*ease((b+c)/2,c,t));H.visible=up<1;return up};
+const padAtMouth=(S,t)=>{S.solo(t,{eyes:.75,tilt:.04},'close');const p=mouthOf(S);S.tool('roll',[p[0],p[1]-.02,p[2]+.2],{tz:0,s:.36,in:ease(.5,1.2,t)})};
+const fuzzy=(S,t)=>{S.solo(t,{armL:.55,tilt:-.07});const p=mouthOf(S);S.fx.sparkle(t,[p[0]+.25,p[1]+.1,p[2]+.3],.45,5,6,.28)};
+const xrayAt=(S,t,a)=>{const f=S.solo(t,{open:.55});f.g.position.x=-.9;const p=mouthOf(S);p[0]-=.9;S.tool('holder',[p[0],p[1],p[2]+.08],{tz:0});S.tool('xray',[lerp(5.5,p[0]+1.45,a),p[1],p[2]+.1],{tz:0});return p};
+
+const first={id:'first-visit',kind:'fox',name:'Freya',emoji:'🦊',title:'Freya’s First Visit',proc:'First visit',c1:'#FFE08A',c2:'#DFA42C',
+  pages:[
+   {bg:'meadow',text:'This is Freya the fox. Freya loves exploring, and today she is going somewhere new: the dentist!',ask:'Can you wave to Freya?',act:hello},
+   {bg:'room',text:'Olive the owl says hello. Olive looks after teeth. Her room has a big chair, a bright light and lots of tiny tools.',act(S,t){S.pair(t,{wave:ease(2,2.6,t)},{wave:ease(.5,1.1,t)*(1-ease(3.4,4,t))})}},
+   {bg:'room',text:'The big chair is like a ride. It goes up… and then it leans back, so Olive can see Freya’s teeth.',ask:'Can you lie back like Freya?',
+    act(S,t){S.cam('solo',{zoom:.8,dy:.75});const up=ease(1,3,t)*.7,rec=ease(3.4,5,t)*.32,c=S.tool('chair',[0,0,0],{tz:0});c.top.position.y=1.42+up;c.top.rotation.x=-rec;c.col.scale.y=1+up;c.col.position.y=.3+(1+up)/2;
+      const f=S.friend;f.pose(t,{wave:ease(5.2,5.8,t)});f.g.position.set(0,1.38+up,.08);f.g.rotation.set(-rec,0,0);f.shadow.visible=false}},
+   {bg:'wall',text:'Olive’s light is very bright, like the sun. So Freya gets special glasses to wear.',
+    act(S,t){const f=S.solo(t,{},'close');f.glasses.visible=t>1.3;const L=[.95,3.3,.5];S.tool('lamp',L,{tz:-.8,tx:.45,s:.8,in:ease(.3,1.1,t)});if(t>1.1)S.fx.put('glow',L[0]-.25,L[1]-.2,L[2]+.3,1.7+.2*Math.sin(t*4),.8,0,0xFFE9A0)}},
+   {bg:'room',text:'Olive counts Freya’s teeth with her tiny mirror. *One, two, three…*',ask:'Can you open as wide as a yawning fox?',act:checkup},
+   {bg:'mouth',lens:1,text:'The mirror peeks at every tooth, front and back. Then a tiny puff of air tickles them dry. *Pff!*',
+    act(S,t){const m=S.mouth(t);m.expr=t>4.3?'joy':'happy';S.tool('mirror',[Math.sin(t*.9)*1.9,1.3,.75],{in:ease(.2,.9,t)*(1-ease(3.2,3.8,t)),tz:-.5,tx:.5});const tip=[.9,2.05,.6];S.tool('spray',tip,{in:ease(3.6,4.2,t),tz:-.6,tx:.4});if(t>4.3)S.fx.stream(t,'puff',tip,[0,.8,.3],6,{size:.5,spread:.9,speed:1.2,alpha:.8})}},
+   {bg:'mouth',lens:1,text:'Sometimes a tickly brush spins round and round to make the teeth shiny.',act:seal.pages[3].act},
+   {bg:'mouth',lens:1,text:'Olive shows Freya how to brush: little circles on every tooth, every morning and every night. Freya spits out the bubbles, but she does not rinse.',
+    act(S,t){const m=S.mouth(t);m.expr='joy';const x=Math.sin(t*1.1)*1.9;S.tool('toothbrush',[x+Math.sin(t*9)*.12,.25+Math.cos(t*9)*.12,1.1],{in:ease(.2,.9,t),tz:-1.1,tx:.25});S.fx.rise(t,'bubble',[x,.2,1.3],5,{h:1.1,size:.24,spread:1.1,speed:.35})}},
+   {bg:'meadow',end:1,text:'Well done, Freya! That was her first visit. Next time she will know just what to do.',act:cheer}
+  ],
+  grown:{what:['A first visit is mostly looking and counting. Your child sits in the chair, or on your lap, and the dentist checks the teeth, gums and bite with a small mirror.','The dentist may dry the teeth with air, and may polish them or apply fluoride varnish.','You will be given advice on brushing, toothpaste and sugar that fits your child’s age.'],
+    after:['Brush twice a day with fluoride toothpaste: last thing at night and one other time.','Help your child with brushing until they are at least seven.','Spit out after brushing and do not rinse, so the fluoride stays on the teeth.','Keep sugary food and drinks to mealtimes.']}};
+
+const xrays={id:'x-rays',kind:'dog',name:'Pip',emoji:'🐶',title:'Pip Sits Still',proc:'X-rays',c1:'#7FD9CC',c2:'#2F9D92',
+  options:[{key:'opg',label:'Include the page about the big camera that moves round the head',on:true}],
+  pages:[
+   {bg:'meadow',text:'This is Pip the puppy. Pip is very good at “sit” and “stay”. Today that is going to be useful!',ask:'Can you wave to Pip?',act:hello},
+   {bg:'room',text:'Olive the owl wants to see inside Pip’s teeth, where her mirror cannot look. So she takes a tooth photo. It is called an X-ray.',act:checkup},
+   {bg:'wall',text:'Pip bites gently on a little blue holder. It feels big in his mouth, but only for a moment.',ask:'Can you bite your teeth together gently?',
+    act(S,t){S.solo(t,{open:.55},'close');const p=mouthOf(S);S.tool('holder',[p[0],p[1],p[2]+.08],{tz:0,in:ease(.5,1.3,t)})}},
+   {bg:'room',text:'The camera comes close to Pip’s cheek, but it does not touch him. Olive steps back to press the button.',act(S,t){xrayAt(S,t,ease(.6,2.4,t))}},
+   {bg:'room',text:'Now Pip stays as still as a statue. *Beep!* That is it. It does not hurt at all.',ask:'Can you stay as still as a statue while we count to three?',
+    act(S,t){const p=xrayAt(S,t,1);if(t>3&&t<3.6)S.fx.put('glow',p[0]+.7,p[1],p[2]+.5,2.2,.7);if(t>3.4)S.fx.sparkle(t,[p[0]+.3,p[1]+.9,p[2]+.3],1.1,5,4,.34,'star')}},
+   {bg:'room',opt:'opg',text:'Sometimes a bigger camera moves slowly all the way round Pip’s head. Pip stands still, rests his chin and bites on a little peg. The camera hums as it goes.',
+    act(S,t){S.solo(t,{open:.3});const g=S.tool('opg',[0,3.05,0],{tz:0});g.rotation.y=1.2+t*.6}},
+   {bg:'room',text:'The photo pops up on the screen. Look! Olive can see every tooth, inside and out.',act(S,t){visit(S,t,{},{armL:.7});S.tool('screen',[.1,4.2,-.7],{tz:0,in:ease(.4,1.2,t)});if(t>1.4)S.fx.sparkle(t,[.1,4.2,.2],1.6,5,3,.3)}},
+   {bg:'meadow',end:1,text:'Well done, Pip! Good sitting. Good staying!',act:cheer}
+  ],
+  grown:{what:['Dental X-rays show decay between the teeth, the roots, and teeth that have not come through yet.','For small X-rays your child bites on a holder while the machine is lined up beside the cheek. For a panoramic X-ray the machine moves around the head while your child stands still.','It takes a few seconds and does not hurt. The holder can feel bulky.','The radiation dose is very small, and X-rays are only taken when the information is needed.'],
+    after:['There is nothing special to do afterwards.','The dentist will explain what the pictures show.']}};
+
+const numbing={id:'numbing',kind:'lion',name:'Leo',emoji:'🦁',title:'Leo’s Sleepy Tooth',proc:'Local anaesthetic',tag:'Numbing',c1:'#F6B7A2',c2:'#D8705A',
+  pages:[
+   {bg:'meadow',text:'This is Leo the lion. Leo has a big, loud roar. *ROAR!*',ask:'Can you roar like Leo?',act(S,t){S.solo(t,{wave:ease(.4,1.1,t),open:t>2.2&&t<3.6?.9:0})}},
+   {bg:'room',text:'Olive the owl is going to make one of Leo’s teeth go to sleep, so that looking after it does not hurt. “Put your hand up if you want a rest, Leo, and I will stop.”',ask:'Can you put your hand up, like Leo?',act:stopSignal},
+   {bg:'mouth',lens:1,text:'First comes sleepy jelly on a cotton bud. Olive rubs it on the gum. It tastes fruity, and the gum starts to feel tingly.',act:jelly},
+   {bg:'mouth',lens:1,text:'Then Olive puts sleepy juice next to the tooth. Leo feels a little pinch and counts to five. One, two, three, four, five… and the tooth is fast asleep.',ask:'Can you count to five with Leo?',act:juice},
+   {bg:'wall',text:'Now Leo’s lip and cheek feel fat and fuzzy. They feel big, but they look just the same. Leo checks in the mirror!',
+    act(S,t){S.solo(t,{armL:.5,tilt:-.06},'close');const p=mouthOf(S);S.tool('mirror',[-1.0,p[1]+.25,p[2]+.35],{in:ease(.5,1.3,t),tz:.95,tx:.2,s:.9});S.fx.sparkle(t,[p[0]+.3,p[1]+.05,p[2]+.3],.4,4,6,.26)}},
+   {bg:'mouth',lens:1,text:'Olive checks that the tooth is fast asleep. Leo can still feel pushing and wobbling, but nothing sore.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.cap.visible=true;m.expr='sleep';S.tool('ball',[.78,.3+Math.abs(Math.sin(t*3))*.12,.75],{in:ease(.4,1.1,t),tz:-.9,tx:.3});zzz(S,t,[.85,1.9,.3])}},
+   {bg:'meadow',text:'After a while the tooth wakes up, and Leo’s lip feels tingly. Until then, he does not nibble his lip or his cheek, and he waits for hot food.',act:fuzzy},
+   {bg:'meadow',end:1,text:'Well done, Leo! A sleepy tooth and a big, brave roar.',act:cheer}
+  ],
+  grown:{what:['Local anaesthetic numbs a tooth and the gum around it so that treatment does not hurt. Your child stays awake.','A numbing gel is put on the gum first. The anaesthetic is then given slowly with a small injection beside the tooth. Children often feel a brief pinch or sting.','Your child will still feel pressure and movement, but should not feel pain, and can put a hand up at any time.'],
+    after:['The lip, cheek and tongue can stay numb for a few hours.','Watch that your child does not bite, suck or scratch the numb area, as this can leave a sore patch.','Avoid hot food and drinks until the feeling returns.']}};
+
+const toothOut={id:'tooth-out',kind:'monkey',name:'Milo',emoji:'🐵',title:'Milo’s Tooth Comes Out',proc:'Tooth extraction with local anaesthetic',tag:'Tooth out',c1:'#C6E78E',c2:'#78B13A',
+  pages:[
+   {bg:'meadow',text:'This is Milo the monkey. Milo loves swinging through the trees and munching bananas.',ask:'Can you wave to Milo?',act:hello},
+   {bg:'mouth',lens:1,text:'But one of Milo’s teeth is very poorly. It is too poorly to mend, so it needs to come out.',act:hole},
+   {bg:'room',text:'Olive the owl will help. “If you want a rest, Milo, put your hand up and I will stop.”',ask:'Can you put your hand up, like Milo?',act:stopSignal},
+   {bg:'mouth',lens:1,text:'First, some fruity sleepy jelly on the gum. Then Olive puts sleepy juice beside the tooth. Milo feels a little pinch… and then his tooth goes to sleep.',act:filling.pages[3].act},
+   {bg:'mouth',lens:1,text:'Olive gives the tooth a push and a wiggle. Milo feels lots of pushing and squeezing, and he might hear a funny creak. But it does not hurt, because the tooth is asleep.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.3});m.state={cav:1,stain:1};m.expr='sleep';m.cap.visible=t<3;pull(m,t,.8,3.2,5);if(t>3.2&&t<5.6)S.fx.sparkle(t*1.5,[0,.7,.9],1,6,4,.36,'star')}},
+   {bg:'mouth',lens:1,text:'Out it pops! Milo bites on a soft cotton pillow to give his gum a cuddle.',ask:'Can you bite your teeth together and hold still?',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.hero.mesh.visible=false;const r=m.rolls[0],a=ease(.4,1.2,t);r.visible=true;r.scale.setScalar(.78);r.position.set(0,.12+(1-a)*3.2+Math.sin(t*2)*.02,.2);if(t>1.3)S.fx.sparkle(t,[0,.6,1],1.2,5,3,.28)}},
+   {bg:'wall',text:'Milo’s lip feels fat and fuzzy, and his spit looks a bit pink. That is normal. He does not nibble his lip, and he does not poke the gap.',act:padAtMouth},
+   {bg:'meadow',text:'Today Milo has a quiet day and soft food. No swinging through the trees until tomorrow!',act(S,t){S.solo(t,{tilt:.05,armL:.2,armR:.2})}},
+   {bg:'meadow',end:1,text:'Well done, Milo! The poorly tooth is gone, and his mouth can feel better.',act:cheer}
+  ],
+  grown:{what:['The tooth is numbed first with local anaesthetic: a gel, then an injection. Your child stays awake.','The dentist loosens the tooth and lifts it out. Your child will feel firm pushing and may hear noises, but it should not be painful.','Your child bites on a gauze pad afterwards until the bleeding stops.'],
+    after:['The lip, cheek and tongue can stay numb for a few hours. Watch that your child does not bite or suck them, and avoid hot food and drinks until the feeling returns.','A little blood in the saliva is normal for the rest of the day. If the gap bleeds, have your child bite firmly on a clean, damp pad for 15 to 20 minutes.','No rinsing, spitting or energetic play for the rest of the day, as these can restart the bleeding. Soft food is best today.','Give pain relief as your dental team advises. Contact the clinic if the bleeding does not stop, or if pain or swelling gets worse.']}};
+
+/* ---- the same procedures for ages 9 to 12: straight second-person guides that reuse the pictures.
    Each page is [page of the younger book whose picture it uses, heading, words, optional "good to know"]. ---- */
 const guide=(base,title,pages,qs)=>({id:base.id+'-guide',band:'older',kind:base.kind,name:base.name,emoji:base.emoji,title,proc:base.proc,tag:base.tag||base.proc,c1:base.c1,c2:base.c2,options:base.options,grown:base.grown,qs,
   pages:pages.map(([i,h,text,tip])=>{const b=base.pages[i];return {bg:b.bg,lens:b.lens,opt:b.opt,end:b.end,act:b.act,h,text,tip}})});
@@ -273,5 +355,50 @@ const gaG=guide(ga,'Having a general anaesthetic',[
  [14,'The next few days','Follow the hospital’s instructions for eating, painkillers and cleaning your teeth. Tell an adult if anything worries you.']
 ],['When do I stop eating and drinking?','Which teeth are being treated or taken out?','When can I go back to school and sport?']);
 
-SC.books=[hall,seal,filling,varnish,air,ga,hallG,sealG,fillingG,varnishG,airG,gaG];
+const firstG=guide(first,'Your check-up',[
+ [0,'What happens at a check-up?','A check-up is mostly looking. The dentist checks your teeth, gums and bite, and tells you how things are going. Often nothing else is done on the day.'],
+ [2,'The chair','The chair moves up and leans back so the dentist can see properly. Tell them if you are uncomfortable lying flat.'],
+ [3,'The light','The light is bright, so you are given tinted glasses.'],
+ [4,'Looking and counting','The dentist looks at each tooth with a small mirror and calls out what they see to the nurse. The letters and numbers are just a code for each tooth.'],
+ [5,'Air and a closer look','A puff of air dries your teeth, because dry teeth are easier to check. It can feel cold.'],
+ [6,'A polish','Sometimes your teeth are polished with a small spinning brush. It tickles.'],
+ [7,'Looking after them yourself','Brush twice a day with fluoride toothpaste: last thing at night and one other time. Spit out afterwards but do not rinse, so the fluoride stays on your teeth.','Sugary drinks and snacks between meals do the most damage. Water and milk are the safest drinks for teeth.'],
+ [8,'What next?','The dentist tells you if anything needs doing and when to come back.']
+],['Is there anywhere I should brush better?','Do I need X-rays today?','When is my next check-up?']);
+
+const xraysG=guide(xrays,'Dental X-rays',[
+ [0,'What is a dental X-ray?','An X-ray is a picture of the inside of your teeth and the bone around them. It shows things a mirror cannot: decay between teeth, roots, and teeth that have not come through yet.'],
+ [1,'Why you need one','Your dentist only takes X-rays when they need the information to plan your care.'],
+ [2,'The holder','You bite gently on a plastic holder with a small sensor or film inside. It can feel bulky, and some people find it makes them want to gag.','Breathing slowly through your nose helps. It is only in for a few seconds.'],
+ [3,'Lining up','The machine is moved close to your cheek but does not touch you. The dentist or nurse steps away to press the button.'],
+ [4,'Keep still','Stay completely still for a couple of seconds. You hear a beep, and that is it. You do not feel anything.'],
+ [5,'The panoramic X-ray','A panoramic X-ray shows all your teeth in one picture. You stand still, rest your chin and bite on a small peg while the machine moves slowly around your head. It takes less than half a minute.'],
+ [6,'The result','The picture appears on a screen. Ask to see it: your dentist can show you what they are looking at.'],
+ [7,'Is it safe?','The amount of radiation in a dental X-ray is very small, and your dentist only takes one when it is needed.']
+],['What are you looking for?','Can I see the picture?']);
+
+const numbingG=guide(numbing,'Numbing a tooth',[
+ [0,'What is local anaesthetic?','Local anaesthetic is medicine that numbs one part of your mouth so that treatment does not hurt. You stay awake and in control.'],
+ [1,'Your stop signal','Agree a stop signal before you start. Raising your hand is the usual one. If you raise it, the dentist stops.'],
+ [2,'Step 1: numbing gel','A gel is rubbed on the gum first. It numbs the surface, and it usually tastes fruity.'],
+ [3,'Step 2: the injection','The anaesthetic is given slowly with a small needle next to the tooth. You may feel a pinch or a sting for a few seconds. Breathing slowly and wiggling your toes helps.','You do not have to look. Lots of people shut their eyes or look at the ceiling.'],
+ [4,'What numb feels like','Your lip and cheek feel fat, rubbery and tingly. They are not actually swollen: check in a mirror if you like.'],
+ [5,'Checking it has worked','The dentist checks the tooth is numb before starting. You still feel pushing and vibration, but it should not hurt. If it does, raise your hand and they can give more.'],
+ [6,'Wearing off','The numbness lasts a couple of hours and wears off with a tingly feeling. Until then, do not chew your lip or cheek, and wait before having anything hot.'],
+ [7,'That is all','Numbing is the part most people worry about. It is a few seconds of pinch, and then the rest of the treatment should not hurt.']
+],['How long will I be numb?','What should I do if I feel anything sharp?']);
+
+const toothOutG=guide(toothOut,'Having a tooth out',[
+ [0,'What is an extraction?','An extraction means taking a tooth out. The tooth is numbed first, so you are awake but it should not hurt.'],
+ [1,'Why this tooth?','A tooth is taken out when it is too badly decayed or damaged to repair, or sometimes to make space.'],
+ [2,'Your stop signal','Agree a stop signal before you start. Raising your hand is the usual one. If you raise it, the dentist stops.'],
+ [3,'Numbing','A numbing gel goes on the gum, and then local anaesthetic is given next to the tooth with a small injection. You may feel a pinch or a sting for a few seconds.'],
+ [4,'Taking it out','The dentist loosens the tooth by pushing and rocking it. You feel a lot of pressure, and you may hear creaking or cracking noises. That is normal. You should not feel anything sharp: if you do, raise your hand.'],
+ [5,'Stopping the bleeding','Once the tooth is out, you bite firmly on a gauze pad while a clot forms in the gap.'],
+ [6,'Still numb','Your lip, cheek and tongue stay numb for a couple of hours. Do not chew them or poke the gap. A little blood in your spit is normal and makes it look pink.'],
+ [7,'The rest of the day','Take it easy: no sport or running around today. Do not rinse or spit, because that can wash the clot away and restart the bleeding. Eat soft food on the other side.','If the gap bleeds later, bite firmly on a clean, damp pad for 15 to 20 minutes.'],
+ [8,'Healing','The gum heals over the next week or two. Keep brushing your other teeth as normal, and be gentle near the gap.']
+],['Which tooth is coming out, and why?','What painkillers can I take?','What happens to the gap afterwards?']);
+
+SC.books=[first,xrays,numbing,varnish,seal,filling,hall,toothOut,air,ga,firstG,xraysG,numbingG,varnishG,sealG,fillingG,hallG,toothOutG,airG,gaG];
 })();

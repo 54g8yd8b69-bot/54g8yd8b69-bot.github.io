@@ -330,8 +330,8 @@ run({name:'Landing page',fn:async()=>{
     await pg.click('#exportTop');await pg.click('#expView button[data-v="report"]');
     const w=await pg.evaluate(()=>lastCanvas.width);expect(w===1240,'report not rendered');
     expect((await pg.request.get(BASE+'/smile-card/manifest.webmanifest')).ok(),'Smile Card manifest missing');await noErrors(pg)});
-  await test('Story Card opens under the site CSP, shelves six storybooks and six guides for older children, draws every page of each and saves nothing',async()=>{const pg=await page('/story-card/');
-    await pg.waitForSelector('.book');expect(await pg.locator('.book').count()===6,'six books expected on the shelf');
+  await test('Story Card opens under the site CSP, shelves ten storybooks and ten guides for older children, draws every page of each, runs the practice corner and the plan for today, and saves nothing',async()=>{const pg=await page('/story-card/');
+    await pg.waitForSelector('.book');expect(await pg.locator('.book').count()===10,'ten books expected on the shelf');
     const csp=await pg.getAttribute('meta[http-equiv="Content-Security-Policy"]','content');expect(/default-src 'none'/.test(csp)&&/connect-src 'none'/.test(csp),'Story Card must carry the site content security policy: '+csp);
     await pg.click('.book[data-id="hall-crown"]');await pg.waitForSelector('#reader:not([hidden])');expect(await pg.evaluate(()=>location.hash)==='#hall-crown','the open book is not in the address');
     expect((await pg.textContent('#story')).length>40&&/1 of \d+/.test(await pg.textContent('#pno')),'first page words missing');
@@ -341,7 +341,7 @@ run({name:'Landing page',fn:async()=>{
     expect(await pg.isChecked('#opt-hall-crown-sep'),'the Hall crown story must show separator placement unless it is unticked');await pg.uncheck('#opt-hall-crown-sep');expect(await pg.evaluate(()=>storyCard.state.pages.length)===before-2,'the two separator pages were not removed');await pg.check('#opt-hall-crown-sep');expect(await pg.evaluate(()=>storyCard.state.pages.length)===before,'the separator pages did not come back');await pg.keyboard.press('Escape');
     // every page of every book draws at several moments, with and without its optional pages; with no 3D the words still work and the page says why there is no picture
     const drawn=await pg.evaluate(()=>{let k=0;for(const b of storyCard.books)for(const on of[true,false]){for(const key in storyCard.state.opts)storyCard.state.opts[key]=on;storyCard.open(b.id);const n=storyCard.state.pages.length;for(let i=0;i<n;i++){storyCard.go(i);for(const t of[0,1.5,4,7.5])storyCard.still(t);k++}}return k});
-    expect(drawn>=200,'only '+drawn+' pages drawn');if(!await pg.evaluate(()=>storyCard.has3D))expect(await pg.isVisible('#nogl'),'no message where the picture should be');
+    expect(drawn>=320,'only '+drawn+' pages drawn');if(!await pg.evaluate(()=>storyCard.has3D))expect(await pg.isVisible('#nogl'),'no message where the picture should be');
     expect(await pg.isVisible('#end'),'the last page has no ending');
     // nothing is stored, and it has no service worker of its own
     expect(await pg.evaluate(()=>Object.keys(localStorage).length===0&&Object.keys(sessionStorage).length===0),'Story Card must not store anything');
@@ -349,9 +349,17 @@ run({name:'Landing page',fn:async()=>{
     expect((await pg.request.get(BASE+'/story-card/manifest.webmanifest')).ok(),'Story Card manifest missing');
     await pg.click('#another');await pg.waitForSelector('#shelf:not([hidden])');
     // the shelf for ages 9 to 12: the same six procedures as plainer guides, with a heading on each page and questions at the end
-    await pg.click('#bandOlder');await pg.waitForFunction(()=>document.querySelectorAll('.book .cover.guide').length===6);await pg.click('.book[data-id="hall-crown-guide"]');await pg.waitForSelector('#reader.older:not([hidden])');
+    await pg.click('#bandOlder');await pg.waitForFunction(()=>document.querySelectorAll('.book .cover.guide').length===10);await pg.click('.book[data-id="hall-crown-guide"]');await pg.waitForSelector('#reader.older:not([hidden])');
     expect((await pg.textContent('#ph')).length>5&&!await pg.isVisible('#story.first'),'the guide page has no heading');await pg.evaluate(()=>storyCard.go(storyCard.state.pages.length-1));expect(await pg.locator('#qsList li').count()>=2&&!await pg.isVisible('#sticker'),'the guide should end with questions, not a sticker');
-    await pg.click('#toShelf');await pg.waitForSelector('#shelf.older:not([hidden])');await Promise.all([pg.waitForURL(BASE+'/'),pg.click('#homelink')]);expect(await pg.locator('a.app').count()>=6,'not on the launcher');await noErrors(pg);await pg.context().close()});
+    await pg.click('#grownBtn');await pg.waitForSelector('#grown[open]');expect(await pg.locator('#gQr svg').count()===1&&/notile\.co\.uk\/story-card\/#hall-crown-guide$/.test(await pg.textContent('#gUrl')),'the send-home code is missing');await pg.keyboard.press('Escape');
+    await pg.click('#toShelf');await pg.waitForSelector('#shelf.older:not([hidden])');
+    // practice corner: the balloon breathes, counting counts, the stop hand stops
+    await pg.click('#toPractice');await pg.waitForSelector('#practice:not([hidden])');await pg.click('#brGo');await pg.waitForFunction(()=>/Breathe in|blow/.test(document.querySelector('#brSay').textContent)&&document.querySelector('#balloon').style.transform!=='');
+    await pg.click('#tabCount');await pg.click('[data-count="5"]');await pg.waitForFunction(()=>+document.querySelector('#cnN').textContent>=2,null,{timeout:5000});await pg.click('#tabStop');await pg.click('#stopHand');expect(/Stop!/.test(await pg.textContent('#stopSay')),'the stop hand did not stop');
+    // the plan for today: pick three steps, tick the first off, and the second becomes "now"
+    await pg.click('#practice [data-home]');await pg.click('#toPlan');await pg.waitForSelector('#plan:not([hidden])');for(const s of['hello','xray','done'])await pg.click('#planPalette [data-step="'+s+'"]');await pg.click('#planShow');
+    expect(await pg.locator('.step').count()===3&&await pg.locator('.step.now').count()===1,'the plan row is wrong');await pg.click('#planDone');expect(/X-rays/.test(await pg.textContent('.step.now')),'the plan did not move on');expect(await pg.locator('.step.done').count()===1,'the first step was not ticked off');
+    await pg.click('#plan [data-home]');await pg.waitForSelector('#shelf.older:not([hidden])');await Promise.all([pg.waitForURL(BASE+'/'),pg.click('#homelink')]);expect(await pg.locator('a.app').count()>=6,'not on the launcher');await noErrors(pg);await pg.context().close()});
   await test('Visual Consent opens under the site CSP, lists its explainers, opens one, remembers it and returns to the launcher',async()=>{const pg=await page('/visual-consent/');
     await pg.waitForSelector('.xcard',{timeout:20000});expect(await pg.locator('.xcard').count()>20,'explainers not listed');
     const csp=await pg.getAttribute('meta[http-equiv="Content-Security-Policy"]','content');expect(/default-src 'none'/.test(csp)&&/connect-src 'none'/.test(csp),'Visual Consent must carry the site content security policy: '+csp);

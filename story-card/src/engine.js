@@ -150,7 +150,7 @@ function ToothSet(){const g=new T.Group(),me={g};
   me.crumbs=[[.0,.2],[-.3,.0],[.34,.02],[.02,-.3],[-.02,.52]].map(([x,z],i)=>part(ell(.07,.05,.06),0xD99A4E,{p:[x,.84,z],r:[0,i,0],ol:.02,to:hero.mesh}));
   me.reset=()=>{g.visible=false;me.state={cav:0,stain:0,dent:0};me.expr='happy';me.fill.mesh.visible=false;me.crown.visible=false;me.glue.visible=false;me.ring.visible=false;me.cap.visible=false;
     me.bugs.forEach(b=>{b.visible=false;b.rotation.set(0,0,0)});me.seps.forEach(b=>{b.visible=false;b.scale.setScalar(1);b.rotation.set(0,PI/2,0);b.position.set(b.userData.x,.28,0);b.floss.forEach(f=>f.visible=false)});me.gap(0);me.sick=[0,0,0];[0,2].forEach(i=>{const tm=me.teeth[i].mesh;tm.position.y=-.06;tm.rotation.set(0,0,0);tm.scale.setScalar(.95);tm.visible=true});me.rolls.forEach(b=>{b.visible=false;b.rotation.set(0,0,PI/2);b.scale.setScalar(1)});me.crumbs.forEach(b=>{b.visible=false;b.scale.setScalar(1)});me.cap.scale.setScalar(1);me.ring.scale.setScalar(1);
-    me.teeth.forEach(t=>t.mat.color.setRGB(1,1,1));me.collar.color.setHex(0xFFA9BC);hero.mesh.position.set(0,0,0);hero.mesh.rotation.set(0,0,0);hero.mesh.scale.setScalar(1);me.face.position.set(0,-.02,.93);me.face.visible=true};
+    me.teeth.forEach(t=>t.mat.color.setRGB(1,1,1));me.collar.color.setHex(0xFFA9BC);hero.mesh.visible=true;hero.mesh.position.set(0,0,0);hero.mesh.rotation.set(0,0,0);hero.mesh.scale.setScalar(1);me.face.position.set(0,-.02,.93);me.face.visible=true};
   /* the little space the separators leave on each side of the tooth */
   me.gap=a=>{[0,2].forEach(i=>{const x=xs[i]+(i?1:-1)*.1*a;me.teeth[i].mesh.position.x=x;me.cols[i].position.x=x})};
   /* one separator going in: k 0..1. Stretched between its floss, see-sawed down through the contact, then let go so it springs round it */
@@ -188,6 +188,15 @@ function mkTool(kind){const g=new T.Group();
   else if(kind==='ball'){handle(0xFFD34E,1.8,.08,.6);part(cyl(.035,.035,.6),0xC5CEDB,{p:[0,.35,0],ol:.02,to:g});part(ell(.09,.09,.09),0xC5CEDB,{p:[0,.07,0],ol:.02,to:g})}
   else if(kind==='mask'){mkMask(g)}
   else if(kind==='roll'){part(cap(.22,1.3),0xFFFDF6,{r:[0,0,PI/2],to:g})}
+  else if(kind==='holder'){part(ell(.2,.05,.22),0x5AA9FF,{to:g,ol:.025});part(cyl(.04,.04,1.0,10),0x5AA9FF,{p:[.55,0,.1],r:[0,0,PI/2],ol:.02,to:g});part(new T.TorusGeometry(.32,.05,8,26),0x5AA9FF,{p:[1.05,0,.1],r:[0,PI/2,0],ol:.02,to:g})}
+  else if(kind==='xray'){part(cyl(.26,.34,.7,22),0xDDE3EC,{p:[.35,0,0],r:[0,0,PI/2],to:g});part(cyl(.52,.52,.95,26),0xF3F5F9,{p:[1.15,0,0],r:[0,0,PI/2],to:g});part(new T.TorusGeometry(.53,.05,8,28),0x4DB6AC,{p:[1.15,0,0],r:[0,PI/2,0],ol:0,to:g});part(cap(.11,2.6),0xC5CEDB,{p:[2.1,1.25,-.2],r:[0,0,-.75],to:g})}
+  else if(kind==='opg'){part(new T.TorusGeometry(1.75,.11,8,44,PI*1.15),0xDDE3EC,{r:[PI/2,0,-.25],to:g});const a0=-.25,a1=PI*1.15-.25;part(ell(.2,.6,.34),0xF3F5F9,{p:[Math.cos(a0)*1.75,-.55,-Math.sin(a0)*1.75],to:g});part(ell(.3,.55,.3),0x4DB6AC,{p:[Math.cos(a1)*1.75,-.5,-Math.sin(a1)*1.75],to:g});part(cyl(.1,.1,1.6),0xDDE3EC,{p:[0,.8,-1.75],to:g})}
+  else if(kind==='screen'){part(new T.BoxGeometry(3.1,2.1,.14),flat(0x3D2B4F),{ol:0,to:g});const tex=cv(256,160,(x,w,h)=>{x.fillStyle='#16233f';x.fillRect(0,0,w,h);for(let i=0;i<5;i++){const cx=34+i*47,g2=x.createLinearGradient(0,30,0,140);g2.addColorStop(0,'#f4f8ff');g2.addColorStop(.5,'#c9d6ea');g2.addColorStop(1,'rgba(150,170,200,.25)');x.fillStyle=g2;x.beginPath();x.moveTo(cx-18,40);x.quadraticCurveTo(cx,26,cx+18,40);x.lineTo(cx+16,78);x.quadraticCurveTo(cx+10,130,cx+7,132);x.lineTo(cx+2,92);x.lineTo(cx-2,92);x.lineTo(cx-7,132);x.quadraticCurveTo(cx-10,130,cx-16,78);x.closePath();x.fill()}});
+    const pic=new T.Mesh(new T.PlaneGeometry(2.85,1.8),new T.MeshBasicMaterial({map:tex}));pic.position.z=.08;g.add(pic);part(cyl(.1,.1,1.5),0xC5CEDB,{p:[0,-1.75,-.05],to:g})}
+  else if(kind==='chair'){part(ell(1.0,.2,.8),0xC5CEDB,{p:[0,.2,0],to:g});g.col=part(cyl(.22,.22,1,18),0xDDE3EC,{p:[0,.8,0],to:g});const top=new T.Group();top.position.y=1.42;g.add(top);g.top=top;
+    part(ell(1.2,.22,.9),0x4DB6AC,{p:[0,-.16,.1],to:top});part(ell(1.32,1.6,.2),0x4DB6AC,{p:[0,1.45,-.78],r:[-.1,0,0],to:top});part(ell(.78,.5,.18),0x7FD1C7,{p:[0,3.05,-.95],to:top});for(const s of[-1,1])part(cap(.1,.9),0xC5CEDB,{p:[s*1.22,.3,.1],r:[PI/2,0,0],to:top})}
+  else if(kind==='lamp'){part(cyl(.56,.5,.22,28),0xF3F5F9,{to:g,p:[0,.11,0]});part(cyl(.44,.44,.04,28),flat(0xFFF3B0),{p:[0,-.01,0],ol:0,to:g});part(cap(.08,2.4),0xC5CEDB,{p:[0,1.45,0],to:g})}
+  else if(kind==='toothbrush'){part(ell(.15,.3,.14),0xffffff,{to:g,ol:.025});part(ell(.12,.36,.07),0xFF9FBE,{p:[0,0,.15],to:g});part(cap(.075,1.9),0xFF9FBE,{p:[0,1.35,.15],to:g})}
   else if(kind==='peg'){part(ell(.18,.11,.15),0x9FB8FF,{to:g,ol:.025});part(ell(.06,.04,.05),flat(0xFF6B6B),{p:[0,.09,.07],ol:0,to:g})}
   else if(kind==='cream'){part(ell(.16,.07,.14),0xffffff,{to:g,ol:.025})}
   else if(kind==='cannula'){part(ell(.18,.09,.16),0xffffff,{to:g,ol:.025});part(cyl(.045,.045,.22,10),0xFF9FBE,{p:[.09,.1,.06],r:[0,0,-.9],ol:.02,to:g})}
@@ -209,6 +218,10 @@ const CRIT={
   panda:{col:0xFDFBF5,belly:0xffffff,arm:0x57506E,paw:0x57506E,eye:[.37,.12,.86],mouth:[0,-.5,.88],mw:.8,cheek:[.68,-.22,.58]},
   pandaBig:{like:'panda',col:0xFDFBF5,belly:0xffffff,arm:0x57506E,paw:0x57506E,eye:[.37,.12,.86],mouth:[0,-.5,.88],mw:.8,cheek:[.68,-.22,.58]},
   bear:{col:0xC08A5A,body:0x7DB5E8,belly:0xA9D0F2,eye:[.36,.14,.81],mouth:[0,-.47,.93],mw:.85,cheek:[.66,-.2,.6],paw:0xC08A5A},
+  dog:{col:0xE8BE8A,belly:0xFFF6E6,eye:[.36,.14,.83],mouth:[0,-.47,.93],mw:.85,cheek:[.66,-.2,.6],paw:0xE8BE8A},
+  lion:{col:0xF7C76B,belly:0xFFF3DC,eye:[.36,.14,.81],mouth:[0,-.47,.93],mw:.85,cheek:[.64,-.2,.62],paw:0xF7C76B},
+  monkey:{col:0x9E6E4C,belly:0xF6DDBD,eye:[.3,.16,.92],mouth:[0,-.42,.95],mw:1,cheek:[.6,-.24,.66],paw:0x9E6E4C},
+  fox:{col:0xF2894A,belly:0xFFF6EA,eye:[.36,.16,.8],mouth:[0,-.46,.98],mw:.75,cheek:[.7,-.2,.56],paw:0x5A3A2E},
   owl:{col:0xB98558,body:0x4DB6AC,belly:0xE8F8F5,eye:[.36,.12,.93],mouth:[0,-.4,.8],mw:0,cheek:[.7,-.25,.55],paw:0xFF9F5A}
 };
 function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=new T.Group(),c={g,kind,P,root};g.add(root);
@@ -244,6 +257,15 @@ function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=ne
     part(ell(.34,.25,.24),0xffffff,{p:[0,-.3,.7],ol:.025,to:H});part(ell(.1,.07,.06),P.arm,{p:[0,-.17,.93],ol:0,to:H})}
   else if(K==='bear'){ear(ell(.28,.28,.14),P.col,[.7,.7,-.02],[0,0,.2],[ell(.15,.15,.07),0xF3D9B8],[0,-.02,.09]);part(ell(.42,.3,.3),0xF3D9B8,{p:[0,-.3,.68],ol:.025,to:H});part(ell(.11,.08,.06),0x4A4560,{p:[0,-.15,.96],ol:0,to:H});
     part(ell(.92,.4,.84),P.body,{p:[0,.6,-.04],to:H})}
+  else if(K==='dog'){for(const s of[-1,1])part(ell(.24,.56,.15),0x9A6A3C,{p:[s*.9,.2,.02],r:[0,0,s*.22],to:H});part(ell(.25,.3,.1),flat(0xC99560),{p:[.37,.13,.74],r:[0,.3,-.3],ol:0,to:H});
+    part(ell(.42,.3,.3),0xFFF6E6,{p:[0,-.3,.68],ol:.025,to:H});part(ell(.12,.09,.07),0x4A4560,{p:[0,-.14,.96],ol:0,to:H});part(ell(.13,.13,.4),P.col,{p:[0,.85,-.85],r:[-.9,0,0],to:root})}
+  else if(K==='lion'){for(let i=0;i<11;i++){const a=i/11*2*PI+PI/2;part(ell(.36,.36,.3),0xD0822F,{p:[Math.cos(a)*.98,Math.sin(a)*.9,-.16],to:H})}ear(ell(.2,.2,.12),P.col,[.6,.74,.12],[0,0,.2],[ell(.11,.11,.06),0xFFE2B8],[0,-.01,.08]);
+    part(ell(.42,.3,.3),0xFFF3DC,{p:[0,-.3,.68],ol:.025,to:H});part(ell(.11,.08,.06),0xB5603A,{p:[0,-.15,.96],ol:0,to:H});part(ell(.09,.09,.5),P.col,{p:[.15,.6,-.95],r:[.8,.3,0],to:root});part(ell(.17,.17,.2),0xD0822F,{p:[.26,1.02,-1.25],to:root})}
+  else if(K==='monkey'){for(const s of[-1,1]){part(ell(.3,.3,.14),P.col,{p:[s*1.0,.08,0],to:H});part(ell(.17,.17,.07),0xF6DDBD,{p:[s*1.0,.08,.1],ol:0,to:H});part(ell(.4,.4,.2),0xF6DDBD,{p:[s*.26,.14,.7],ol:0,to:H})}
+    part(ell(.52,.36,.3),0xF6DDBD,{p:[0,-.32,.68],ol:.025,to:H});for(const s of[-1,1])part(ell(.03,.04,.03),flat(0x6b4a35),{p:[s*.07,-.2,.97],ol:0,to:H});
+    part(new T.TubeGeometry(new T.CatmullRomCurve3([[0,.5,-.6],[.55,.8,-1.1],[.95,1.5,-1.05],[.8,2.0,-.85],[.5,1.85,-.8]].map(q=>new T.Vector3(q[0],q[1],q[2]))),24,.09,10),P.col,{to:root})}
+  else if(K==='fox'){for(const s of[-1,1]){part(new T.ConeGeometry(.3,.66,14),P.col,{p:[s*.6,.98,-.02],r:[0,0,-s*.3],to:H});part(new T.ConeGeometry(.15,.38,12),0x5A3A2E,{p:[s*.6,.98,.12],r:[0,0,-s*.3],ol:0,to:H});part(ell(.44,.36,.3),0xffffff,{p:[s*.46,-.34,.5],ol:.025,to:H})}
+    part(ell(.3,.22,.34),0xffffff,{p:[0,-.3,.72],ol:.025,to:H});part(ell(.1,.07,.06),0x4A4560,{p:[0,-.2,1.03],ol:0,to:H});part(ell(.3,.3,.7),P.col,{p:[.25,.75,-1.05],r:[.7,.25,0],to:root});part(ell(.2,.2,.3),0xffffff,{p:[.42,1.2,-1.5],r:[.7,.25,0],to:root})}
   c.eyes=[eye(-1,K==='owl'?1.25:1),eye(1,K==='owl'?1.25:1)];
   c.brows=[-1,1].map(s=>part(cap(.022,.15),k,{p:[s*P.eye[0],P.eye[1]+.24,P.eye[2]+.02],r:[0,0,PI/2-s*.4],ol:0,to:H}));
   c.cheeks=[-1,1].map(s=>part(ell(.15,.1,.06),flat(0xFF9DB5,{transparent:true,opacity:.85}),{p:[s*P.cheek[0],P.cheek[1],P.cheek[2]],r:[0,s*.75,0],ol:0,to:H}));

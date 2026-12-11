@@ -13,7 +13,7 @@ fonts = '\n'.join([font('Fredoka', 500, 'fredoka-latin-500-normal.woff2'), font(
                    font('Andika', 400, 'andika-latin-400-normal.woff2'), font('Andika', 700, 'andika-latin-700-normal.woff2')])
 html = (src / 'index.src.html').read_text(encoding='utf-8')
 parts = {'/*__FONTS__*/': fonts, '/*__CSS__*/': (src / 'app.css').read_text(encoding='utf-8'),
-         '/*__THREE__*/': (vendor / 'three.min.js').read_text(encoding='utf-8'),
+         '/*__THREE__*/': (vendor / 'three.min.js').read_text(encoding='utf-8'), '/*__QR__*/': (vendor / 'qrcode-generator-1.4.4.js').read_text(encoding='utf-8'),
          '/*__ENGINE__*/': (src / 'engine.js').read_text(encoding='utf-8'), '/*__STORIES__*/': (src / 'stories.js').read_text(encoding='utf-8'), '/*__UI__*/': (src / 'ui.js').read_text(encoding='utf-8')}
 for k, v in parts.items():
     assert k in html, k

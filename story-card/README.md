@@ -10,17 +10,27 @@ Animated picture books that show a child what happens at the dentist. The childr
 | Tilly's Tooth Paint | tiger | Fluoride varnish |
 | Kiki and the Happy Air | koala | Inhalation sedation |
 | Penny's Special Sleep | panda | Treatment under general anaesthetic |
+| Freya's First Visit | fox | First visit and check-up |
+| Pip Sits Still | dog | X-rays (small films and the panoramic machine) |
+| Leo's Sleepy Tooth | lion | Local anaesthetic on its own |
+| Milo's Tooth Comes Out | monkey | Extraction with local anaesthetic |
 
 There are two shelves. **Under 9** holds the storybooks above. **9 to 12** holds a plainer guide to each of the same six procedures: second person, proper terms explained once, a heading on every page, "good to know" boxes and three questions to ask at the end. The guides reuse the storybooks' pictures, drawn without faces on the teeth, sugar bugs or the nightcap.
 
 Olive the owl is the dental team in every book. Bruno the bear is the anaesthetist ("the sleep doctor") in the general anaesthetic book.
+
+## Besides the books
+
+- **Today's plan**: pick the steps of this visit in order, then show them as a now-and-next row that is ticked off as you go. Steps link to their story. Nothing is saved; the plan lasts until the page is closed.
+- **Practice corner**: balloon breathing (in for 4, out for 5, five times), counting along to 5, 10 or 20, and a stop hand to rehearse the stop signal.
+- **Send-home code**: the grown-ups sheet of each book shows a QR code for `https://notile.co.uk/story-card/#<book>`. Families can only open it if Story Card is exempt from the site login.
 
 ## How it is put together
 
 - `src/engine.js` draws everything: toon materials with an ink outline, the animal builder, the cartoon tooth (with its hole, grooves, sealant, filling and crown), the tools and the sparkles. Each picture is a pure function of time, so any page can be drawn at any moment.
 - `src/stories.js` holds the books: the words, the "can you...?" prompts, the grown-ups notes and one `act(S, t)` per page that poses the picture.
 - `src/ui.js` is the bookshelf, the reader, page turning, read-aloud and the grown-ups sheet. `src/app.css` is the look.
-- `vendor/` holds three.js r149 and the two fonts (Fredoka for titles, Andika for the story), with their licences.
+- `vendor/` holds three.js r149, the QR code generator and the two fonts (Fredoka for titles, Andika for the story), with their licences.
 - `python3 story-card/tools/build.py` writes `index.html`, one file of about 800 KB with everything inlined. Edit `src/`, rebuild, commit both. Add `--artifact out.html` for the Claude artifact copy.
 
 Nothing is saved or sent anywhere. There are no boxes to type in.
