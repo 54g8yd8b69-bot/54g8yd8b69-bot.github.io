@@ -149,7 +149,7 @@ function ToothSet(){const g=new T.Group(),me={g};
   me.rolls=[0,1].map(()=>part(cap(.22,1.5),0xFFFDF6,{r:[0,0,PI/2],to:g}));
   me.crumbs=[[.0,.2],[-.3,.0],[.34,.02],[.02,-.3],[-.02,.52]].map(([x,z],i)=>part(ell(.07,.05,.06),0xD99A4E,{p:[x,.84,z],r:[0,i,0],ol:.02,to:hero.mesh}));
   me.reset=()=>{g.visible=false;me.state={cav:0,stain:0,dent:0};me.expr='happy';me.fill.mesh.visible=false;me.crown.visible=false;me.glue.visible=false;me.ring.visible=false;me.cap.visible=false;
-    me.bugs.forEach(b=>{b.visible=false;b.rotation.set(0,0,0)});me.seps.forEach(b=>{b.visible=false;b.scale.setScalar(1);b.rotation.set(0,PI/2,0);b.position.set(b.userData.x,.28,0);b.floss.forEach(f=>f.visible=false)});me.gap(0);me.rolls.forEach(b=>{b.visible=false;b.rotation.set(0,0,PI/2);b.scale.setScalar(1)});me.crumbs.forEach(b=>{b.visible=false;b.scale.setScalar(1)});me.cap.scale.setScalar(1);me.ring.scale.setScalar(1);
+    me.bugs.forEach(b=>{b.visible=false;b.rotation.set(0,0,0)});me.seps.forEach(b=>{b.visible=false;b.scale.setScalar(1);b.rotation.set(0,PI/2,0);b.position.set(b.userData.x,.28,0);b.floss.forEach(f=>f.visible=false)});me.gap(0);me.sick=[0,0,0];[0,2].forEach(i=>{const tm=me.teeth[i].mesh;tm.position.y=-.06;tm.rotation.set(0,0,0);tm.scale.setScalar(.95);tm.visible=true});me.rolls.forEach(b=>{b.visible=false;b.rotation.set(0,0,PI/2);b.scale.setScalar(1)});me.crumbs.forEach(b=>{b.visible=false;b.scale.setScalar(1)});me.cap.scale.setScalar(1);me.ring.scale.setScalar(1);
     me.teeth.forEach(t=>t.mat.color.setRGB(1,1,1));me.collar.color.setHex(0xFFA9BC);hero.mesh.position.set(0,0,0);hero.mesh.rotation.set(0,0,0);hero.mesh.scale.setScalar(1);me.face.position.set(0,-.02,.93);me.face.visible=true};
   /* the little space the separators leave on each side of the tooth */
   me.gap=a=>{[0,2].forEach(i=>{const x=xs[i]+(i?1:-1)*.1*a;me.teeth[i].mesh.position.x=x;me.cols[i].position.x=x})};
@@ -158,7 +158,7 @@ function ToothSet(){const g=new T.Group(),me={g};
     b.position.y=lerp(3.4,1.5,arrive)+(.28-1.5)*down;b.scale.set(1+.8*st,1-.42*st,1);b.rotation.set(0,PI/2,Math.sin(t*9)*.34*(down>0&&down<1?1:.25)*Math.min(1,st*2));b.floss.forEach(f=>f.visible=rel<.5)};
   /* one separator coming out a few days later */
   me.sepOut=(i,k,t)=>{const b=me.seps[i];b.visible=k<1;const up=ease(.25,1,k);b.position.y=.28+Math.sin(Math.min(k,.25)/.25*PI)*.06+up*3.4;b.rotation.set(0,PI/2,up*5*(i?1:-1));b.position.x=b.userData.x*(1+.1*up)};
-  me.apply=t=>{hero.update(me.state);me.face.set(me.expr,t)};
+  me.apply=t=>{hero.update(me.state);[0,2].forEach(i=>me.teeth[i].update(me.sick[i]?{cav:1,stain:1}:{}));me.face.set(me.expr,t)};
   /* kind: etch (blue gel), seal (white coat), filling (white, in the hole) */
   me.fillTo=(kind,level)=>{const f=me.fill;f.mesh.visible=true;if(kind==='filling')f.update(me.state,level,.62,true,[1,1,1],[.78,.84,.93]);else if(kind==='etch')f.update(me.state,level,.8,false,[.38,.68,1],[.25,.52,.92]);else f.update(me.state,level,.8,false,[.84,.93,1],[.42,.66,.93])};
   me.crownAt=(y,o)=>{o=o||{};const c=me.crown;c.visible=true;c.position.set(o.x||0,y,0);c.rotation.set(o.rx||0,0,o.rz||0);c.scale.setScalar(o.s||1);me.glue.visible=!!o.glue;if(y<.6&&!o.rx&&(o.s||1)>=1)me.bugs.forEach(b=>b.visible=false);if(o.glue)me.glue.scale.set(o.glue,1,o.glue);if(y<.3&&!o.rx){me.face.position.z=.93+.11*(1-y/.3)}};
@@ -187,6 +187,13 @@ function mkTool(kind){const g=new T.Group();
   else if(kind==='ball'){handle(0xFFD34E,1.8,.08,.6);part(cyl(.035,.035,.6),0xC5CEDB,{p:[0,.35,0],ol:.02,to:g});part(ell(.09,.09,.09),0xC5CEDB,{p:[0,.07,0],ol:.02,to:g})}
   else if(kind==='mask'){mkMask(g)}
   else if(kind==='roll'){part(cap(.22,1.3),0xFFFDF6,{r:[0,0,PI/2],to:g})}
+  else if(kind==='peg'){part(ell(.18,.11,.15),0x9FB8FF,{to:g,ol:.025});part(ell(.06,.04,.05),flat(0xFF6B6B),{p:[0,.09,.07],ol:0,to:g})}
+  else if(kind==='cream'){part(ell(.16,.07,.14),0xffffff,{to:g,ol:.025})}
+  else if(kind==='cannula'){part(ell(.18,.09,.16),0xffffff,{to:g,ol:.025});part(cyl(.045,.045,.22,10),0xFF9FBE,{p:[.09,.1,.06],r:[0,0,-.9],ol:.02,to:g})}
+  else if(kind==='plaster'){part(ell(.19,.08,.16),0xF3C9A0,{to:g,ol:.025});part(ell(.08,.06,.08),0xFBE6CF,{p:[0,.03,.06],ol:0,to:g})}
+  else if(kind==='blanket'){part(ell(1.45,.64,1.02),0xFFE08A,{to:g});for(const x of[-.7,0,.7])part(ell(.13,.62,1.0),0xFFC94D,{p:[x,.035,.02],ol:0,to:g})}
+  else if(kind==='bed'){const mg=new T.CapsuleGeometry(.45,4.6,6,16);mg.rotateZ(PI/2);mg.scale(1,1,1.9);const fg=new T.CapsuleGeometry(.3,5,6,16);fg.rotateZ(PI/2);fg.scale(1,1,3);
+    part(fg,0xD39A63,{p:[0,.5,0],to:g});part(mg,0xFDFDFD,{p:[0,.8,0],to:g});part(ell(.18,1.0,.95),0xD39A63,{p:[-2.95,1.2,0],to:g});part(ell(.9,.3,.75),0xDCEBFA,{p:[-1.25,1.3,-.1],to:g});for(const x of[-2.3,2.3])part(cyl(.1,.1,.5),0xA8703F,{p:[x,.2,.62],to:g})}
   return g}
 function mkMask(g){const m=new T.MeshToonMaterial({color:0x9EDBF2,gradientMap:GRAD,transparent:true,opacity:.9});part(ell(.34,.28,.26),m,{to:g});part(new T.TorusGeometry(.3,.045,8,24),0x5FB4DC,{p:[0,0,.12],ol:0,to:g});part(ell(.07,.07,.05),0x5FB4DC,{p:[0,0,.27],ol:0,to:g})}
 
@@ -198,38 +205,45 @@ const CRIT={
   croc:{yaw:.72,col:0x8CCB6B,belly:0xECF5B8,eye:[.42,.84,.52],mouth:[0,-.3,1.86],mw:.9,cheek:[.6,-.12,.78],paw:0x78B85A},
   tiger:{col:0xFFA94D,belly:0xFFF1DC,eye:[.36,.14,.81],mouth:[0,-.47,.93],mw:.85,cheek:[.66,-.2,.6],paw:0xFFA94D},
   koala:{col:0xAAB5C9,belly:0xF1F4F9,eye:[.42,.16,.79],mouth:[0,-.52,.78],mw:.8,cheek:[.62,-.22,.62],paw:0x97A3B9},
+  panda:{col:0xFDFBF5,belly:0xffffff,arm:0x57506E,paw:0x57506E,eye:[.37,.12,.86],mouth:[0,-.5,.88],mw:.8,cheek:[.68,-.22,.58]},
+  pandaBig:{like:'panda',col:0xFDFBF5,belly:0xffffff,arm:0x57506E,paw:0x57506E,eye:[.37,.12,.86],mouth:[0,-.5,.88],mw:.8,cheek:[.68,-.22,.58]},
+  bear:{col:0xC08A5A,body:0x7DB5E8,belly:0xA9D0F2,eye:[.36,.14,.81],mouth:[0,-.47,.93],mw:.85,cheek:[.66,-.2,.6],paw:0xC08A5A},
   owl:{col:0xB98558,body:0x4DB6AC,belly:0xE8F8F5,eye:[.36,.12,.93],mouth:[0,-.4,.8],mw:0,cheek:[.7,-.25,.55],paw:0xFF9F5A}
 };
-function critter(kind){const P=CRIT[kind],g=new T.Group(),root=new T.Group(),c={g,kind,P,root};g.add(root);
+function critter(kind){const P=CRIT[kind],K=P.like||kind,g=new T.Group(),root=new T.Group(),c={g,kind,P,root};g.add(root);
   const sh=new T.Sprite(new T.SpriteMaterial({map:TEX.shadow,transparent:true,depthWrite:false}));sh.scale.set(3.2,.9,1);sh.position.set(0,.02,0);g.add(sh);c.shadow=sh;
   part(ell(.8,.86,.7),P.body||P.col,{p:[0,.98,0],to:root});
   part(ell(.56,.6,.4),P.belly,{p:[0,.9,.36],ol:0,to:root});
   for(const s of[-1,1])part(ell(.3,.2,.42),P.paw,{p:[s*.42,.2,.2],to:root});
-  c.arms=[-1,1].map(s=>{const piv=new T.Group();piv.position.set(s*.68,1.42,.05);root.add(piv);part(ell(.2,.44,.2),P.col,{p:[0,-.36,0],to:piv});return piv});
+  c.arms=[-1,1].map(s=>{const piv=new T.Group();piv.position.set(s*.68,1.42,.05);root.add(piv);part(ell(.2,.44,.2),P.arm||P.col,{p:[0,-.36,0],to:piv});return piv});
   const head=new T.Group();head.position.set(0,1.62,0);root.add(head);c.head=head;const H=new T.Group();H.position.y=HEAD_Y;head.add(H);c.H=H;
   part(ell(1,.9,.88),P.col,{to:H});
   const k=flat(DARK),W=flat(0xffffff);
   const eye=(s,sc)=>{const e=new T.Group();e.position.set(s*P.eye[0],P.eye[1],P.eye[2]);H.add(e);const b=part(ell(.11,.13,.08),k,{ol:0,to:e});if(sc)b.scale.setScalar(sc);part(ell(.035,.04,.03),W,{p:[.03,.05,.07*(sc||1)],ol:0,to:e});return e};
   const ear=(geo,col,p,r,inner,ip)=>{for(const s of[-1,1]){const e=part(geo,col,{p:[s*p[0],p[1],p[2]],r:[r[0],0,-s*r[2]],to:H});if(inner)part(inner[0],inner[1],{p:ip,ol:0,to:e})}};
-  if(kind==='hippo'){ear(ell(.2,.24,.12),P.col,[.62,.8,-.05],[0,0,.3],[ell(.11,.14,.06),0xF7A9C4],[0,0,.08]);
+  if(K==='hippo'){ear(ell(.2,.24,.12),P.col,[.62,.8,-.05],[0,0,.3],[ell(.11,.14,.06),0xF7A9C4],[0,0,.08]);
     part(ell(.84,.54,.6),0xCDBDF2,{p:[0,-.34,.56],to:H});for(const s of[-1,1]){part(ell(.07,.05,.05),flat(0x7d62b0),{p:[s*.26,-.03,1.02],ol:0,to:H});part(ell(.09,.11,.07),0xffffff,{p:[s*.36,-.84,.9],ol:.025,to:H})}}
-  else if(kind==='rabbit'){ear(ell(.21,.8,.13),P.col,[.36,1.42,-.08],[0,0,.13],[ell(.11,.6,.06),0xFFB3C7],[0,-.05,.09]);
+  else if(K==='rabbit'){ear(ell(.21,.8,.13),P.col,[.36,1.42,-.08],[0,0,.13],[ell(.11,.6,.06),0xFFB3C7],[0,-.05,.09]);
     for(const s of[-1,1])part(ell(.25,.2,.2),0xffffff,{p:[s*.18,-.34,.76],ol:.025,to:H});part(ell(.09,.07,.06),0xFF8FB0,{p:[0,-.2,.95],ol:0,to:H});
     for(const s of[-1,1])part(ell(.065,.1,.04),0xffffff,{p:[s*.068,-.6,.84],ol:.02,to:H});part(ell(.3,.3,.3),0xffffff,{p:[0,.75,-.72],to:root})}
-  else if(kind==='croc'){part(ell(.5,.2,1.0),0xECF5B8,{p:[0,-.4,.82],to:H});part(ell(.54,.3,1.06),P.col,{p:[0,-.2,.84],to:H});for(const s of[-1,1]){part(ell(.27,.27,.25),P.col,{p:[s*.42,.74,.3],to:H});part(ell(.09,.07,.09),0x6FAE52,{p:[s*.19,.08,1.66],ol:.02,to:H});
+  else if(K==='croc'){part(ell(.5,.2,1.0),0xECF5B8,{p:[0,-.4,.82],to:H});part(ell(.54,.3,1.06),P.col,{p:[0,-.2,.84],to:H});for(const s of[-1,1]){part(ell(.27,.27,.25),P.col,{p:[s*.42,.74,.3],to:H});part(ell(.09,.07,.09),0x6FAE52,{p:[s*.19,.08,1.66],ol:.02,to:H});
       for(let i=0;i<5;i++)part(new T.ConeGeometry(.065,.17,10),0xffffff,{p:[s*(.5-.045*i-(i===4?.08:0)),-.36,.66+i*.26],r:[PI,0,0],ol:.02,to:H})}
     for(let i=0;i<3;i++)part(new T.ConeGeometry(.12,.26,10),0x6FAE52,{p:[0,.92-.1*i*i,-.2-.33*i],r:[-.5*i,0,0],ol:.025,to:H});
     part(ell(.26,.24,.75),P.col,{p:[0,.42,-.95],r:[.35,0,0],to:root});part(ell(.14,.13,.4),P.col,{p:[0,.72,-1.65],r:[.7,0,0],to:root})}
-  else if(kind==='tiger'){ear(ell(.3,.3,.14),P.col,[.68,.7,-.02],[0,0,.2],[ell(.17,.17,.07),0xFFF1DC],[0,-.02,.09]);
+  else if(K==='tiger'){ear(ell(.3,.3,.14),P.col,[.68,.7,-.02],[0,0,.2],[ell(.17,.17,.07),0xFFF1DC],[0,-.02,.09]);
     part(ell(.44,.31,.3),0xFFF1DC,{p:[0,-.3,.68],ol:.025,to:H});part(ell(.1,.07,.06),0xD9695A,{p:[0,-.15,.96],ol:0,to:H});
     const st=flat(0x5A3A2E);[[0,.83,.42,0],[-.26,.8,.4,.35],[.26,.8,.4,-.35]].forEach(q=>part(ell(.05,.15,.06),st,{p:[q[0],q[1],q[2]],r:[-.85,0,q[3]],ol:0,to:H}));
     for(const s of[-1,1]){[[.93,.12,.3],[.9,-.14,.34]].forEach(q=>part(ell(.15,.045,.07),st,{p:[s*q[0],q[1],q[2]],r:[0,s*.9,0],ol:0,to:H}));[[.76,1.2],[.78,.88]].forEach(q=>part(ell(.1,.04,.18),st,{p:[s*q[0],q[1],.12],r:[0,0,s*.25],ol:0,to:root}))}
     part(ell(.13,.13,.55),P.col,{p:[.2,.6,-.95],r:[.9,.3,0],to:root});part(ell(.15,.15,.2),0x5A3A2E,{p:[.3,1.05,-1.25],to:root})}
-  else if(kind==='koala'){for(const s of[-1,1]){part(ell(.5,.5,.26),P.col,{p:[s*.95,.52,-.08],to:H});part(ell(.3,.3,.12),0xFFE3EC,{p:[s*.95,.5,.12],ol:0,to:H})}
+  else if(K==='koala'){for(const s of[-1,1]){part(ell(.5,.5,.26),P.col,{p:[s*.95,.52,-.08],to:H});part(ell(.3,.3,.12),0xFFE3EC,{p:[s*.95,.5,.12],ol:0,to:H})}
     part(ell(.2,.3,.16),0x4A4560,{p:[0,-.1,.86],ol:.025,to:H})}
-  else if(kind==='owl'){for(const s of[-1,1]){part(new T.ConeGeometry(.2,.5,12),P.col,{p:[s*.58,.9,0],r:[0,0,-s*.45],to:H});part(ell(.42,.42,.16),0xFFF1DC,{p:[s*.36,.12,.72],ol:0,to:H});part(new T.TorusGeometry(.33,.035,8,28),flat(INK),{p:[s*.36,.12,.9],ol:0,to:H})}
+  else if(K==='owl'){for(const s of[-1,1]){part(new T.ConeGeometry(.2,.5,12),P.col,{p:[s*.58,.9,0],r:[0,0,-s*.45],to:H});part(ell(.42,.42,.16),0xFFF1DC,{p:[s*.36,.12,.72],ol:0,to:H});part(new T.TorusGeometry(.33,.035,8,28),flat(INK),{p:[s*.36,.12,.9],ol:0,to:H})}
     part(new T.ConeGeometry(.13,.3,12),0xFF9F5A,{p:[0,-.2,.95],r:[PI*.62,0,0],ol:.025,to:H});part(cap(.025,.1),flat(INK),{p:[0,.14,.93],r:[0,0,PI/2],ol:0,to:H})}
-  c.eyes=[eye(-1,kind==='owl'?1.25:1),eye(1,kind==='owl'?1.25:1)];
+  else if(K==='panda'){ear(ell(.3,.3,.15),P.arm,[.7,.72,-.02],[0,0,.2]);for(const s of[-1,1])part(ell(.23,.29,.1),flat(P.arm),{p:[s*.37,.1,.75],r:[0,s*.3,-s*.4],ol:0,to:H});
+    part(ell(.34,.25,.24),0xffffff,{p:[0,-.3,.7],ol:.025,to:H});part(ell(.1,.07,.06),P.arm,{p:[0,-.17,.93],ol:0,to:H})}
+  else if(K==='bear'){ear(ell(.28,.28,.14),P.col,[.7,.7,-.02],[0,0,.2],[ell(.15,.15,.07),0xF3D9B8],[0,-.02,.09]);part(ell(.42,.3,.3),0xF3D9B8,{p:[0,-.3,.68],ol:.025,to:H});part(ell(.11,.08,.06),0x4A4560,{p:[0,-.15,.96],ol:0,to:H});
+    part(ell(.92,.4,.84),P.body,{p:[0,.6,-.04],to:H})}
+  c.eyes=[eye(-1,K==='owl'?1.25:1),eye(1,K==='owl'?1.25:1)];
   c.brows=[-1,1].map(s=>part(cap(.022,.15),k,{p:[s*P.eye[0],P.eye[1]+.24,P.eye[2]+.02],r:[0,0,PI/2-s*.4],ol:0,to:H}));
   c.cheeks=[-1,1].map(s=>part(ell(.15,.1,.06),flat(0xFF9DB5,{transparent:true,opacity:.85}),{p:[s*P.cheek[0],P.cheek[1],P.cheek[2]],r:[0,s*.75,0],ol:0,to:H}));
   const mg=new T.Group();mg.position.set(P.mouth[0],P.mouth[1],P.mouth[2]);H.add(mg);c.smile=arc(.13*P.mw,.028,DARK,{r:[0,0,PI],to:mg});
@@ -252,7 +266,7 @@ function critter(kind){const P=CRIT[kind],g=new T.Group(),root=new T.Group(),c={
   c.reset();return c}
 
 /* ---------- the stage ---------- */
-const CAMS={solo:{p:[0,2.3,11.2],l:[0,1.72,0],f:28},pair:{p:[0,2.35,14.6],l:[0,1.72,0],f:28},close:{p:[0,2.75,7.4],l:[0,2.32,0],f:28},front:{p:[0,3.1,7.5],l:[0,.28,0],f:28},top:{p:[0,5.5,6.3],l:[0,.1,.3],f:27},cover:{p:[1.6,2.7,8.6],l:[0,1.98,0],f:28}};
+const CAMS={solo:{p:[0,2.3,11.2],l:[0,1.72,0],f:28},pair:{p:[0,2.35,14.6],l:[0,1.72,0],f:28},close:{p:[0,2.75,7.4],l:[0,2.32,0],f:28},front:{p:[0,3.1,7.5],l:[0,.28,0],f:28},top:{p:[0,5.5,6.3],l:[0,.1,.3],f:27},cover:{p:[1.6,2.7,8.6],l:[0,1.98,0],f:28},bed:{p:[0,3.8,14.4],l:[.15,1.95,0],f:28}};
 function Stage(canvas){
   const r=new T.WebGLRenderer({canvas,antialias:true,alpha:true});r.setClearColor(0,0);
   sprites();const scene=new T.Scene(),cam=new T.PerspectiveCamera(28,1,.1,100);
@@ -267,7 +281,12 @@ function Stage(canvas){
   S.reset=()=>{for(const k in S.crit)S.crit[k].reset();for(const k in S.tools)S.tools[k].visible=false;if(S.mouthSet)S.mouthSet.reset();S.fx.reset();S.cam('solo')};
   /* scenes */
   S.solo=(t,o,camName)=>{const f=S.friend;f.g.rotation.y=f.P.yaw||0;S.cam(camName||'solo',f.P.tall&&!camName?{zoom:.86,dy:.28}:undefined);f.pose(t,Object.assign({hop:S.boop(t)},o));return f};
-  S.pair=(t,fo,oo)=>{S.cam('pair');const f=S.friend,w=S.owl;f.pose(t,Object.assign({hop:S.boop(t)},fo));f.g.position.x=-1.55;f.g.rotation.y=.42+(f.P.yaw?.35:0);w.pose(t+1.7,oo);w.g.position.x=1.75;w.g.rotation.y=-.5;w.g.scale.setScalar(.92);return f};
+  S.pair=(t,fo,oo,who)=>{S.cam('pair');const f=S.friend,w=S.animal(who||'owl');f.pose(t,Object.assign({hop:S.boop(t)},fo));f.g.position.x=-1.55;f.g.rotation.y=.42+(f.P.yaw?.35:0);w.pose(t+1.7,oo);w.g.position.x=1.75;w.g.rotation.y=-.5;w.g.scale.setScalar(.92);return f};
+  /* the child with their grown-up: a bigger animal of the same kind */
+  S.duo=(t,fo,go)=>{S.cam('pair');const f=S.friend,w=S.animal(S.kind+'Big');f.pose(t,Object.assign({hop:S.boop(t)},fo));f.g.position.x=-1.35;f.g.rotation.y=.15;w.pose(t+2.1,go);w.g.position.x=1.5;w.g.rotation.y=-.3;w.g.scale.setScalar(1.25);return f};
+  /* the child lying in a hospital bed, with someone standing by it */
+  S.bed=(t,fo,who,wo)=>{S.cam('bed');S.tool('bed',[0,0,0],{tz:0});const f=S.friend;f.pose(t,fo);f.g.rotation.set(0,0,PI/2);f.g.position.set(1.55,1.9,0);f.shadow.visible=false;S.tool('blanket',[.85,2.0,.12],{tz:0});
+    if(who){const w=S.animal(who);w.pose(t+1.3,wo);w.g.position.set(2.35,0,-1.8);w.g.rotation.y=-.35;if(/Big$/.test(who))w.g.scale.setScalar(1.12)}return f};
   S.mouth=(t,view,o)=>{S.cam(view||'front',o);const m=S.m;m.g.visible=true;const b=S.boop(t);if(b){m.hero.mesh.rotation.z=Math.sin(t*22)*.06*b;m.hero.mesh.scale.set(1+.05*b,1-.05*b*Math.sin(t*22),1+.05*b)}return m};
   S.boop=t=>{const d=t-S.boopAt;return d>=0&&d<1.2?1-d/1.2:0};
   /* tools: tip position, then lean; `in` (0..1) slides it in from above */

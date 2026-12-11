@@ -9,8 +9,9 @@ Animated picture books that show a child what happens at the dentist. The childr
 | Charlie Mends a Tooth | crocodile | Filling |
 | Tilly's Tooth Paint | tiger | Fluoride varnish |
 | Kiki and the Happy Air | koala | Inhalation sedation |
+| Penny's Special Sleep | panda | Treatment under general anaesthetic |
 
-Olive the owl is the dental team in every book.
+Olive the owl is the dental team in every book. Bruno the bear is the anaesthetist ("the sleep doctor") in the general anaesthetic book.
 
 ## How it is put together
 
@@ -28,6 +29,7 @@ Nothing is saved or sent anywhere. There are no boxes to type in.
 - Friendly names: sugar bugs, tooth helmet, tooth raincoat, tooth shampoo, sleepy jelly and sleepy juice, magic blue torch, cotton pillows, Slurpy the straw, Buzzy the tooth cleaner, happy air.
 - Every operative book shows the hand-up stop signal or says it does not hurt, whichever is true.
 - No needle or blood is drawn.
+- General anaesthetic is a "special sleep", never "put to sleep", and the story says it is not like sleeping at night and that the sleep doctor wakes her up. Fasting times are left to the hospital. The mask page, the hand page and the tooth-out pages can each be unticked.
 - A Hall crown needs separators: the story shows the bands being worked down through the contacts, then lifted out a few days later, before the crown is tried in. Those two pages and the numbing pages (filling) are on by default; the grown-ups sheet can untick them.
 - Fluoride varnish aftercare follows the Childsmile leaflet (soft food for the rest of the day, no fluoride drops or tablets for two days).
 

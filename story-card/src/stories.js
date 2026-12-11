@@ -151,5 +151,44 @@ const air={id:'happy-air',kind:'koala',name:'Kiki',emoji:'🐨',title:'Kiki and 
   grown:{what:['Inhalation sedation is a mixture of nitrous oxide and oxygen, breathed through a small mask that sits on the nose. It helps a child feel relaxed.','Your child stays awake throughout, can hear the dental team and can talk.','Common feelings are warmth, tingling in the fingers and toes, feeling floaty and sometimes giggly.','It only works when breathed through the nose, so a cold or blocked nose may mean rearranging the visit. Local anaesthetic may still be needed for the treatment itself.'],
     after:['At the end your child breathes oxygen for a few minutes and the effects wear off quickly.','A responsible adult must come with your child and take them home.','Follow the clinic’s instructions about food and drink before the visit, and about activities for the rest of the day.']}};
 
-SC.books=[hall,seal,filling,varnish,air];
+/* where a paw is, for an animal standing unturned with that arm raised by `raise` */
+const pawAt=(f,side,raise)=>{const a=.32+raise*2.3,k=f.g.scale.x;return [f.g.position.x+k*side*(.68+Math.sin(a)*.8),f.g.position.y+k*(1.42-Math.cos(a)*.8),f.g.position.z+k*.24]};
+const zzz=(S,t,at)=>S.fx.rise(t,'z',at,3,{h:1.1,size:.4,spread:.25,speed:.2});
+
+const ga={id:'special-sleep',kind:'panda',name:'Penny',emoji:'🐼',title:'Penny’s Special Sleep',proc:'Treatment under general anaesthetic',tag:'General anaesthetic',c1:'#F5A3BD',c2:'#D8658F',
+  options:[{key:'gas',label:'Include the page about going to sleep with a mask',on:true},{key:'iv',label:'Include the page about going to sleep with medicine in the hand',on:true},{key:'xla',label:'Include the pages about teeth being taken out',on:true}],
+  pages:[
+   {bg:'meadow',text:'This is Penny the panda. Penny loves munching bamboo and rolling down grassy hills.',ask:'Can you wave to Penny?',act:hello},
+   {bg:'room',text:'Some of Penny’s teeth are poorly, and there is a lot to mend. So Penny is going to hospital. She will have a special sleep while Olive the owl makes her teeth better.',act(S,t){S.pair(t,{tilt:.05},{armL:.45})}},
+   {bg:'wall',text:'On the big morning, Penny has no breakfast. Her tummy has to be empty for the special sleep. Her grown-up knows when she can have her last drink.',act(S,t){S.duo(t,{armL:.4,tilt:.06},{nod:Math.sin(t*2)*.04})}},
+   {bg:'room',text:'At the hospital, a nurse says hello. A little peg with a red light cuddles Penny’s finger. It does not hurt at all.',
+    act(S,t){const f=S.duo(t,{armL:.45},{}),p=pawAt(f,-1,.45);S.tool('peg',p,{tz:0,s:1.6,in:ease(.5,1.2,t)});if(t>1.2)S.fx.put('glow',p[0],p[1]+.16,p[2]+.3,.8+.18*Math.sin(t*5),.9,0,0xff6b6b)}},
+   {bg:'wall',text:'Next comes magic cream on the backs of her hands, with a see-through sticker on top. The magic cream makes the skin go sleepy.',
+    act(S,t){const f=S.solo(t,{armL:.3,armR:.3});for(const s of[-1,1]){const p=pawAt(f,s,.3);S.tool('cream',p,{tz:0,s:1.5,id:s,in:ease(.5+(s+1)*.5,1.1+(s+1)*.5,t)});if(t>2.4)S.fx.sparkle(t+s,p,.36,3,s+5,.26)}}},
+   {bg:'room',text:'Then Penny meets Bruno the bear. Bruno is the sleep doctor. He stays with Penny the whole time she is asleep, and he wakes her up when her teeth are done.',act(S,t){S.pair(t,{},{wave:ease(.5,1.2,t)*(1-ease(4,4.8,t))},'bear')}},
+   {bg:'wall',opt:'gas',text:'Some children go to sleep by breathing sleepy air through a soft mask. It smells a bit funny, like felt-tip pens. Penny takes big breaths, like blowing up a balloon.',ask:'Can you take a big breath and blow it out slowly?',
+    act(S,t){S.solo(t,{breathe:1,eyes:lerp(1,.1,ease(3.5,7,t))},'close');const p=mouthOf(S);S.tool('mask',[p[0],p[1]+.2,p[2]+.2],{in:ease(.4,1.2,t),tz:0,s:1.22});
+      if(Math.cos(t*1.25)<0)S.fx.rise(t,'puff',[0,p[1]+.3,p[2]+.7],3,{h:.8,size:.3,spread:.5,speed:.3});if(t>6)zzz(S,t,[.95,3.2,.5])}},
+   {bg:'room',opt:'iv',text:'Some children have sleepy medicine through a tiny straw in the back of the hand, just where the magic cream was. Penny might feel a little scratch. The medicine can feel cold going in.',
+    act(S,t){const f=S.duo(t,{armL:.45,eyes:t>5?lerp(1,.3,ease(5,7.5,t)):undefined},{armL:.3}),p=pawAt(f,-1,.45);S.tool('cannula',p,{tz:0,s:1.5,in:ease(.8,1.6,t)});if(t>1.6&&t<3.4)S.fx.sparkle(t*1.5,p,.42,4,3,.26)}},
+   {bg:'dream',text:'Penny’s grown-up gives her a cuddle and stays until she is fast asleep. This special sleep is not like sleeping at night. Penny cannot feel anything at all, and Bruno watches over her every minute.',
+    act(S,t){S.bed(t,{eyes:.1,breathe:1},'bear',{});zzz(S,t,[-1.7,3.0,.6]);S.fx.rise(t,'star',[0,.4,-1.2],5,{h:5,size:.3,spread:8,speed:.09,spin:.4})}},
+   {bg:'mouth',lens:1,text:'While Penny sleeps, Olive makes her teeth better. Teeth that can be mended are cleaned and filled.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.3}),k=ease(.6,2.6,t),u=ease(3,5.6,t),lv=lerp(.24,1.2,u);m.state={cav:lerp(1,1.12,k),stain:1-k,dent:k};if(u>0)m.fillTo('filling',lv);m.expr='sleep';if(S.opts&&S.opts['special-sleep.xla'])m.sick[0]=1;
+      if(t>.6&&t<2.8)S.fx.sparkle(t*1.5,[0,.95,.5],.5,5,2,.28);S.tool('ball',[Math.sin(t*4)*.1,Math.min(lv,.92)+.06,.12],{in:ease(2.8,3.4,t)*(1-ease(5.8,6.4,t)),tz:-.5,tx:.2});zzz(S,t,[.95,1.6,.4]);if(t>6)S.fx.sparkle(t,[.1,.8,1.1],1.1,5,7)}},
+   {bg:'mouth',lens:1,opt:'xla',text:'Teeth that are too poorly to mend are gently wiggled out. Penny does not feel a thing.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.3,dx:-.5});m.state={cav:1.12,stain:0,dent:1};m.fillTo('filling',1.2);m.expr='sleep';m.sick[0]=1;const L=m.teeth[0].mesh,w=ease(.8,1.4,t)*(1-ease(2.6,3,t)),up=ease(2.8,4.6,t);
+      L.rotation.z=Math.sin(t*7)*.09*w;L.position.y=-.06+up*3.6;L.scale.setScalar(.95*(1-.5*ease(3.6,4.6,t)));L.visible=up<1;if(t>2.8&&t<5.2)S.fx.sparkle(t*1.5,[XS[0],.3,.9],.9,6,4,.36,'star');zzz(S,t,[.95,1.6,.4])}},
+   {bg:'room',text:'When it is all finished, Penny wakes up in a cosy bed. A nurse is right there, and her grown-up comes straight away. Penny feels sleepy and wobbly, and her mouth feels funny. If she feels sore or sick, she tells the nurse, who can help.',
+    act(S,t){S.bed(t,{eyes:lerp(.12,.75,ease(1,4.5,t)),breathe:1},'pandaBig',{armL:.4})}},
+   {bg:'wall',opt:'xla',text:'Where a tooth came out, Penny bites on a soft cotton pillow for a little while. Her spit might look a bit pink. That is normal too.',
+    act(S,t){S.solo(t,{eyes:.75,tilt:.04},'close');const p=mouthOf(S);S.tool('roll',[p[0],p[1]-.02,p[2]+.2],{tz:0,s:.36,in:ease(.5,1.2,t)})}},
+   {bg:'room',text:'When Penny is wide awake, she has a drink and something to eat. The tiny straw in her hand comes out, and a plaster goes on. Then she goes home for a quiet, cosy day.',
+    act(S,t){const f=S.duo(t,{armL:.45,open:.3+.3*Math.max(0,Math.sin(t*2))},{armL:.3});S.tool('plaster',pawAt(f,-1,.45),{tz:0,s:1.5})}},
+   {bg:'meadow',end:1,text:'Well done, Penny! Her teeth feel much better. Soon she will be rolling down the hills again.',act:cheer}
+  ],
+  grown:{what:['A general anaesthetic is given in hospital by an anaesthetist. Your child is fully asleep and feels nothing during the treatment. It is usually a day visit.','Your child must not eat or drink for a set time beforehand. The hospital gives you exact times. Follow them carefully, or the treatment may have to be put off.','Numbing cream is usually put on the backs of the hands. The anaesthetic is started either with gas through a mask or through a small tube in the hand, and the anaesthetist decides with you on the day.','A parent or carer can usually stay until the child is asleep and is called back as they wake up.','The dentist then does the planned treatment, which may include fillings, crowns and taking teeth out.'],
+    after:['Your child may be sleepy, unsteady, tearful or feel sick for a few hours, and may have a sore throat.','A responsible adult needs to stay with them for the rest of the day and overnight.','If teeth were taken out, a little bleeding or pink saliva is normal. The team will show you what to do and what pain relief to give.','Follow the written instructions the hospital gives you about eating, pain relief, mouth care and going back to nursery or school.','Every general anaesthetic carries some risk. The anaesthetist will talk this through with you beforehand.']}};
+
+SC.books=[hall,seal,filling,varnish,air,ga];
 })();

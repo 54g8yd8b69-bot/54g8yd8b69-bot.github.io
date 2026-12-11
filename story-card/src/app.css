@@ -27,10 +27,13 @@ svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-l
 .shelf-head h1{margin:0;font:700 clamp(2.4rem,6vw,3.6rem)/1 var(--display);letter-spacing:.01em;color:var(--ink)}
 .shelf-head p{margin:.5em 0 0;font-size:1.15rem;color:var(--ink-soft)}
 .homelink{position:fixed;left:18px;top:14px;font:600 .95rem var(--display);color:var(--ink);text-underline-offset:3px}
-.shelf-row{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 26px;width:100%;max-width:1220px;margin:34px 0 0;padding:0 18px}
-.book{flex:0 1 196px;min-width:150px;display:flex;flex-direction:column;align-items:stretch;padding:0;border:0;background:none;position:relative;text-align:left}
-.plank{display:block;height:22px;margin:0 -15px;background:linear-gradient(var(--wood),var(--wood-dark));border:solid var(--ink);border-width:3px 0;box-shadow:0 6px 0 rgba(61,43,79,.18)}
+.shelf-row{display:grid;grid-template-columns:repeat(6,minmax(0,186px));justify-content:center;gap:26px;width:100%;max-width:1340px;margin:34px 0 0;padding:0 18px}
+.book{min-width:0;display:flex;flex-direction:column;align-items:stretch;padding:0;border:0;background:none;position:relative;text-align:left}
+.plank{display:block;height:22px;margin:0 -13px;background:linear-gradient(var(--wood),var(--wood-dark));border:solid var(--ink);border-width:3px 0;box-shadow:0 6px 0 rgba(61,43,79,.18)}
 .book:first-child .plank{border-left-width:3px;border-radius:6px 0 0 6px}.book:last-child .plank{border-right-width:3px;border-radius:0 6px 6px 0}
+/* three to a shelf on a tablet, two on a phone; each shelf keeps its own end caps */
+@media (max-width:1100px){.shelf-row{grid-template-columns:repeat(3,minmax(0,200px))}.book:nth-child(3n+1) .plank{border-left-width:3px;border-radius:6px 0 0 6px}.book:nth-child(3n) .plank{border-right-width:3px;border-radius:0 6px 6px 0}}
+@media (max-width:560px){.shelf-row{grid-template-columns:repeat(2,minmax(0,200px))}.book .plank{border-width:3px 0;border-radius:0}.book:nth-child(odd) .plank{border-left-width:3px;border-radius:6px 0 0 6px}.book:nth-child(even) .plank{border-right-width:3px;border-radius:0 6px 6px 0}}
 .cover{aspect-ratio:3/4.1;border:3px solid var(--ink);border-radius:7px 16px 16px 7px;background:linear-gradient(160deg,var(--c1),var(--c2));position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;box-shadow:inset 13px 0 0 rgba(61,43,79,.16),inset 16px 0 0 rgba(255,255,255,.22);transition:transform .16s;transform-origin:50% 100%}
 .book:hover .cover,.book:focus-visible .cover{transform:translateY(-10px) rotate(-1.6deg)}
 .cover img,.cover .emoji{position:absolute;left:8%;top:4%;width:88%;aspect-ratio:1;object-fit:contain}

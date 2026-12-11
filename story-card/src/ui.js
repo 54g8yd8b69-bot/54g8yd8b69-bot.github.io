@@ -17,7 +17,7 @@ if(!stage){$('#gl').hidden=true;$('#nogl').hidden=false;$('#again').hidden=true}
 const shelf=$('#books');
 books.forEach(b=>{const btn=el('button','book');btn.type='button';btn.dataset.id=b.id;btn.style.setProperty('--c1',b.c1);btn.style.setProperty('--c2',b.c2);
   const cover=el('span','cover');cover.appendChild(el('span','sunburst'));const pic=el('span','emoji',b.emoji);pic.setAttribute('aria-hidden','true');cover.appendChild(pic);cover.appendChild(el('b','',b.title));
-  btn.appendChild(cover);btn.appendChild(el('span','plank'));btn.appendChild(el('small','',b.proc));btn.setAttribute('aria-label',b.title+'. A story about '+b.proc.toLowerCase()+'.');btn.addEventListener('click',()=>{location.hash=b.id});shelf.appendChild(btn)});
+  btn.appendChild(cover);btn.appendChild(el('span','plank'));btn.appendChild(el('small','',b.tag||b.proc));btn.setAttribute('aria-label',b.title+'. A story about '+b.proc.toLowerCase()+'.');btn.addEventListener('click',()=>{location.hash=b.id});shelf.appendChild(btn)});
 /* cover pictures are drawn from the 3D characters, one per frame so the shelf appears straight away */
 function drawCovers(i){if(!stage||i>=books.length){if(stage&&st.book)fit();return}if(st.book){setTimeout(()=>drawCovers(i),400);return}
   try{const b=books[i],url=stage.cover(b.kind,420),img=new Image();img.alt='';img.src=url;const c=shelf.children[i].querySelector('.cover'),e=c.querySelector('.emoji');c.replaceChild(img,e)}catch(e){return}
