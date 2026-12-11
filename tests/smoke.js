@@ -27,9 +27,9 @@ async function backupOldDevice(){
 async function backupSave(pg){const dl=pg.waitForEvent('download');await pg.click('#saveBtn');const d=await dl;await pg.waitForSelector('#saveMsg.ok');return {name:d.suggestedFilename(),path:await d.path()}}
 async function backupRestore(pg,file,pass){await pg.setInputFiles('#fileIn',file);await pg.waitForSelector('#restBox:not([hidden])');if(pass!==undefined)await pg.fill('#rp',pass)}
 run({name:'Landing page',fn:async()=>{
-  await test('shows all sixteen apps and a sign-out link',async()=>{const pg=await page('/');
-    const hrefs=await pg.$$eval('a.app',a=>a.map(x=>x.getAttribute('href')));for(const h of ['/notile/','/dictate/','/snip-card/','/notile/chart/','/letter-card/','/trauma-card/','/set-app/','/chrome-card/','/ortho-card/','/scan-card/','/dentmat/','/dentalaudit/','/smile-card/','/visual-consent/','/implantref/','/guide-card/'])expect(hrefs.includes(h),'missing '+h);
-    expect(hrefs.length===16&&!hrefs.includes('/wax-card/')&&!hrefs.includes('/tray-card/'),'Wax Card and Tray Card are opened from inside Scan Card now, not from tiles of their own');
+  await test('shows all seventeen apps and a sign-out link',async()=>{const pg=await page('/');
+    const hrefs=await pg.$$eval('a.app',a=>a.map(x=>x.getAttribute('href')));for(const h of ['/notile/','/dictate/','/snip-card/','/notile/chart/','/letter-card/','/trauma-card/','/set-app/','/chrome-card/','/ortho-card/','/scan-card/','/dentmat/','/dentalaudit/','/smile-card/','/visual-consent/','/story-card/','/implantref/','/guide-card/'])expect(hrefs.includes(h),'missing '+h);
+    expect(hrefs.length===17&&!hrefs.includes('/wax-card/')&&!hrefs.includes('/tray-card/'),'Wax Card and Tray Card are opened from inside Scan Card now, not from tiles of their own');
     expect(await pg.locator('a[href="/cdn-cgi/access/logout"]').count(),'sign-out link missing');await noErrors(pg)});
   await test('manifest is valid and icons exist',async()=>{const pg=await page('/');
     const m=await (await pg.request.get(BASE+'/manifest.webmanifest')).json();expect(m.start_url==='/'&&m.icons.length>=2,'bad manifest');
@@ -330,6 +330,24 @@ run({name:'Landing page',fn:async()=>{
     await pg.click('#exportTop');await pg.click('#expView button[data-v="report"]');
     const w=await pg.evaluate(()=>lastCanvas.width);expect(w===1240,'report not rendered');
     expect((await pg.request.get(BASE+'/smile-card/manifest.webmanifest')).ok(),'Smile Card manifest missing');await noErrors(pg)});
+  await test('Story Card opens under the site CSP, shelves its five books, draws every page of each and saves nothing',async()=>{const pg=await page('/story-card/');
+    await pg.waitForSelector('.book');expect(await pg.locator('.book').count()===5,'five books expected on the shelf');
+    const csp=await pg.getAttribute('meta[http-equiv="Content-Security-Policy"]','content');expect(/default-src 'none'/.test(csp)&&/connect-src 'none'/.test(csp),'Story Card must carry the site content security policy: '+csp);
+    await pg.click('.book[data-id="hall-crown"]');await pg.waitForSelector('#reader:not([hidden])');expect(await pg.evaluate(()=>location.hash)==='#hall-crown','the open book is not in the address');
+    expect((await pg.textContent('#story')).length>40&&/1 of \d+/.test(await pg.textContent('#pno')),'first page words missing');
+    // pages turn with the button and the keyboard, and the grown-ups sheet can add an optional page
+    await pg.click('#next');await pg.waitForFunction(()=>storyCard.state.i===1&&!storyCard.state.turning);await pg.keyboard.press('ArrowLeft');await pg.waitForFunction(()=>storyCard.state.i===0&&!storyCard.state.turning);
+    const before=await pg.evaluate(()=>storyCard.state.pages.length);await pg.click('#grownBtn');await pg.waitForSelector('#grown[open]');expect(await pg.locator('#gWhat li').count()>=2&&await pg.locator('#gAfter li').count()>=2,'grown-ups notes missing');
+    await pg.check('#opt-hall-crown-sep');expect(await pg.evaluate(()=>storyCard.state.pages.length)===before+1,'the separators page was not added');await pg.keyboard.press('Escape');
+    // every page of every book draws at several moments, with and without its optional pages; with no 3D the words still work and the page says why there is no picture
+    const drawn=await pg.evaluate(()=>{let k=0;for(const b of storyCard.books)for(const on of[true,false]){for(const key in storyCard.state.opts)storyCard.state.opts[key]=on;storyCard.open(b.id);const n=storyCard.state.pages.length;for(let i=0;i<n;i++){storyCard.go(i);for(const t of[0,1.5,4,7.5])storyCard.still(t);k++}}return k});
+    expect(drawn>=80,'only '+drawn+' pages drawn');if(!await pg.evaluate(()=>storyCard.has3D))expect(await pg.isVisible('#nogl'),'no message where the picture should be');
+    expect(await pg.isVisible('#end'),'the last page has no ending');
+    // nothing is stored, and it has no service worker of its own
+    expect(await pg.evaluate(()=>Object.keys(localStorage).length===0&&Object.keys(sessionStorage).length===0),'Story Card must not store anything');
+    expect(await pg.evaluate(()=>!navigator.serviceWorker||navigator.serviceWorker.getRegistrations().then(r=>r.every(x=>!/story-card/.test(x.scope)))),'Story Card must not register a service worker of its own');
+    expect((await pg.request.get(BASE+'/story-card/manifest.webmanifest')).ok(),'Story Card manifest missing');
+    await pg.click('#another');await pg.waitForSelector('#shelf:not([hidden])');await Promise.all([pg.waitForURL(BASE+'/'),pg.click('#homelink')]);expect(await pg.locator('a.app').count()>=6,'not on the launcher');await noErrors(pg);await pg.context().close()});
   await test('Visual Consent opens under the site CSP, lists its explainers, opens one, remembers it and returns to the launcher',async()=>{const pg=await page('/visual-consent/');
     await pg.waitForSelector('.xcard',{timeout:20000});expect(await pg.locator('.xcard').count()>20,'explainers not listed');
     const csp=await pg.getAttribute('meta[http-equiv="Content-Security-Policy"]','content');expect(/default-src 'none'/.test(csp)&&/connect-src 'none'/.test(csp),'Visual Consent must carry the site content security policy: '+csp);

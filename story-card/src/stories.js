@@ -1,0 +1,148 @@
+/* Story Card books. Each page: text for the child, an optional "can you…?" prompt, a backdrop, and act(S,t) which poses the 3D picture at time t. */
+(function(){
+'use strict';
+const {ease,pop,lerp,clamp,PI}=SC;
+const XS=[-2.03,0,2.03];
+
+/* ---- shots shared by several books ---- */
+const hello=(S,t)=>{S.solo(t,{wave:ease(.4,1.1,t)})};
+const cheer=(S,t)=>{S.solo(t,{wave:1,armL:.85,hop:.55,open:.75});S.fx.confetti(t,[0,.6,1.2],44,6.6,5.2)};
+/* the animal's mouth, in world space, when it stands alone */
+const mouthOf=S=>{const P=S.friend.P;return [P.mouth[0],1.62+.8+P.mouth[1],P.mouth[2]]};
+const visit=(S,t,fo,oo)=>S.pair(t,fo,Object.assign({armL:.45},oo));
+const hole=(S,t)=>{const m=S.mouth(t);m.state={cav:1,stain:1};m.expr='worry';m.bugsDo('play',t)};
+const checkup=(S,t)=>{visit(S,t,{open:ease(.9,1.7,t)});S.tool('mirror',[-.72,1.98,1.35],{in:ease(1.2,2.2,t),tz:-1.05,tx:.15,s:.8});if(t>2.4)S.fx.sparkle(t,[-.9,2.0,1.4],.5,3,4,.26)};
+/* the path a brush or nozzle follows along the grooves on top of the tooth */
+const groovePath=u=>u<.5?[lerp(-.62,.62,u*2),.98,0]:[0,.98,lerp(-.52,.52,(u-.5)*2)];
+
+const hall={id:'hall-crown',kind:'hippo',name:'Hattie',emoji:'🦛',title:'Hattie’s Shiny Helmet',proc:'Hall crown',c1:'#B9A3E3',c2:'#8C74C9',
+  options:[{key:'sep',label:'Include the page about separators (little blue bands placed a few days before)',on:false}],
+  pages:[
+   {bg:'meadow',text:'This is Hattie the hippo. Hattie loves splashing in muddy puddles and munching her lunch.',ask:'Can you wave to Hattie?',act:hello},
+   {bg:'mouth',lens:1,text:'But one of Hattie’s back teeth has a little hole. Tiny sugar bugs have been nibbling it.',act:hole},
+   {bg:'room',text:'So Hattie visits Olive the owl, who looks after teeth. Olive counts Hattie’s teeth with a tiny mirror. *One, two, three…*',ask:'Can you open wide like a hippo?',act:checkup},
+   {bg:'mouth',lens:1,opt:'sep',text:'Hattie’s teeth are squished close together. So Olive pops in two tiny blue bands to make some room. They feel like a bit of food stuck between her teeth. In a few days, Hattie comes back.',
+    act(S,t){const m=S.mouth(t);m.state={cav:1,stain:1};m.expr=t>1.6?'wow':'worry';m.bugsDo('play',t);m.seps.forEach((s,i)=>{const a=pop(.9+i*1.1,1.6+i*1.1,t);s.visible=a>0;s.position.y=lerp(2.4,.28,Math.min(1,a));s.scale.setScalar(Math.max(.01,a))});if(t>3.2)S.fx.sparkle(t,[0,.5,1.1],1.3,4,6,.26)}},
+   {bg:'mouth',lens:1,text:'Olive has shiny tooth helmets in lots of sizes. *Too big… too small…* just right!',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.state={cav:1,stain:1};m.bugsDo('play',t);const ph=t<3?0:t<5.8?1:2,t0=[.3,3.1,5.9][ph],inn=ease(t0,t0+.7,t),out=ph<2?ease(t0+2,t0+2.6,t):0;
+      const y=lerp(3.8,[.55,1.02,.72][ph],inn)+out*3.6;m.crownAt(y,{s:[1.3,.74,1][ph],rz:ph===0?Math.sin(t*7)*.15*inn*(1-out):ph===1?Math.sin(t*9)*.05:0,x:ph===0?Math.sin(t*7)*.07*inn:0});
+      m.expr=ph===2&&t>6.7?'joy':'wow';if(ph===2&&t>6.6)S.fx.sparkle(t,[0,1.3,1],1.5,7,3)}},
+   {bg:'mouth',lens:1,text:'Olive fills the helmet with special tooth glue. *Squish!*',
+    act(S,t){const m=S.mouth(t,'front',{dy:.5});m.state={cav:1,stain:1};m.bugsDo('play',t);const flip=ease(4.9,6.2,t);m.crownAt(1.85+Math.sin(t*2)*.04-flip*.3,{rx:PI*(1-flip),glue:Math.max(.05,ease(1.2,3.6,t))});
+      S.tool('syringe',[.05,2.5,.1],{in:ease(.3,1,t)*(1-ease(3.9,4.6,t)),tz:-.75,s:.8});if(t>1.2&&t<3.7)S.fx.stream(t,'drop',[.05,2.5,.3],[0,2.3,.3],3,{size:.15,color:0xCFEAF7,spread:.1})}},
+   {bg:'mouth',lens:1,text:'On goes the helmet! Hattie bites down hard on a soft cotton pillow. *Push… push… click!* It feels tight, like a big squeezy hug. The glue tastes a bit funny.',ask:'Can you bite your teeth together?',
+    act(S,t){const m=S.mouth(t,'front',{dy:.2});m.state={cav:1,stain:1};const a=ease(.4,1.8,t),b=ease(3.2,4.6,t);let y=lerp(lerp(2.4,.42,a),0,b);if(t>3.2&&t<4.6)y+=Math.sin(t*20)*.012;m.bugsDo('sleep',t,ease(.6,1.6,t));m.crownAt(y);
+      const r=m.rolls[0],rin=ease(2.2,3,t),rout=ease(8.2,9,t);r.visible=rin>0&&rout<1;r.position.set(0,y+1.3+(1-rin)*2.8+rout*3.2,.1);r.scale.set(1-.2*b*(1-rout),1,1);
+      m.expr=t<4.6?'wow':'happy';const ring=ease(4.2,4.9,t)*(1-ease(6.6,7.6,t));m.ring.visible=ring>.03;m.ring.scale.setScalar(.9+.14*ring);m.blanch(ease(4.2,5,t));
+      if(t>4.5&&t<5.7)S.fx.sparkle(t*1.8,[0,.4,1.1],2,8,9,.5,'star');
+      const w=m.rolls[1];w.visible=t>5.9&&t<8;w.rotation.set(0,0,.5);w.scale.setScalar(.7);w.position.set(lerp(-1.9,1.9,ease(6.1,7.7,t)),-.3,1.25)}},
+   {bg:'mouth',lens:1,text:'The helmet is on! Underneath, the sugar bugs have fallen fast asleep. They can’t make the hole any bigger.',
+    act(S,t){const m=S.mouth(t);m.state={cav:1,stain:1};m.crownAt(0);m.blanch(.5);m.expr=(t%4)<2.7?'happy':'joy';S.fx.sparkle(t,[.2,.7,1.15],1.25,7,2);S.fx.rise(t,'z',[.75,1.2,.4],3,{h:1.2,size:.4,spread:.25,speed:.2})}},
+   {bg:'meadow',text:'Hattie’s tooth feels a bit tall when she bites. After a little while, it feels just like her other teeth.',
+    act(S,t){S.solo(t,{open:.35+.35*Math.max(0,Math.sin(t*2.4))},'close');const p=mouthOf(S);S.fx.sparkle(t,[p[0]+.3,p[1],p[2]+.2],.35,3,5,.3)}},
+   {bg:'meadow',end:1,text:'Well done, Hattie! Her shiny helmet keeps her tooth safe until it wobbles out, ready for a grown-up tooth.',act:cheer}
+  ],
+  grown:{what:['A ready-made metal crown is cemented over a baby back tooth to seal in the decay. The tooth is not drilled, and an injection is not usually needed.','If the teeth are tight together, small elastic separators may be placed first and left for a few days to make room.','The crown is pushed on and your child bites it into place. It feels tight for a moment, and the cement can taste unpleasant.'],
+    after:['The bite can feel high at first. This usually settles over the next few weeks.','The gum around the crown can look pale or feel a little sore for a day or so.','The crown stays on until the baby tooth falls out by itself.','Contact the clinic if there is lasting pain, swelling, or the crown comes off.']}};
+
+const seal={id:'sealants',kind:'rabbit',name:'Rosie',emoji:'🐰',title:'Rosie’s Tooth Raincoats',proc:'Fissure sealants',c1:'#8FCDF0',c2:'#4F9FD3',
+  pages:[
+   {bg:'meadow',text:'This is Rosie the rabbit. Rosie loves crunching carrots with her big back teeth.',ask:'Can you wave to Rosie?',act:hello},
+   {bg:'mouth',lens:1,text:'Back teeth have tiny wiggly grooves on top. Crumbs and sugar bugs love to hide in there.',
+    act(S,t){const m=S.mouth(t,'top');m.expr='wow';m.crumbs.forEach((c,i)=>{c.visible=true;c.position.y=.84+Math.abs(Math.sin(t*2.5+i))*.05});const b=m.bugs[0];b.visible=true;b.position.set(.3,.95+Math.abs(Math.sin(t*3))*.14,.28);b.rotation.z=Math.sin(t*3)*.2}},
+   {bg:'room',text:'Olive the owl looks after teeth, and she has a clever idea. “Let’s give your teeth a raincoat, to keep the crumbs out!”',ask:'Can you open wide like Rosie?',act:checkup},
+   {bg:'mouth',lens:1,text:'First, a tickly brush spins round and round. It makes the tooth squeaky clean.',
+    act(S,t){const m=S.mouth(t,'top');m.expr=t>1?'joy':'happy';m.crumbs.forEach((c,i)=>{const k=1-ease(1+i*.5,1.6+i*.5,t);c.visible=k>.02;c.scale.setScalar(Math.max(.01,k))});
+      S.tool('polish',[Math.cos(t*2.3)*.42,1.02,Math.sin(t*2.3)*.36],{in:ease(.2,.9,t),tz:-.55,tx:.45,spin:t*22});if(t>3.6)S.fx.sparkle(t,[0,1.1,.3],1.2,6,1)}},
+   {bg:'mouth',lens:1,text:'Soft cotton pillows keep the tooth dry. And Slurpy the straw drinks up the water. *Slurp!*',
+    act(S,t){const m=S.mouth(t,'top');m.rolls.forEach((r,i)=>{const a=ease(.3+i*.7,1.1+i*.7,t);r.visible=a>0;r.scale.setScalar(.85);r.position.set(lerp(i?5:-5,0,a),i?.3:-.5,i?-1.35:1.5)});
+      S.tool('straw',[1.22,.5,-.42],{in:ease(2,2.9,t),tz:-.25,tx:-.2});if(t>3)S.fx.stream(t,'drop',[.2,.95,.2],[1.2,.55,-.4],4,{size:.15,spread:.25,arc:.25})}},
+   {bg:'mouth',lens:1,text:'Next comes blue tooth shampoo. It sits on the tooth for a little while. It might taste a bit sour.',ask:'Can you count slowly with Rosie?',
+    act(S,t){const m=S.mouth(t,'top');const u=ease(.9,4.6,t);m.fillTo('etch',lerp(.72,.87,u));m.expr=t>5?'wow':'happy';S.tool('syringe',groovePath(u),{in:ease(.2,.9,t)*(1-ease(4.8,5.5,t)),tz:-.55,tx:.45,s:.8})}},
+   {bg:'mouth',lens:1,text:'Then a shower of water and a puff of wind. *Whoosh!* The tooth is clean and dry.',
+    act(S,t){const m=S.mouth(t,'top');const w=ease(.9,3,t);if(w<1)m.fillTo('etch',lerp(.87,.7,w));m.expr=t>3.6?'joy':'wow';const tip=[.75,1.95,.5];S.tool('spray',tip,{in:ease(.2,.8,t)*(1-ease(6.6,7.2,t)),tz:-.6,tx:.4});
+      if(t>.8&&t<3.3)S.fx.stream(t,'drop',tip,[0,.95,.1],8,{size:.17,spread:.7,speed:1.6});if(t>3.8&&t<6.4)S.fx.stream(t,'puff',tip,[-.1,.95,.1],6,{size:.5,spread:.8,speed:1.2,alpha:.8})}},
+   {bg:'mouth',lens:1,text:'Now Olive paints on the raincoat. It flows into all the wiggly grooves.',
+    act(S,t){const m=S.mouth(t,'top');const u=ease(.9,4.8,t);m.fillTo('seal',lerp(.72,.875,u));S.tool('paint',groovePath(u),{in:ease(.2,.9,t)*(1-ease(5,5.7,t)),tz:-.55,tx:.45,tip:0xffffff});if(t>5.2)S.fx.sparkle(t,[0,1.1,.3],1.1,5,8)}},
+   {bg:'wall',text:'A magic blue torch shines on the tooth to make the raincoat hard. Rosie wears special orange glasses, just like sunglasses.',
+    act(S,t){const f=S.solo(t,{open:.9},'close');f.glasses.visible=true;const p=mouthOf(S);S.tool('light',[p[0]+.62,p[1]+.3,p[2]+.55],{in:ease(.3,1.1,t),tz:-1.15,tx:.2,beam:t>1.3?t:0,s:.62});if(t>1.3)S.fx.put('glow',p[0],p[1],p[2]+.3,1.5+.2*Math.sin(t*6),.75)}},
+   {bg:'mouth',lens:1,text:'All done! Now crumbs and raindrops slide right off.',
+    act(S,t){const m=S.mouth(t,'top');m.fillTo('seal',.875);m.expr=(t%4)<2.7?'happy':'joy';for(let i=0;i<9;i++){const life=(t*.5+i/9)%1,a=i*2.4,r=.25+.2*SC.hash(i);
+        if(life<.45){const q=life/.45;S.fx.put('drop',Math.cos(a)*r,lerp(3.6,1.02,q),Math.sin(a)*r,.2,1)}else{const q=(life-.45)/.55,R=r+q*1.5;S.fx.put('drop',Math.cos(a)*R,1.02+Math.sin(q*PI)*.25-q*q*1.3,Math.sin(a)*R,.2*(1-q*.4),1-q)}}
+      S.fx.sparkle(t,[0,1.05,.4],.9,4,11,.28)}},
+   {bg:'meadow',end:1,text:'Well done, Rosie! Her raincoat teeth are ready for crunching carrots. And Rosie still brushes them every morning and every night.',act:cheer}
+  ],
+  grown:{what:['A thin protective coating is flowed into the grooves of the back teeth and set hard with a blue light. There is no drilling and no injection.','The tooth is cleaned, then a gel is placed for a short time and washed off. The gel can taste sour.','The tooth has to stay dry while the coating goes on, so cotton rolls and suction are used.'],
+    after:['Your child can eat and drink straight away.','The teeth may feel slightly different to bite on for a day or two.','Sealants are checked at each visit and can be topped up if they wear or chip.','Brushing twice a day with fluoride toothpaste is still needed.']}};
+
+const filling={id:'filling',kind:'croc',name:'Charlie',emoji:'🐊',title:'Charlie Mends a Tooth',proc:'Filling',c1:'#8FD694',c2:'#4FA66B',
+  options:[{key:'numb',label:'Include the pages about numbing the tooth',on:true}],
+  pages:[
+   {bg:'meadow',text:'This is Charlie the crocodile. Charlie has lots and lots of teeth, and he loves to go *snap, snap, snap!*',ask:'Can you wave to Charlie?',act:hello},
+   {bg:'mouth',lens:1,text:'But one of Charlie’s teeth has a little hole. Tiny sugar bugs have been nibbling it.',act:hole},
+   {bg:'room',text:'Olive the owl can mend it. “If you want a rest, Charlie, put your hand up and I will stop.”',ask:'Can you put your hand up, like Charlie?',act(S,t){visit(S,t,{armR:ease(1.4,2.1,t)},{nod:Math.sin(t*3)*.06})}},
+   {bg:'mouth',lens:1,opt:'numb',text:'First, some fruity sleepy jelly on the gum. Then Olive puts sleepy juice beside the tooth. Charlie feels a little pinch… and then his tooth goes to sleep.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.state={cav:1,stain:1};m.bugsDo('sleep',t,ease(4.6,5.6,t));const spot=[-1.02,-.3,1.02];
+      S.tool('bud',[spot[0]+Math.sin(t*5)*.05,spot[1]+Math.cos(t*5)*.04,spot[2]],{in:ease(.3,1,t)*(1-ease(2.8,3.4,t)),tz:.75,tx:.3});if(t>3.4&&t<4.8)S.fx.sparkle(t*1.6,spot,.45,5,3,.26);
+      const a=pop(4.7,5.4,t);m.cap.visible=a>0;m.cap.scale.setScalar(Math.max(.01,a));m.expr=t>5?'sleep':t>3.4&&t<4?'wow':'worry';if(t>5.4)S.fx.rise(t,'z',[.85,1.9,.3],3,{h:1.1,size:.4,spread:.2,speed:.2})}},
+   {bg:'mouth',lens:1,text:'Buzzy the tooth cleaner whizzes round and sprays water. It is noisy and tickly! The sugar bugs get washed away, and Slurpy the straw drinks up the water.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});const k=ease(1.2,5,t);m.state={cav:lerp(1,1.12,k),stain:1-k,dent:k};m.expr='wow';m.hero.mesh.rotation.z=t<5.4?Math.sin(t*38)*.008:0;m.bugsDo('wash',t,ease(1,3.8,t));
+      const on=ease(.3,1,t)*(1-ease(5.4,6,t)),tip=[-.02+Math.sin(t*5)*.1,.66+Math.sin(t*3)*.04,.08];S.tool('drill',tip,{in:on,tz:.6,tx:.15,spin:t*40});S.tool('straw',[1.15,.75,.75],{in:ease(.6,1.3,t),tz:-.2,tx:.35});
+      if(t>1&&t<5.4){S.fx.stream(t,'drop',[tip[0]-.1,tip[1]+.3,.3],[.2,1.5,.6],5,{size:.14,spread:.9,speed:1.8,arc:.3});S.fx.stream(t,'drop',[.3,.95,.5],[1.1,.8,.75],3,{size:.13,spread:.2,speed:1.4})}}},
+   {bg:'mouth',lens:1,text:'Now the hole is clean. Olive fills it up with soft white filling, a bit like squishy play dough.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.25});m.state={cav:1.12,stain:0,dent:1};const u=ease(.9,4.6,t),lv=lerp(.24,1.2,u);m.fillTo('filling',lv);m.expr='happy';
+      S.tool('ball',[Math.sin(t*4)*.12,Math.min(lv,.92)+.05+Math.abs(Math.sin(t*4))*.08,.1],{in:ease(.2,.9,t)*(1-ease(4.9,5.6,t)),tz:-.5,tx:.2})}},
+   {bg:'mouth',lens:1,text:'The magic blue torch shines on the filling. It makes it hard and strong.',
+    act(S,t){const m=S.mouth(t,'front',{dy:.35});m.state={cav:1.12,stain:0,dent:1};m.fillTo('filling',1.2);m.expr='joy';const on=ease(.3,1,t)*(1-ease(5.6,6.3,t));S.tool('light',[.3,1.75,.25],{in:on,tz:-.55,tx:.2,beam:t>1.2&&t<5.6?t:0,s:.85});if(t>1.2&&t<5.6)S.fx.put('glow',.05,1.05,.6,2.4+.25*Math.sin(t*6),.6)}},
+   {bg:'mouth',lens:1,text:'All mended! No more hole. Charlie’s tooth is smooth and strong again.',
+    act(S,t){const m=S.mouth(t);m.state={cav:1.12,stain:0,dent:1};m.fillTo('filling',1.2);m.expr=(t%4)<2.7?'happy':'joy';S.fx.sparkle(t,[.1,.9,1.1],1.3,7,2)}},
+   {bg:'meadow',opt:'numb',text:'Charlie’s cheek feels fat and fuzzy for a little while. He remembers not to nibble it. Soon it feels normal again.',
+    act(S,t){S.solo(t,{armL:.55,tilt:-.07});S.fx.sparkle(t,[.2,2.3,1.3],.45,5,6,.28)}},
+   {bg:'meadow',end:1,text:'Well done, Charlie! *Snap, snap, snap!* All his teeth are ready for lunch.',act:cheer}
+  ],
+  grown:{what:['The decay is gently cleaned away and the hole is filled with a tooth-coloured material.','A local anaesthetic may be used to numb the tooth. A numbing gel is placed on the gum first.','Your child can put a hand up at any time to ask for a pause.'],
+    after:['If the tooth was numbed, the lip, cheek and tongue can stay numb for a few hours. Watch that your child does not bite, suck or scratch the numb area, and avoid hot food and drinks until the feeling returns.','The tooth may feel a little different to bite on at first.','Contact the clinic if there is lasting pain, or if the bite still feels wrong after a few days.']}};
+
+const varnish={id:'varnish',kind:'tiger',name:'Tilly',emoji:'🐯',title:'Tilly’s Tooth Paint',proc:'Fluoride varnish',c1:'#FFB45E',c2:'#F0803C',
+  pages:[
+   {bg:'meadow',text:'This is Tilly the tiger. Tilly has stripes on her tail and a big, growly smile. *Grrr!*',ask:'Can you wave to Tilly?',act(S,t){const f=S.solo(t,{wave:ease(.4,1.1,t),open:t>2.2&&t<3.4?.7:0});f.g.rotation.y=-.2}},
+   {bg:'room',text:'Olive the owl looks after teeth. “Let’s paint your teeth with strong-tooth paint, Tilly. It is quick, and it does not hurt.”',ask:'Can you show your teeth like a tiger?',
+    act(S,t){visit(S,t,{open:ease(1,1.8,t)*.8});S.tool('paint',[.55,1.95+Math.sin(t*2)*.05,1.2],{in:ease(.5,1.3,t),tz:-.35,tip:0xFFE27A,s:.85});if(t>1.5)S.fx.sparkle(t,[.5,2.0,1.3],.45,3,4,.26)}},
+   {bg:'mouth',lens:1,text:'First, Olive dries Tilly’s teeth with a soft cotton pillow. *Rub-a-dub!*',
+    act(S,t){const m=S.mouth(t);m.expr='joy';const r=m.rolls[0],a=ease(.3,1,t);r.visible=true;r.rotation.set(0,0,.35);r.scale.setScalar(.8);r.position.set(Math.sin(t*1.7)*2.2,.25+(1-a)*4+Math.sin(t*6)*.08,1.2)}},
+   {bg:'mouth',lens:1,text:'Then a tiny brush paints every tooth. *Dab, dab, dab.* The paint smells fruity and feels sticky.',
+    act(S,t){const m=S.mouth(t);let seg=clamp(Math.floor((t-.6)/2.1),0,2);for(let i=0;i<3;i++)m.tint(i,ease(.6+i*2.1,2.4+i*2.1,t));const q=ease(.6+seg*2.1-.5,.6+seg*2.1,t),x=lerp(seg?XS[seg-1]:XS[0],XS[seg],q);
+      S.tool('paint',[x+Math.sin(t*6)*.42,.15+Math.cos(t*3)*.38,1.02],{in:ease(.1,.7,t)*(1-ease(7,7.7,t)),tz:-.6,tx:.5,tip:0xFFE27A});m.expr=t>7?'joy':'happy'}},
+   {bg:'mouth',lens:1,text:'The paint sticks to Tilly’s teeth and soaks in. It makes them strong, like a superhero shield!',
+    act(S,t){const m=S.mouth(t,'front',{dy:.3});for(let i=0;i<3;i++){m.tint(i,1);const a=pop(.5+i*.6,1.1+i*.6,t);S.fx.put('shield',XS[i],1.9+Math.sin(t*2+i)*.08,.4,.85*a,a)}m.expr=(t%4)<2.7?'joy':'happy';S.fx.sparkle(t,[0,.4,1.15],2.4,8,5,.3)}},
+   {bg:'meadow',text:'Tilly’s teeth feel sticky and look a little bit yellow. That is the paint doing its job. Today she eats soft food, so the paint stays on.',
+    act(S,t){const f=S.solo(t,{open:.3+.3*Math.max(0,Math.sin(t*2)),armL:.3},'close');f.g.rotation.y=-.15;const p=mouthOf(S);S.fx.sparkle(t,[p[0],p[1],p[2]+.2],.4,4,5,.26)}},
+   {bg:'meadow',end:1,text:'Well done, Tilly! Strong teeth and a big, growly smile. Olive will paint them again another day.',act:cheer}
+  ],
+  grown:{what:['A fluoride varnish is painted onto the teeth with a small brush to help protect them from decay. It takes a couple of minutes and does not hurt.','The varnish is pale yellow, sets quickly and has a fruity smell.','Tell the dental team if your child has ever been in hospital with asthma or an allergy, or is allergic to sticking plaster. Some varnishes are not suitable.'],
+    after:['Teeth can look slightly yellow and feel coated until they are next brushed.','Soft foods for the rest of the day help the varnish stay on for longer.','Follow your dental team’s advice on when to eat, drink and brush after the appointment.','Do not give fluoride drops or tablets for the next two days.']}};
+
+const air={id:'happy-air',kind:'koala',name:'Kiki',emoji:'🐨',title:'Kiki and the Happy Air',proc:'Inhalation sedation',c1:'#A9B9E8',c2:'#7286C7',
+  pages:[
+   {bg:'meadow',text:'This is Kiki the koala. Kiki loves climbing trees and long, sleepy cuddles.',ask:'Can you wave to Kiki?',act:hello},
+   {bg:'meadow',text:'Today Kiki is going to have her teeth looked after. Her tummy feels wobbly, like it is full of butterflies.',
+    act(S,t){S.solo(t,{worry:1,tilt:Math.sin(t*2)*.05,armL:.28,armR:.28});for(let i=0;i<4;i++){const a=t*1.5+i*1.57;S.fx.put('fly',Math.cos(a)*.8,1.0+Math.sin(a*1.3)*.4,1.1+Math.sin(a)*.25,.5,1,Math.sin(t*9+i)*.3)}}},
+   {bg:'room',text:'Olive the owl has something to help. Happy air! It comes through a soft little nose mask.',
+    act(S,t){visit(S,t,{worry:t<2.4,tilt:.06});S.tool('mask',[.35,2.2+Math.sin(t*2)*.06,1.3],{in:pop(.5,1.3,t),tz:0,s:1.25});if(t>1.4)S.fx.sparkle(t,[.35,2.2,1.4],.75,5,4,.28)}},
+   {bg:'wall',text:'The mask sits on Kiki’s nose like a tiny hat. Kiki breathes in through her nose… and out through her nose. Slow and steady.',ask:'Can you breathe in slowly through your nose?',
+    act(S,t){const f=S.solo(t,{breathe:1,eyes:.6},'close');f.mask.visible=true;if(Math.cos(t*1.25)<0)S.fx.rise(t,'puff',[0,2.25,1.5],3,{h:.9,size:.34,spread:.5,speed:.3})}},
+   {bg:'dream',text:'Soon Kiki feels warm and floaty. Her fingers and toes feel tingly. She might even get the giggles!',
+    act(S,t){const y=.6+Math.sin(t*1.1)*.13,f=S.solo(t,{y,breathe:1,eyes:.4,giggle:Math.sin(t*.9)>.5?1:0,armL:.35,armR:.35,tilt:Math.sin(t*.8)*.08});f.mask.visible=true;f.g.rotation.z=Math.sin(t*.7)*.06;
+      S.fx.rise(t,'star',[0,.2,-.5],6,{h:4.4,size:.34,spread:5,speed:.12,spin:.5});S.fx.rise(t,'bubble',[0,.1,.8],5,{h:4.2,size:.3,spread:4.6,speed:.1,seed:9});
+      for(const s of[-1,1]){S.fx.sparkle(t,[s*1.05,1.0+y,.4],.3,3,s+3,.24);S.fx.sparkle(t+.5,[s*.45,.2+y,.6],.3,3,s+7,.24)}}},
+   {bg:'room',text:'Kiki is awake the whole time. She can hear Olive, and she can talk too. Olive looks after her teeth while Kiki feels calm and cosy.',
+    act(S,t){const f=visit(S,t,{eyes:.5,open:.75,breathe:1});f.mask.visible=true;S.tool('mirror',[-.78,1.88,1.25],{in:ease(.8,1.7,t),tz:-1.05,tx:.15,s:.8});S.fx.rise(t,'star',[-1.5,2.6,-.3],3,{h:1.6,size:.26,spread:2.4,speed:.12})}},
+   {bg:'wall',text:'When her teeth are finished, Kiki breathes plain fresh air for a few minutes. The floaty feeling fades away.',
+    act(S,t){const lift=ease(4.4,5.6,t),f=S.solo(t,{breathe:1,eyes:lerp(.5,1,ease(2,4,t))},'close');f.mask.visible=lift<1;f.mask.position.set(0,lift*2.6,lift*1.2);if(t<4)S.fx.rise(t,'star',[0,2.6,.2],3,{h:1.3,size:.24*(1-ease(1.5,4,t)),spread:2.2,speed:.14})}},
+   {bg:'meadow',end:1,text:'Well done, Kiki! Soon she feels just like herself again, and she goes home with her grown-up.',act:cheer}
+  ],
+  grown:{what:['Inhalation sedation is a mixture of nitrous oxide and oxygen, breathed through a small mask that sits on the nose. It helps a child feel relaxed.','Your child stays awake throughout, can hear the dental team and can talk.','Common feelings are warmth, tingling in the fingers and toes, feeling floaty and sometimes giggly.','It only works when breathed through the nose, so a cold or blocked nose may mean rearranging the visit. Local anaesthetic may still be needed for the treatment itself.'],
+    after:['At the end your child breathes oxygen for a few minutes and the effects wear off quickly.','A responsible adult must come with your child and take them home.','Follow the clinic’s instructions about food and drink before the visit, and about activities for the rest of the day.']}};
+
+SC.books=[hall,seal,filling,varnish,air];
+})();

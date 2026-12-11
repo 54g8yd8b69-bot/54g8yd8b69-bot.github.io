@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Story Card</title>
+<meta name="claude:search" content="Story Card is a children's dental storybook app with animated 3D cartoon animals. A dentist and child pick a picture book and turn its pages to see what happens during a Hall crown, fissure sealants, a filling, fluoride varnish or inhalation sedation (happy air). Pastel storybook look with a hippo, rabbit, crocodile, tiger, koala and an owl dentist. Paediatric dentistry patient education, anxiety reduction, tell-show-do.">
+<meta name="description" content="Animated storybooks that show children what happens at the dentist: Hall crown, fissure sealants, fillings, fluoride varnish and happy air.">
+<meta name="theme-color" content="#DDF1EE">
+<meta name="apple-mobile-web-app-title" content="Story Card">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+/*__FONTS__*/
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="shelf" class="view">
+    <header class="shelf-head">
+      <a class="homelink" id="homelink" href="/" hidden>All apps</a>
+      <h1>Story Card</h1>
+      <p>Tooth stories for brave little patients. Pick a book and read it together.</p>
+    </header>
+    <div class="shelf-row" id="books"></div>
+    <footer class="shelf-foot">For grown-ups: each story shows a child what to expect, in words they know. It is a picture book, not a treatment plan, and your dental team will explain what is right for your child. Nothing you do here is saved or sent anywhere.</footer>
+  </section>
+
+  <section id="reader" class="view" hidden>
+    <header class="bar">
+      <button class="pill" id="toShelf" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M9 4v16M13 6l5 14"/><path d="M3 20h18"/></svg>Bookshelf</button>
+      <h2 id="bookTitle"></h2>
+      <div class="bar-r">
+        <button class="pill" id="speakBtn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10z"/><path d="M16 9c1.3 1.6 1.3 4.4 0 6M18.5 6.5c2.8 3 2.8 8 0 11"/></svg><span>Read to me</span></button>
+        <button class="pill" id="grownBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.6-6 6-6s6 2.4 6 6"/><circle cx="17.5" cy="9.5" r="2.3"/><path d="M17 14.2c2.4.2 4 2 4 4.8"/></svg>For grown-ups</button>
+        <button class="pill icon" id="fsBtn" type="button" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      </div>
+    </header>
+    <div class="desk" id="desk">
+      <button class="turn prev" id="prev" type="button" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
+      <div class="spread" id="spread">
+        <div class="page pic">
+          <div class="scene" id="scene" data-bg="meadow">
+            <canvas id="gl" role="img" aria-label="Animated picture for this page. Tap it to make the character jump."></canvas>
+            <div class="nogl" id="nogl" hidden></div>
+          </div>
+          <span class="handle" aria-hidden="true"></span>
+          <button class="again" id="again" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg><span>Watch again</span></button>
+        </div>
+        <div class="page words">
+          <div class="story" id="story" aria-live="polite"></div>
+          <div class="ask" id="ask" hidden><svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="26" rx="9" ry="7.5"/><ellipse cx="8.5" cy="17" rx="3.6" ry="4.6"/><ellipse cx="16" cy="10" rx="3.6" ry="4.8"/><ellipse cx="24.5" cy="10" rx="3.6" ry="4.8"/><ellipse cx="31.5" cy="17" rx="3.6" ry="4.6"/></svg><span id="askText"></span></div>
+          <div class="end" id="end" hidden>
+            <div class="sticker" aria-hidden="true"><svg viewBox="0 0 100 100"><path d="M50 14l10.6 21.5 23.7 3.4-17.1 16.7 4 23.6L50 68.1 28.8 79.2l4-23.6L15.7 38.9l23.7-3.4z"/></svg><span id="stickerText"></span></div>
+            <div class="end-btns"><button class="pill sun" id="readAgain" type="button">Read it again</button><button class="pill" id="another" type="button">Choose another story</button></div>
+          </div>
+          <div class="pno" id="pno"></div>
+        </div>
+        <div class="leaf" id="leaf" aria-hidden="true"></div>
+      </div>
+      <button class="turn next" id="next" type="button" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button>
+    </div>
+    <nav class="dots" id="dots" aria-label="Pages"></nav>
+  </section>
+
+  <dialog id="grown" aria-labelledby="gTitle">
+    <form method="dialog" class="g-head"><h3 id="gTitle"></h3><button class="pill icon" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+    <div class="g-body">
+      <h4>What happens</h4><ul id="gWhat"></ul>
+      <h4>Afterwards</h4><ul id="gAfter"></ul>
+      <div id="gOptsBox" hidden><h4>Pages in this story</h4><div id="gOpts"></div></div>
+      <h4>For the dental team</h4>
+      <p class="g-note">A line for the notes: <span id="gLine"></span></p>
+      <button class="pill" id="gCopy" type="button">Copy the line</button> <span id="gCopied" role="status"></span>
+      <p class="g-small">This story is general information to help a child feel ready. It does not replace the advice your dental team gives you.</p>
+    </div>
+  </dialog>
+</div>
+<script>/*__THREE__*/</script>
+<script>/*__ENGINE__*/</script>
+<script>/*__STORIES__*/</script>
+<script>/*__UI__*/</script>
+</body>
+</html>
