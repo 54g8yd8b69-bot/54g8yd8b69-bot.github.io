@@ -18,7 +18,7 @@ await t('a deletion beats older edits, but not a later one', () => {
   assert.deepEqual(m.misc.map(x => x.id), ['y']); assert.ok(m.del.x);
 });
 await t('merge is the same whichever side goes first', () => {
-  const a = { misc: [{ id: 'p', text: '1', updated: 4 }], setUpdated: 9, cats: ['A'] }, b = { misc: [{ id: 'p', text: '2', updated: 7 }], setUpdated: 3, cats: ['B'] };
+  const a = { misc: [{ id: 'p', text: '1', created: 1, updated: 4 }], setUpdated: 9, cats: ['A'] }, b = { misc: [{ id: 'p', text: '2', created: 1, updated: 7 }], setUpdated: 3, cats: ['B'] };
   assert.deepEqual(merge(a, b, 100), merge(b, a, 100)); assert.deepEqual(merge(a, b).cats, ['A']);
 });
 await t('old tombstones are dropped', () => { const now = Date.now(); assert.deepEqual(merge({ del: { q: now - 100 * 864e5 } }, {}, now).del, {}); });
