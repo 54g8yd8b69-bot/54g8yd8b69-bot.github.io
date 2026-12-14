@@ -2,12 +2,12 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.workers.dev; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Task Card</title>
-<meta name="description" content="Task Card: your clinic letters and work to-do list, saved only on this device.">
+<meta name="description" content="Task Card: your clinic letters and work to-do list.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0B2E4A">
 <link rel="icon" href="/icons/icon-192.png">
@@ -126,7 +126,15 @@ select.sel{border:1px solid var(--line);border-radius:10px;background:var(--pane
 .mitem label.ck{display:grid;place-items:center;width:40px;height:40px;flex:none;cursor:pointer}
 .mitem input[type=checkbox]{width:22px;height:22px;accent-color:var(--teal);margin:0}
 .mitem .mt{flex:1;min-width:0;cursor:pointer;padding:6px 0;overflow-wrap:anywhere}
-.mitem .mt small{display:block}
+.mitem .mt small{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:2px}
+.badge.cat{background:transparent;border:1px solid var(--line);color:var(--muted);font-weight:600}
+.badge.rem{background:var(--sel);color:var(--navy)}
+.mic{font-size:.75rem;color:var(--muted)}
+.cgroup h3{font-size:.95rem;margin:6px 2px 6px;color:var(--navy);display:flex;gap:8px;align-items:baseline}
+.cgroup h3 span{font-weight:400;color:var(--muted);font-size:.85rem}
+.cgroup+.cgroup{margin-top:8px}
+.sync{font-size:.8rem}.sync.ok{color:var(--ok)}.sync.bad{color:var(--bad)}
+@media (prefers-color-scheme: dark){.badge.rem{color:#cfe9ee}.cgroup h3{color:#cfe9ee}}
 .mitem.done .mt{text-decoration:line-through;color:var(--muted)}
 .star{border:0;background:none;cursor:pointer;width:38px;height:38px;border-radius:50%;color:var(--muted);flex:none;display:grid;place-items:center}
 .star svg{width:20px;height:20px}
@@ -170,13 +178,13 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
 <header>
   <div class="hrow">
     <a class="brand" href="/" title="Back to all apps" aria-label="Task Card: back to all Notile apps"><span class="brand-dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7"/></svg></span><span>Task <em>Card</em></span></a>
-    <span class="priv" title="Saved only in this browser on this device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Only on this device</span></span>
+    <span class="priv" id="privBadge" title="Saved only in this browser on this device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="privText">Only on this device</span></span>
     <button class="iconbtn" id="setBtn" type="button" aria-label="Settings, clinic rota and backup" title="Settings, clinic rota and backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </div>
   <nav class="tabs" role="tablist" aria-label="Views">
     <button class="tab" role="tab" id="tab-dash" data-tab="dash" aria-controls="v-dash" aria-selected="true">Dashboard</button>
     <button class="tab" role="tab" id="tab-letters" data-tab="letters" aria-controls="v-letters" aria-selected="false">Letters <span class="n" id="nLetters">0</span></button>
-    <button class="tab" role="tab" id="tab-misc" data-tab="misc" aria-controls="v-misc" aria-selected="false">Misc <span class="n" id="nMisc">0</span></button>
+    <button class="tab" role="tab" id="tab-misc" data-tab="misc" aria-controls="v-misc" aria-selected="false">To-dos <span class="n" id="nMisc">0</span></button>
   </nav>
 </header>
 
@@ -191,7 +199,7 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
       <button class="stat" type="button" data-go="letters:out"><b id="sOut">0</b><span>Letters to do</span></button>
       <button class="stat" type="button" data-go="letters:over" id="statOver"><b id="sOver">0</b><span>Overdue</span></button>
       <button class="stat" type="button" data-go="letters:chk"><b id="sChk">0</b><span>With supervisor</span></button>
-      <button class="stat" type="button" data-go="misc"><b id="sMisc">0</b><span>Misc to do</span></button>
+      <button class="stat" type="button" data-go="misc"><b id="sMisc">0</b><span>To-dos</span></button>
     </div>
     <section class="card" aria-label="Week">
       <div class="wkhead"><h2 class="sp">This week</h2>
@@ -208,8 +216,8 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
       <p class="empty" id="attnEmpty">Nothing overdue or due in the next two days.</p>
     </section>
     <section class="card" aria-label="Misc" style="display:grid;gap:10px">
-      <div class="row"><h2 class="sp">Misc</h2><button class="btn ghost sm" type="button" data-go="misc">All misc</button></div>
-      <form class="madd" id="dashMiscForm" autocomplete="off"><input type="text" id="dashMiscText" placeholder="Add a to-do, e.g. book study day" aria-label="New misc to-do" maxlength="300"><button class="btn" type="submit">Add</button></form>
+      <div class="row"><h2 class="sp">To-dos</h2><button class="btn ghost sm" type="button" data-go="misc">All to-dos</button></div>
+      <form class="madd" id="dashMiscForm" autocomplete="off"><input type="text" id="dashMiscText" placeholder="Add a to-do, e.g. book study day" aria-label="New to-do" maxlength="300"><button class="btn" type="submit">Add</button></form>
       <ul class="list" id="dashMisc"></ul>
     </section>
   </div>
@@ -230,9 +238,11 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
   </div>
 
   <div id="v-misc" role="tabpanel" aria-labelledby="tab-misc" hidden style="display:grid;gap:12px">
+    <div class="filters" role="group" aria-label="Category" id="cfilters"></div>
     <section class="card" style="display:grid;gap:12px">
       <form class="madd" id="miscForm" autocomplete="off">
-        <input type="text" id="miscText" placeholder="Add a to-do, e.g. sign off logbook entry" aria-label="New misc to-do" maxlength="300">
+        <input type="text" id="miscText" placeholder="Add a to-do, e.g. sign off logbook entry" aria-label="New to-do" maxlength="300">
+        <select class="sel" id="miscCat" aria-label="Category"></select>
         <input type="date" id="miscDue" aria-label="Due date (optional)" title="Due date (optional)">
         <button class="btn" type="submit">Add</button>
       </form>
@@ -246,7 +256,7 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
     </section>
   </div>
 
-  <footer>Task Card saves only in this browser on this device. Nothing is sent to the Notile site, and other people using Notile cannot see it. Don’t enter patient names, CHI or hospital numbers: use a slot time or a short clinical reference you’ll recognise.</footer>
+  <footer id="foot">Task Card saves only in this browser on this device. Nothing is sent to the Notile site, and other people using Notile cannot see it. Don’t enter patient names, CHI or hospital numbers: use a slot time or a short clinical reference you’ll recognise.</footer>
 </main>
 
 <dialog id="ldlg" aria-labelledby="ldlgT">
@@ -282,7 +292,9 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
     <div class="dlg">
       <h2 id="mdlgT">Edit to-do</h2>
       <div class="f"><label class="lbl" for="mText">To-do</label><textarea id="mText" maxlength="300"></textarea></div>
+      <div class="f"><label class="lbl" for="mCat">Category</label><select class="sel" id="mCat"></select></div>
       <div class="f"><label class="lbl" for="mDue">Due date (optional)</label><div class="row"><input type="date" id="mDue"><button class="btn ghost sm" id="mDueX" type="button">No date</button></div></div>
+      <div class="f"><label class="lbl" for="mRem">Reminder (optional)</label><div class="row"><input type="datetime-local" id="mRem"><button class="btn ghost sm" id="mRemX" type="button">No reminder</button></div><p class="hint" id="mRemHint">Sent as a notification to devices with notifications on.</p></div>
       <p class="err" id="mErr" role="alert" hidden></p>
     </div>
     <div class="dbtns">
@@ -300,6 +312,19 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
       <div class="rota" id="rota"></div></div>
     <div class="f"><label class="lbl" for="dueDays">Letters are due this many days after the clinic</label><input type="number" id="dueDays" min="0" max="60" step="1" style="max-width:8em"></div>
     <div class="row"><button class="btn" id="setSave" type="button">Save settings</button><span class="hint" id="setMsg" role="status"></span></div>
+    <div class="f"><label class="lbl" for="cats">To-do categories</label><p class="hint">One per line. Dictated to-dos are sorted into these; anything that fits none goes to Inbox.</p><textarea id="cats" rows="6"></textarea></div>
+    <div class="row"><button class="btn" id="setSave2" type="button">Save settings</button><span class="hint" id="setMsg2" role="status"></span></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:4px 0">
+    <div class="f" id="syncBox"><span class="lbl">Dictation, sync and reminders</span>
+      <p class="hint" id="syncState"></p>
+      <div id="syncOff"><label class="lbl" for="connCode" style="font-weight:600">Connect code</label>
+        <div class="row"><input type="text" id="connCode" placeholder="Paste the connect code or link" autocomplete="off" spellcheck="false" style="flex:1 1 220px"><button class="btn" id="connGo" type="button">Connect</button></div></div>
+      <div id="syncOn" hidden style="display:grid;gap:10px">
+        <div class="row"><button class="btn ghost" id="pushOn" type="button">Turn on notifications here</button><button class="btn ghost" id="pushTest" type="button">Send a test notification</button></div>
+        <div class="row"><label for="digestAt">Morning summary at</label><input type="time" id="digestAt" style="max-width:9em"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="digestOff"> Off</label></div>
+        <div class="row"><button class="btn ghost" id="syncNow" type="button">Sync now</button><button class="btn ghost danger" id="disconnect" type="button">Disconnect this device</button></div>
+      </div>
+      <p class="hint" id="syncMsg" role="status"></p></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:4px 0">
     <div class="f"><span class="lbl">Backup</span>
       <p class="hint" id="persistMsg">The list is saved in this browser only. Keep a backup in case the browser’s data is cleared, or to move the list to another device.</p>
@@ -320,9 +345,10 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const KEY='notile:taskCard:v1',SEEN='notile:taskCard:seen',TIPKEY='notile:taskCard:iosTip';
+const KEY='notile:taskCard:v1',SEEN='notile:taskCard:seen',TIPKEY='notile:taskCard:iosTip',APIKEY='notile:taskCard:api';
 const DAYN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const DEF_ROTA={1:['B Burns Treatment'],2:['Restorative A+E'],3:['A Asuni NP clinic','A Asuni Tx clinic'],4:['Restorative A+E'],5:['G Calvert Treatment']};
+const DEF_CATS=['Clinical admin','Teaching','Research & audit','Training & CPD','Apps & projects','Personal'],INBOX='Inbox';
 const TYPES=['Clinic letter to GDP','Referral','Discharge to GDP','Patient letter','Treatment plan','Results letter','MDT / case summary'];
 const STATUS=[['todo','To do'],['drafted','Drafted / dictated'],['checking','With supervisor'],['sent','Sent']],SNAME=Object.fromEntries(STATUS);
 const DUES=[[2,'2 days'],[7,'1 week'],[14,'2 weeks'],[28,'4 weeks']];
@@ -335,6 +361,8 @@ const pad=n=>String(n).padStart(2,'0');
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const pd=s=>{const a=String(s).split('-').map(Number);return new Date(a[0],a[1]-1,a[2])};
 const okDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(pd(s));
+const okRemind=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)&&okDate(s.slice(0,10))&&+s.slice(11,13)<24&&+s.slice(14,16)<60;
+const okTime=s=>typeof s==='string'&&/^\d{2}:\d{2}$/.test(s)&&+s.slice(0,2)<24&&+s.slice(3)<60;
 const today=()=>iso(new Date());
 const addDays=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return iso(d)};
 const diff=(a,b)=>Math.round((pd(a)-pd(b))/864e5);
@@ -345,22 +373,43 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const str=(v,n)=>typeof v==='string'?v.slice(0,n||300):'';
 
 /* ------------------------------------------------------------ data */
-function blank(){return {v:1,rota:JSON.parse(JSON.stringify(DEF_ROTA)),dueDays:7,letters:[],misc:[]}}
+function blank(){return {v:1,rota:JSON.parse(JSON.stringify(DEF_ROTA)),dueDays:7,cats:DEF_CATS.slice(),digestAt:'07:45',setUpdated:0,letters:[],misc:[],del:{}}}
 function norm(o){const b=blank();if(!o||typeof o!=='object')return b;
   if(o.rota&&typeof o.rota==='object'){b.rota={};for(let d=0;d<7;d++){const a=Array.isArray(o.rota[d])?o.rota[d].map(x=>str(x,80).trim()).filter(Boolean):[];if(a.length)b.rota[d]=a}}
   if(Number.isFinite(+o.dueDays)&&+o.dueDays>=0&&+o.dueDays<=60)b.dueDays=Math.round(+o.dueDays);
+  if(Array.isArray(o.cats)){const c=[...new Set(o.cats.map(x=>str(x,40).trim()).filter(x=>x&&x!==INBOX))].slice(0,20);if(c.length)b.cats=c}
+  if(o.digestAt===''||okTime(o.digestAt))b.digestAt=o.digestAt;b.setUpdated=+o.setUpdated||0;
+  if(o.del&&typeof o.del==='object')for(const [k,v] of Object.entries(o.del))if(k.length<=40&&+v>0)b.del[k]=+v;
   if(Array.isArray(o.letters))b.letters=o.letters.filter(l=>l&&okDate(l.date)&&str(l.clinic).trim()).map(l=>({id:str(l.id,40)||uid(),date:l.date,clinic:str(l.clinic,80),type:str(l.type,80)||'Letter',ref:str(l.ref,120),
-    due:okDate(l.due)?l.due:'',status:SNAME[l.status]?l.status:'todo',note:str(l.note,600),created:+l.created||Date.now(),done:+l.done||0}));
-  if(Array.isArray(o.misc))b.misc=o.misc.filter(m=>m&&str(m.text).trim()).map(m=>({id:str(m.id,40)||uid(),text:str(m.text,300),due:okDate(m.due)?m.due:'',star:!!m.star,created:+m.created||Date.now(),done:+m.done||0}));
+    due:okDate(l.due)?l.due:'',status:SNAME[l.status]?l.status:'todo',note:str(l.note,600),created:+l.created||Date.now(),done:+l.done||0,updated:+l.updated||+l.created||0,src:l.src==='voice'?'voice':''}));
+  if(Array.isArray(o.misc))b.misc=o.misc.filter(m=>m&&str(m.text).trim()).map(m=>({id:str(m.id,40)||uid(),text:str(m.text,300),due:okDate(m.due)?m.due:'',remind:okRemind(m.remind)?m.remind:'',cat:str(m.cat,40),star:!!m.star,created:+m.created||Date.now(),done:+m.done||0,updated:+m.updated||+m.created||0,src:m.src==='voice'?'voice':''}));
   return b}
+// Same merge as the Task Card API (workers/task-card-api/src/core.js): newest version of each item wins,
+// a deletion beats older edits, settings come from whichever copy changed them last.
+function merge(a,b,now){a=norm(a);b=norm(b);now=now||Date.now();const o=a.setUpdated>b.setUpdated?a:b;
+  const m={v:1,rota:o.rota,dueDays:o.dueDays,cats:o.cats,digestAt:o.digestAt,setUpdated:Math.max(a.setUpdated,b.setUpdated),letters:[],misc:[],del:{}},cut=now-90*864e5;
+  for(const src of [a.del,b.del])for(const [k,v] of Object.entries(src))if(v>cut&&(!m.del[k]||m.del[k]<v))m.del[k]=v;
+  for(const key of ['letters','misc']){const map=new Map(),order=[];
+    for(const it of a[key].concat(b[key])){const p=map.get(it.id);if(!p){map.set(it.id,it);order.push(it.id)}else if(it.updated>=p.updated)map.set(it.id,it)}
+    m[key]=order.map(id=>map.get(id)).filter(it=>!(m.del[it.id]>=it.updated))}
+  return m}
 function load(){try{const raw=localStorage.getItem(KEY);if(raw)return norm(JSON.parse(raw))}catch(e){}return blank()}
 let D=load(),storageOK=true;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(D));storageOK=true;askPersist();return true}
+// remember what each item looked like, so a save can stamp what changed (for merging with other devices)
+const setKey=d=>JSON.stringify([d.rota,d.dueDays,d.cats,d.digestAt]);
+function snapOf(d){const m=new Map();for(const x of d.letters.concat(d.misc)){const {updated,...r}=x;m.set(x.id,JSON.stringify(r))}return {m,s:setKey(d)}}
+let SNAP=snapOf(D);
+function stamp(){const now=Date.now(),cur=new Set();
+  for(const x of D.letters.concat(D.misc)){cur.add(x.id);const {updated,...r}=x;if(SNAP.m.get(x.id)!==JSON.stringify(r))x.updated=now}
+  for(const id of SNAP.m.keys())if(!cur.has(id))D.del[id]=now;
+  if(setKey(D)!==SNAP.s)D.setUpdated=now;SNAP=snapOf(D)}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(D));storageOK=true;return true}
   catch(e){storageOK=false;toast('Could not save on this device. The browser may be blocking storage.');return false}}
+function save(){stamp();const ok=store();if(ok){askPersist();syncSoon()}return ok}
 try{localStorage.setItem(SEEN,'1')}catch(e){storageOK=false}
 let persistAsked=false;
 function askPersist(){if(persistAsked||!(navigator.storage&&navigator.storage.persist))return;persistAsked=true;navigator.storage.persist().catch(()=>{})}
-addEventListener('storage',e=>{if(e.key===KEY){D=load();render()}});
+addEventListener('storage',e=>{if(e.key===KEY){D=load();SNAP=snapOf(D);render()}});
 
 /* ------------------------------------------------------------ helpers */
 const clinicsOn=s=>D.rota[pd(s).getDay()]||[];
@@ -376,13 +425,16 @@ function miscDue(m){if(!m.due||m.done)return '';const n=diff(m.due,today());cons
   const t=n<0?`Overdue ${plural(-n,'day')}`:n===0?'Due today':n===1?'Due tomorrow':'Due '+fmt(m.due,{day:'numeric',month:'short'});return `<span class="badge ${c}">${t}</span>`}
 const byDue=(a,b)=>(a.due||'9999')<(b.due||'9999')?-1:(a.due||'9999')>(b.due||'9999')?1:a.created-b.created;
 const miscOpen=()=>D.misc.filter(m=>!m.done).sort((a,b)=>(b.star-a.star)||byDue(a,b));
+const catOf=m=>m.cat&&D.cats.includes(m.cat)?m.cat:INBOX;
+const catList=()=>D.cats.concat(INBOX);
+const remTxt=r=>`⏰ ${fmt(r.slice(0,10),{weekday:'short',day:'numeric',month:'short'})} ${r.slice(11)}`;
 
 let toastT=null,undoFn=null;
 function toast(msg,undo){$('toastMsg').textContent=msg;undoFn=undo||null;$('toastUndo').hidden=!undo;const t=$('toast');t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>{t.classList.remove('show');undoFn=null},undo?6000:2600)}
 $('toastUndo').addEventListener('click',()=>{const f=undoFn;undoFn=null;$('toast').classList.remove('show');if(f){f();save();render()}});
 
 /* ------------------------------------------------------------ view state */
-const S={tab:'dash',lf:'out',clinic:'',date:'',wk:monday(today())};
+const S={tab:'dash',lf:'out',clinic:'',date:'',cat:'',wk:monday(today())};
 function setTab(t,push){if(!['dash','letters','misc'].includes(t))t='dash';S.tab=t;
   ['dash','letters','misc'].forEach(k=>{$('v-'+k).hidden=k!==t;$('tab-'+k).setAttribute('aria-selected',String(k===t))});
   if(push!==false){try{history.replaceState(null,'',t==='dash'?location.pathname:'#'+t)}catch(e){}}
@@ -398,8 +450,9 @@ function letterItem(l,showClinic){const di=dueInfo(l);
     <button class="edit" type="button" data-edit="${esc(l.id)}" aria-label="Edit ${esc(l.type)}${l.ref?', '+esc(l.ref):''}">Edit</button>
     ${l.note?`<div class="note">${esc(l.note)}</div>`:''}
     <div class="st" role="group" aria-label="Status">${STATUS.map(([k,n])=>`<button type="button" class="${k}" data-st="${esc(l.id)}|${k}" aria-pressed="${l.status===k}">${n}</button>`).join('')}</div></li>`}
-function miscItem(m){return `<li class="mitem${m.done?' done':''}" data-mid="${esc(m.id)}"><label class="ck"><input type="checkbox" data-mtog="${esc(m.id)}"${m.done?' checked':''} aria-label="Done: ${esc(m.text)}"></label>
-  <div class="mt" data-medit="${esc(m.id)}" role="button" tabindex="0" aria-label="Edit: ${esc(m.text)}">${esc(m.text)}${miscDue(m)?`<small>${miscDue(m)}</small>`:''}</div>
+function miscItem(m,showCat){const meta=[showCat?`<span class="badge cat">${esc(catOf(m))}</span>`:'',miscDue(m),m.remind&&!m.done?`<span class="badge rem">${esc(remTxt(m.remind))}</span>`:'',m.src==='voice'?'<span class="mic" title="Dictated">🎤</span>':''].filter(Boolean).join('');
+  return `<li class="mitem${m.done?' done':''}" data-mid="${esc(m.id)}"><label class="ck"><input type="checkbox" data-mtog="${esc(m.id)}"${m.done?' checked':''} aria-label="Done: ${esc(m.text)}"></label>
+  <div class="mt" data-medit="${esc(m.id)}" role="button" tabindex="0" aria-label="Edit: ${esc(m.text)}">${esc(m.text)}${meta?`<small>${meta}</small>`:''}</div>
   ${m.done?'':`<button class="star" type="button" data-mstar="${esc(m.id)}" aria-pressed="${m.star}" aria-label="Priority"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>`}</li>`}
 
 function renderDash(){const t=today(),cl=clinicsOn(t);
@@ -419,7 +472,7 @@ function renderDash(){const t=today(),cl=clinicsOn(t);
   // attention: overdue or due within 2 days
   const at=out.filter(l=>l.due&&diff(l.due,t)<=2).sort(byDue).slice(0,8);
   $('attn').innerHTML=at.map(l=>letterItem(l,true)).join('');$('attnEmpty').hidden=at.length>0;
-  const mo=miscOpen();$('dashMisc').innerHTML=mo.slice(0,5).map(miscItem).join('')+(mo.length>5?`<li class="hint">and ${mo.length-5} more</li>`:'');
+  const mo=miscOpen();$('dashMisc').innerHTML=mo.slice(0,5).map(m=>miscItem(m,true)).join('')+(mo.length>5?`<li class="hint">and ${mo.length-5} more</li>`:'');
 }
 function letterMatch(l){
   if(S.lf==='out'&&!isOut(l))return false;if(S.lf==='over'&&!isOver(l))return false;
@@ -439,9 +492,15 @@ function renderLetters(){const out=D.letters.filter(isOut);
   $('groups').innerHTML=keys.map(k=>{const [d,c]=[k.slice(0,10),k.slice(11)],ls=g.get(k).sort((a,b)=>S.lf==='sent'?(b.done-a.done):byDue(a,b)),n=ls.filter(isOut).length;
     return `<div class="group"><div class="gh"><h3>${esc(fmt(d))} <span>· ${esc(c)}</span></h3><span class="cnt${n?'':' zero'}">${n?n+' to do':'none to do'}</span><span class="sp"></span><button class="btn ghost sm" type="button" data-add="${esc(d)}|${esc(c)}">+ Letter</button></div>
       ${ls.length?`<ul class="list">${ls.map(l=>letterItem(l,false)).join('')}</ul>`:''}</div>`}).join('')}
-function renderMisc(){const o=miscOpen(),d=D.misc.filter(m=>m.done).sort((a,b)=>b.done-a.done);
-  $('miscList').innerHTML=o.map(miscItem).join('');$('miscEmpty').hidden=o.length>0;
-  $('miscDoneBox').hidden=!d.length;$('miscDoneN').textContent=d.length;$('miscDone').innerHTML=d.map(miscItem).join('')}
+function renderMisc(){const all=miscOpen(),cats=catList();if(S.cat&&!cats.includes(S.cat))S.cat='';
+  const cnt=c=>all.filter(m=>catOf(m)===c).length;
+  $('cfilters').innerHTML=`<button type="button" class="fchip" data-cf="" aria-pressed="${!S.cat}">All<span class="k"> ${all.length}</span></button>`+cats.filter(c=>cnt(c)||S.cat===c).map(c=>`<button type="button" class="fchip" data-cf="${esc(c)}" aria-pressed="${S.cat===c}">${esc(c)}<span class="k"> ${cnt(c)}</span></button>`).join('');
+  const sel=$('miscCat'),keep=sel.value;sel.innerHTML=cats.map(c=>`<option${c===(S.cat||keep||INBOX)?' selected':''}>${esc(c)}</option>`).join('');
+  const o=S.cat?all.filter(m=>catOf(m)===S.cat):all,d=D.misc.filter(m=>m.done&&(!S.cat||catOf(m)===S.cat)).sort((a,b)=>b.done-a.done);
+  if(S.cat)$('miscList').innerHTML=o.map(m=>miscItem(m,false)).join('');
+  else $('miscList').innerHTML=cats.filter(c=>cnt(c)).map(c=>`<li class="cgroup"><h3>${esc(c)} <span>${cnt(c)}</span></h3><ul class="list">${all.filter(m=>catOf(m)===c).map(m=>miscItem(m,false)).join('')}</ul></li>`).join('');
+  $('miscEmpty').hidden=o.length>0;
+  $('miscDoneBox').hidden=!d.length;$('miscDoneN').textContent=d.length;$('miscDone').innerHTML=d.map(m=>miscItem(m,true)).join('')}
 function render(){const out=D.letters.filter(isOut),ov=out.some(isOver);
   $('nLetters').textContent=out.length;$('nLetters').classList.toggle('bad',ov);$('nMisc').textContent=D.misc.filter(m=>!m.done).length;
   if(S.tab==='dash')renderDash();else if(S.tab==='letters')renderLetters();else renderMisc()}
@@ -456,6 +515,7 @@ document.addEventListener('click',e=>{
   const ad=e.target.closest('[data-add]');if(ad){const s=ad.dataset.add,i=s.indexOf('|');openLetter(null,s.slice(0,i),s.slice(i+1));return}
   const day=e.target.closest('[data-day]');if(day){S.date=day.dataset.day;S.clinic='';S.lf='out';setTab('letters');return}
   const lf=e.target.closest('[data-lf]');if(lf){S.lf=lf.dataset.lf;render();return}
+  const cf=e.target.closest('[data-cf]');if(cf){S.cat=cf.dataset.cf;$('miscCat').value=S.cat||INBOX;render();return}
   if(e.target.closest('#dateX')){S.date='';render();return}
   const ms=e.target.closest('[data-mstar]');if(ms){const m=D.misc.find(x=>x.id===ms.dataset.mstar);if(m){m.star=!m.star;save();render()}return}
   const me=e.target.closest('[data-medit]');if(me){openMisc(D.misc.find(x=>x.id===me.dataset.medit));return}
@@ -474,10 +534,10 @@ $('copyList').addEventListener('click',async()=>{const out=D.letters.filter(isOu
   try{await navigator.clipboard.writeText(txt.trim());toast('List copied')}catch(e){toast('Could not copy on this device')}});
 
 /* ------------------------------------------------------------ misc add */
-function addMisc(text,due,errEl){text=(text||'').trim();if(!text)return false;
+function addMisc(text,due,errEl,cat){text=(text||'').trim();if(!text)return false;
   if(IDRX.test(text)){if(errEl){errEl.textContent=IDMSG;errEl.hidden=false}else toast(IDMSG);return false}
-  if(errEl)errEl.hidden=true;D.misc.push({id:uid(),text:text.slice(0,300),due:okDate(due)?due:'',star:false,created:Date.now(),done:0});save();render();return true}
-$('miscForm').addEventListener('submit',e=>{e.preventDefault();if(addMisc($('miscText').value,$('miscDue').value,$('miscErr'))){$('miscText').value='';$('miscDue').value='';$('miscText').focus()}});
+  if(errEl)errEl.hidden=true;D.misc.push({id:uid(),text:text.slice(0,300),due:okDate(due)?due:'',remind:'',cat:catList().includes(cat)&&cat!==INBOX?cat:'',star:false,created:Date.now(),done:0,updated:0,src:''});save();render();return true}
+$('miscForm').addEventListener('submit',e=>{e.preventDefault();if(addMisc($('miscText').value,$('miscDue').value,$('miscErr'),$('miscCat').value)){$('miscText').value='';$('miscDue').value='';$('miscText').focus()}});
 $('dashMiscForm').addEventListener('submit',e=>{e.preventDefault();if(addMisc($('dashMiscText').value,'')){$('dashMiscText').value='';$('dashMiscText').focus()}});
 $('miscClear').addEventListener('click',()=>{const gone=D.misc.filter(m=>m.done);if(!gone.length)return;D.misc=D.misc.filter(m=>!m.done);save();render();toast(`Cleared ${plural(gone.length,'item')}`,()=>{D.misc=D.misc.concat(gone)})});
 
@@ -515,7 +575,7 @@ function saveLetter(again){const err=m=>{$('fErr').textContent=m;$('fErr').hidde
   if(!okDate(d))return err('Choose the clinic date.');if(!clinic)return err('Choose the clinic.');if(!type)return err('Choose the letter type.');
   if(IDRX.test(ref)||IDRX.test(note))return err(IDMSG);
   if(L.id){const l=D.letters.find(x=>x.id===L.id);if(l){const wasSent=l.status==='sent';Object.assign(l,{date:d,clinic,type,ref,note,due:okDate(due)?due:'',status:L.status});l.done=L.status==='sent'?(wasSent&&l.done?l.done:Date.now()):0}}
-  else D.letters.push({id:uid(),date:d,clinic:clinic.slice(0,80),type:type.slice(0,80),ref:ref.slice(0,120),note:note.slice(0,600),due:okDate(due)?due:'',status:'todo',created:Date.now(),done:0});
+  else D.letters.push({id:uid(),date:d,clinic:clinic.slice(0,80),type:type.slice(0,80),ref:ref.slice(0,120),note:note.slice(0,600),due:okDate(due)?due:'',status:'todo',created:Date.now(),done:0,updated:0,src:''});
   if(!save())return false;render();
   if(again){toast(`Added: ${type}`);$('fRef').value='';$('fNote').value='';$('fErr').hidden=true;$('fRef').focus();return true}
   $('ldlg').close();toast(L.id?'Letter updated':`Added: ${type} · ${clinic}`);return true}
@@ -526,24 +586,30 @@ $('fDel').addEventListener('click',()=>{const i=D.letters.findIndex(x=>x.id===L.
 
 /* ------------------------------------------------------------ misc dialog */
 let MID=null;
-function openMisc(m){if(!m)return;MID=m.id;$('mText').value=m.text;$('mDue').value=m.due||'';$('mErr').hidden=true;$('mdlg').showModal();$('mText').focus()}
+function openMisc(m){if(!m)return;MID=m.id;$('mText').value=m.text;$('mDue').value=m.due||'';$('mRem').value=m.remind||'';$('mCat').innerHTML=catList().map(c=>`<option${c===catOf(m)?' selected':''}>${esc(c)}</option>`).join('');$('mRemHint').textContent=API?'Sent as a notification to devices with notifications on.':'Reminders need Task Card connected (Settings → Dictation, sync and reminders).';$('mErr').hidden=true;$('mdlg').showModal();$('mText').focus()}
 $('mform').addEventListener('submit',e=>{e.preventDefault();const m=D.misc.find(x=>x.id===MID);if(!m)return $('mdlg').close();const t=$('mText').value.trim();
   if(!t){$('mErr').textContent='Write the to-do, or delete it.';$('mErr').hidden=false;return}if(IDRX.test(t)){$('mErr').textContent=IDMSG;$('mErr').hidden=false;return}
-  m.text=t.slice(0,300);m.due=okDate($('mDue').value)?$('mDue').value:'';save();$('mdlg').close();render()});
+  m.text=t.slice(0,300);m.due=okDate($('mDue').value)?$('mDue').value:'';m.remind=okRemind($('mRem').value.slice(0,16))?$('mRem').value.slice(0,16):'';const c=$('mCat').value;m.cat=c!==INBOX&&D.cats.includes(c)?c:'';save();$('mdlg').close();render()});
 $('mDueX').addEventListener('click',()=>{$('mDue').value=''});
+$('mRemX').addEventListener('click',()=>{$('mRem').value=''});
 $('mCancel').addEventListener('click',()=>$('mdlg').close());
 $('mDel').addEventListener('click',()=>{const i=D.misc.findIndex(x=>x.id===MID);if(i<0)return;const [gone]=D.misc.splice(i,1);save();$('mdlg').close();render();toast('To-do deleted',()=>{D.misc.splice(i,0,gone)})});
 
 /* ------------------------------------------------------------ settings, backup */
 function openSettings(){$('rota').innerHTML=[1,2,3,4,5,6,0].map(d=>`<label for="rota${d}">${DAYN[d]}</label><textarea id="rota${d}" data-rd="${d}" rows="${Math.max(1,(D.rota[d]||[]).length)}" placeholder="${d===0||d===6?'No clinic':''}">${esc((D.rota[d]||[]).join('\n'))}</textarea>`).join('');
-  $('dueDays').value=D.dueDays;$('setMsg').textContent='';$('bkMsg').textContent='';$('bkText').value='';armErase(false);
+  $('dueDays').value=D.dueDays;$('cats').value=D.cats.join('\n');$('setMsg2').textContent='';$('syncMsg').textContent='';$('digestAt').value=D.digestAt||'07:45';$('digestOff').checked=!D.digestAt;drawSync();$('setMsg').textContent='';$('bkMsg').textContent='';$('bkText').value='';armErase(false);
   if(navigator.storage&&navigator.storage.persisted)navigator.storage.persisted().then(p=>{if(p)$('persistMsg').textContent='The list is saved in this browser only, and the browser has agreed not to clear it automatically. Keep a backup anyway, or to move the list to another device.'}).catch(()=>{});
   $('sdlg').showModal()}
 $('setBtn').addEventListener('click',openSettings);
 $('setClose').addEventListener('click',()=>$('sdlg').close());
 $('setSave').addEventListener('click',()=>{const r={};document.querySelectorAll('[data-rd]').forEach(t=>{const a=t.value.split('\n').map(x=>x.trim().slice(0,80)).filter(Boolean);if(a.length)r[t.dataset.rd]=a});
-  const dd=Math.round(+$('dueDays').value);D.rota=r;if(Number.isFinite(dd)&&dd>=0&&dd<=60)D.dueDays=dd;if(save()){$('setMsg').textContent='Saved';render()}});
-function backupText(){return JSON.stringify(Object.assign({app:'Task Card',saved:new Date().toISOString()},D),null,1)}
+  const dd=Math.round(+$('dueDays').value);D.rota=r;if(Number.isFinite(dd)&&dd>=0&&dd<=60)D.dueDays=dd;
+  const c=[...new Set($('cats').value.split('\n').map(x=>x.trim().slice(0,40)).filter(x=>x&&x!==INBOX))].slice(0,20);if(c.length)D.cats=c;
+  if(save()){$('setMsg').textContent='Saved';$('setMsg2').textContent='Saved';render()}});
+$('setSave2').addEventListener('click',()=>$('setSave').click());
+$('digestAt').addEventListener('change',()=>{if(okTime($('digestAt').value)){D.digestAt=$('digestAt').value;$('digestOff').checked=false;save();$('syncMsg').textContent='Morning summary at '+D.digestAt+'.'}});
+$('digestOff').addEventListener('change',()=>{D.digestAt=$('digestOff').checked?'':(okTime($('digestAt').value)?$('digestAt').value:'07:45');save();$('syncMsg').textContent=D.digestAt?'Morning summary at '+D.digestAt+'.':'Morning summary off.'});
+function backupText(){const o=Object.assign({app:'Task Card',saved:new Date().toISOString()},D);delete o.del;return JSON.stringify(o,null,1)}
 $('bkDown').addEventListener('click',()=>{const b=new Blob([backupText()],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`task-card-backup-${today()}.json`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);$('bkMsg').textContent='Backup downloaded.'});
 $('bkCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(backupText());$('bkMsg').textContent='Backup copied. Paste it somewhere safe, such as a note to yourself.'}catch(e){$('bkText').value=backupText();$('bkText').select();$('bkMsg').textContent='Could not copy by itself: the backup is in the box above, selected.'}});
 $('bkFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;if(f.size>2e6){$('bkMsg').textContent='That file is too large to be a Task Card backup.';return}
@@ -559,17 +625,65 @@ let eraseArmed=false;
 function armErase(on){eraseArmed=on;$('eraseAll').textContent=on?'Tap again to erase everything':'Erase everything'}
 $('eraseAll').addEventListener('click',()=>{if(!eraseArmed)return armErase(true);armErase(false);const prev=D;D=blank();D.rota=prev.rota;D.dueDays=prev.dueDays;save();render();$('sdlg').close();toast('Everything erased',()=>{D=prev})});
 
+/* ------------------------------------------------------------ sync with the Task Card API (dictation, other devices, reminders) */
+// Connected devices keep the list here as before and also merge it with the copy on the Task Card API, so the
+// Action Button dictation, the phone and the Mac all show the same list. Not connected = this device only, as before.
+function loadApi(){try{const a=JSON.parse(localStorage.getItem(APIKEY)||'null');if(a&&/^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(a.u)&&typeof a.t==='string'&&a.t.length>=16)return a}catch(e){}return null}
+let API=loadApi(),syncing=false,again=false,syncT=null,lastSync=0,syncState='';
+function parseCode(s){s=String(s||'').trim();const i=s.indexOf('connect=');if(i>=0)s=s.slice(i+8);s=s.replace(/[\s#&].*$/,'');
+  try{const o=JSON.parse(atob(s.replace(/-/g,'+').replace(/_/g,'/')));if(o&&/^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(o.u)&&typeof o.t==='string'&&o.t.length>=16)return {u:o.u,t:o.t}}catch(e){}return null}
+async function api(path,body,method){const r=await fetch(API.u+path,{method:method||(body?'POST':'GET'),headers:Object.assign({Authorization:'Bearer '+API.t},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  if(r.status===401){setSyncState('bad','The connect code is no longer valid. Disconnect and connect again.');throw new Error('auth')}
+  if(!r.ok)throw new Error('http '+r.status);return r.json()}
+function syncSoon(){if(!API)return;clearTimeout(syncT);syncT=setTimeout(sync,700)}
+async function sync(){if(!API)return;if(syncing){again=true;return}syncing=true;
+  try{const before=new Set(D.letters.concat(D.misc).map(x=>x.id));const sent=JSON.stringify(D);
+    const j=await api('/sync',{data:JSON.parse(sent)});
+    stamp();D=merge(j.data,D);SNAP=snapOf(D);store();lastSync=Date.now();setSyncState('ok','');
+    const fresh=D.letters.concat(D.misc).filter(x=>!before.has(x.id)&&x.src==='voice');
+    render();if(fresh.length)toast(fresh.length===1?'Dictated: '+(fresh[0].text||fresh[0].type):`${fresh.length} dictated tasks added`);
+  }catch(e){if(e.message!=='auth')setSyncState('off','Couldn’t reach the server. Changes are kept here and will sync when you’re back online.')}
+  finally{syncing=false;if(again){again=false;syncSoon()}}}
+function setSyncState(c,msg){syncState=c;drawHead();if(msg&&$('sdlg').open)$('syncMsg').textContent=msg}
+function drawHead(){const on=!!API;$('privText').textContent=on?(syncState==='bad'?'Sync stopped':syncState==='off'?'Offline':'Synced'):'Only on this device';
+  $('privBadge').title=on?'Kept on this device and synced with your Task Card server, so your other devices and dictation share it':'Saved only in this browser on this device';
+  $('foot').textContent=on?'Task Card is kept on this device and synced with your own Task Card server (Cloudflare), which also files dictated tasks and sends reminders. Other people using Notile cannot see it. Don’t enter or dictate patient names, CHI or hospital numbers: use initials, a slot time or a short clinical reference.':'Task Card saves only in this browser on this device. Nothing is sent to the Notile site, and other people using Notile cannot see it. Don’t enter patient names, CHI or hospital numbers: use a slot time or a short clinical reference you’ll recognise.'}
+function drawSync(){$('syncOff').hidden=!!API;$('syncOn').hidden=!API;
+  $('syncState').textContent=API?`Connected${lastSync?', last synced '+new Date(lastSync).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):''}. Tasks dictated with the Action Button appear here.`:'Not connected: the list stays on this device only. Paste the connect code to share the list with dictation and your other devices, and to get reminders.';
+  const pushOK='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+  $('pushOn').disabled=!pushOK;if(!pushOK)$('pushOn').title='On iPhone, open Task Card from its Home Screen icon to turn on notifications';
+  if(pushOK&&Notification.permission==='granted')navigator.serviceWorker.getRegistration('/').then(r=>r&&r.pushManager.getSubscription()).then(s=>{$('pushOn').textContent=s?'Notifications on ✓':'Turn on notifications here'}).catch(()=>{})}
+function connect(code){const a=parseCode(code);if(!a)return false;API=a;try{localStorage.setItem(APIKEY,JSON.stringify(a))}catch(e){}syncState='';drawHead();sync();return true}
+$('connGo').addEventListener('click',()=>{if(connect($('connCode').value)){$('connCode').value='';drawSync();$('syncMsg').textContent='Connected. Your list is merged with the server copy.'}else $('syncMsg').textContent='That isn’t a Task Card connect code.'});
+$('disconnect').addEventListener('click',()=>{const was=API;API=null;try{localStorage.removeItem(APIKEY)}catch(e){}drawHead();drawSync();$('syncMsg').textContent='Disconnected. The list stays on this device.';
+  // stop this device's notifications too
+  (async()=>{try{const r=await navigator.serviceWorker.getRegistration('/'),s=r&&await r.pushManager.getSubscription();if(s){await fetch(was.u+'/subscribe',{method:'DELETE',headers:{Authorization:'Bearer '+was.t,'Content-Type':'application/json'},body:JSON.stringify({endpoint:s.endpoint})}).catch(()=>{});await s.unsubscribe()}}catch(e){}})()});
+$('syncNow').addEventListener('click',async()=>{$('syncMsg').textContent='Syncing…';await sync();drawSync();if(syncState==='ok')$('syncMsg').textContent='Up to date.'});
+const unb64=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+$('pushOn').addEventListener('click',async()=>{const msg=t=>$('syncMsg').textContent=t;
+  try{if(ios&&!standalone)return msg('On iPhone, notifications only work in the Home Screen app: open Task Card from its Home Screen icon and turn them on there.');
+    const p=await Notification.requestPermission();if(p!=='granted')return msg('Notifications are blocked for Task Card. Allow them in Settings → Notifications.');
+    const reg=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
+    const {key}=await api('/vapid');let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:unb64(key)});
+    await api('/subscribe',{sub:sub.toJSON(),label:(ios?'iPhone':navigator.platform||'device')+(standalone?' app':'')});
+    msg('Notifications are on for this device.');drawSync()}catch(e){if(e.message!=='auth')msg('Couldn’t turn on notifications: '+(e.message||e))}});
+$('pushTest').addEventListener('click',async()=>{try{const r=await api('/test-push',{});$('syncMsg').textContent=r.devices?`Sent to ${plural(r.sent,'device')}.`:'No device has notifications on yet. Tap “Turn on notifications here” first.'}catch(e){if(e.message!=='auth')$('syncMsg').textContent='Couldn’t reach the server.'}});
+
 /* ------------------------------------------------------------ start */
 const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),standalone=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
 let tipSeen=false;try{tipSeen=!!localStorage.getItem(TIPKEY)}catch(e){}
 $('iosTip').hidden=!(ios&&!standalone&&!tipSeen);
 $('iosTipX').addEventListener('click',()=>{$('iosTip').hidden=true;try{localStorage.setItem(TIPKEY,'1')}catch(e){}});
 if(!storageOK)toast('This browser is blocking storage, so nothing will be kept. Try a normal (not private) window.',8000);
-setTab((location.hash||'').slice(1),false);
+if(/^#connect=/.test(location.hash)){const ok=connect(location.hash);try{history.replaceState(null,'',location.pathname)}catch(e){}toast(ok?'Connected: your list now syncs, and dictated tasks appear here':'That connect link isn’t valid')}
+setTab((location.hash||'').slice(1),false);drawHead();if(API)sync();
+setInterval(()=>{if(API&&!document.hidden)sync()},60000);
+addEventListener('hashchange',()=>{if(/^#connect=/.test(location.hash)){const ok=connect(location.hash);try{history.replaceState(null,'',location.pathname)}catch(e){}toast(ok?'Connected: your list now syncs, and dictated tasks appear here':'That connect link isn’t valid')}});
 // keep "today" right if the page is left open overnight
 let lastDay=today();setInterval(()=>{if(today()!==lastDay){lastDay=today();S.wk=monday(lastDay);render()}},60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&today()!==lastDay){lastDay=today();S.wk=monday(lastDay);render()}});
-window.taskCard={data:()=>JSON.parse(JSON.stringify(D))};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(API)sync();if(today()!==lastDay){lastDay=today();S.wk=monday(lastDay);render()}});
+window.taskCard={data:()=>JSON.parse(JSON.stringify(D)),sync:()=>sync(),merge};
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 })();
 </script>

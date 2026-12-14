@@ -1,5 +1,5 @@
 /* Notile service worker: network first, so updates show straight away; the last good copy is used when offline. */
-const CACHE='notile-v109'; // only old notile-vN caches are cleared on update; other caches (Dictate's speech model) are left alone
+const CACHE='notile-v110'; // only old notile-vN caches are cleared on update; other caches (Dictate's speech model) are left alone
 const PRECACHE=['/','/notile/','/notile/chart/','/dictate/','/snip-card/','/task-card/','/backup/','/photo-card/','/photo-card/vendor/jsQR-1.4.0.js','/photo-card/vendor/qrcode-generator-1.4.4.js','/set-app/','/set-app/list.html','/chrome-card/','/ortho-card/','/dentalaudit/','/smile-card/','/visual-consent/','/story-card/','/wax-card/','/tray-card/','/scan-card/','/scan-card/model/','/scan-card/analysis/','/scan-card/splint/','/scan-card/compare/','/scan-card/prep/','/scan-card/survey/','/scan-card/shell/','/scan-card/articulator/','/scan-card/obturator/','/scan-card/cbct/','/trauma-card/','/letter-card/','/implantref/','/guide-card/','/implantref/data/catalogue-data.js','/implantref/data/evidence-data.js','/implantref/data/gtin-data.js','/implantref/data/supplement-data.js','/implantref/data/pictures-data.js','/implantref/src/scan.js','/implantref/src/vendor/zxing-0.21.3.min.js',
   '/fonts/fonts.css','/set-app/vendor/qrcode-generator-1.4.4.js','/manifest.webmanifest','/icons/icon-192.png'];
 const ok=r=>r&&r.ok&&r.type==='basic'&&!r.redirected;
@@ -18,3 +18,8 @@ self.addEventListener('fetch',e=>{const req=e.request,url=new URL(req.url);
   const net=req.mode==='navigate'?fetch(key,{cache:'no-cache',credentials:'same-origin',redirect:'manual',headers:{Accept:'text/html'}}).then(r=>r.type==='opaqueredirect'||r.status===401||r.status===403?fetch(req):r):fetch(new Request(req,{cache:'no-cache'}));
   e.respondWith(net.then(r=>{if(ok(r)){const copy=r.clone();caches.open(CACHE).then(c=>c.put(key,copy))}return r})
     .catch(()=>caches.match(key).then(m=>m||(req.mode==='navigate'?caches.match(url.origin+'/'):undefined)).then(m=>m||Response.error())))});
+// Task Card reminders and morning summary (web push from the Task Card API): show them, and open Task Card when tapped
+self.addEventListener('push',e=>{let m={};try{m=e.data?e.data.json():{}}catch(x){m={title:'Task Card',body:e.data?e.data.text():''}}
+  e.waitUntil(self.registration.showNotification(m.title||'Task Card',{body:m.body||'',tag:m.tag||undefined,icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',data:{url:m.url||'/task-card/'}}))});
+self.addEventListener('notificationclick',e=>{e.notification.close();const url=new URL((e.notification.data&&e.notification.data.url)||'/task-card/',self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{for(const c of cs){if(c.url.startsWith(self.location.origin+'/task-card/')&&'focus' in c)return c.navigate(url).then(w=>(w||c).focus()).catch(()=>c.focus())}return self.clients.openWindow(url)}))});
