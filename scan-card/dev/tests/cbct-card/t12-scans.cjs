@@ -19,7 +19,7 @@ const fs = require('fs');
 
   // ── before a CBCT is open
   const order = await page.evaluate(() => APP.shell.steps.map((s) => s.id).join());
-  ok(/^load,view,d3,pano,scans,/.test(order) && /,tooth,replica,canal$/.test(order), `“Intraoral scans” is a step of its own, after the panoramic (${order})`);
+  ok(/^load,view,d3,bone,pano,scans,/.test(order) && /,tooth,replica,canal$/.test(order), `“Intraoral scans” is a step of its own, after the panoramic (${order})`);
   await page.evaluate(() => APP.shell.goto('scans')); await settle(); let s = await st();
   ok(/Open the CBCT first/.test(s.lead) && s.dis === 'sOpen,sAuto,sPts,sFine,sStl,sRemove' && s.barHidden && !s.demoBtn, 'with no CBCT open the step says to open it first, and nothing can be pressed');
 
@@ -121,7 +121,8 @@ const fs = require('fs');
   const back = await p2.evaluate(() => ({ M: APP.S.io.lower.matrix.toArray(), how: APP.S.io.lower.how, status: document.getElementById('status').textContent, ok: APP.S.io.lower.ok }));
   ok(back.M.every((v, i) => Math.abs(v - M1[i]) < 1e-9) && back.how === 'auto' && back.ok && /put back where it was lined up/.test(back.status), `a fresh page with the same CBCT and the saved case: the same file goes straight back where it was (“${back.status}”)`);
   // a new CBCT: the scan stays, where it was put does not
-  await p2.evaluate(() => APP.shell.goto('load')); await p2.click('#lDemo'); await p2.waitForFunction(() => APP.S.loads === 2, null, { timeout: 120000 }); await b.idle(); await p2.evaluate(() => APP.shell.goto('scans')); await p2.waitForTimeout(300);
+  await p2.evaluate(() => APP.shell.goto('load')); await p2.click('#lDemo'); await p2.waitForSelector('#askDlg[open]');   // (asked first: the line-up would go)
+  ok(await p2.evaluate(() => [...document.querySelectorAll('#askDlg li')].length > 0), 'opening another CBCT asks first, listing the work on this one'); await p2.click('#askDlg [data-a=yes]'); await p2.waitForFunction(() => APP.S.loads === 2, null, { timeout: 120000 }); await b.idle(); await p2.evaluate(() => APP.shell.goto('scans')); await p2.waitForTimeout(300);
   const again = await p2.evaluate(() => ({ lined: !!APP.S.io.lower.matrix, loaded: !!APP.S.io.lower, bar: document.getElementById('cbScans').hidden, out: document.getElementById('sOut').innerText, vis: APP.S.io.lower.obj.visible }));
   ok(again.loaded && !again.lined && again.bar && /not lined up/.test(again.out) && !again.vis, 'when another CBCT is opened the scan stays loaded but is no longer lined up');
   // matching points on a scan that is not lined up yet: it stands in the 3D view as an arch, to be tapped

@@ -57,7 +57,7 @@ let D;
   // copied as text
   await page.selectOption('#cFdi', '45'); await page.waitForTimeout(250); await page.click('#cCopy'); await page.waitForTimeout(300);
   const clip = await page.evaluate(async () => { try { return await navigator.clipboard.readText(); } catch (e) { const b = document.querySelector('#cCopyBox'); return b ? b.value : ''; } });
-  ok(/tooth 45/.test(clip) && /working length [\d.]+ mm/.test(clip) && /apex locator/.test(clip), `“Copy measurements” gives text for the notes: “${clip.split('\n')[1] || clip}”`);
+  ok(/CBCT, LR5:/.test(clip) && /working length [\d.]+ mm/.test(clip) && /apex locator/.test(clip), `“Copy measurements” gives text for the notes: “${clip.split('\n')[1] || clip}”`);
   // kept in a saved case
   await page.click('#cbTool button[data-v="cref"]'); [x, y] = await screenOf(page, 'co', refP); await page.mouse.click(x, y); await page.waitForTimeout(300);
   const kept = await page.evaluate(() => { const cc = new APP.N.DentalCase(); APP.extendCase(cc); window.__c = cc; return cc.data.cbct.canal; }), total1 = (await meas())[0].total;

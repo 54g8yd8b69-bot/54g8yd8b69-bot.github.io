@@ -101,7 +101,8 @@ const fs = require('fs');
   ok(back.n.join() === [before.right.n, before.left.n].join() && back.how.join() === 'found,guided' && back.taps.join() === '0,3' && back.width === 3.8 && back.slider === 3.8 && back.tris[0] > 2000 && /ID canal/.test(back.bar) && !back.ran && back.vis && Math.hypot(...back.first.map((v, k) => v - before.right.first[k])) < 0.02, 'a fresh page with the same CBCT and the saved case: both canals are back as they were drawn, without being looked for again');
   await p2.evaluate(() => APP.shell.goto('idc')); await b.idle(); await p2.waitForTimeout(400);
   ok(await p2.evaluate(() => !APP.S.busy && !APP.S.idc.ctx && /found by itself/.test(document.getElementById('nOut').innerText) && /through your points/.test(document.getElementById('nOut').innerText)), '… and going to the step there does not start the search over them');
-  await p2.evaluate(() => APP.shell.goto('load')); await p2.click('#lDemo'); await p2.waitForFunction(() => APP.S.loads === 2 && !APP.S.busy, null, { timeout: 120000 }); await b.idle();
+  await p2.evaluate(() => APP.shell.goto('load')); await p2.click('#lDemo'); await p2.waitForSelector('#askDlg[open]');   // (asked first: the ID canals would go)
+  ok(await p2.evaluate(() => [...document.querySelectorAll('#askDlg li')].length > 0), 'opening another CBCT asks first, listing the work on this one'); await p2.click('#askDlg [data-a=yes]'); await p2.waitForFunction(() => APP.S.loads === 2 && !APP.S.busy, null, { timeout: 120000 }); await b.idle();
   ok(await p2.evaluate(() => !APP.S.idc.right && !APP.S.idc.left && !APP.S.idc.mesh.right && document.getElementById('cbScans').hidden && APP.S.idc.taps.left.length === 0), 'when another CBCT is opened the canals and the points are cleared');
   await b.close();
 

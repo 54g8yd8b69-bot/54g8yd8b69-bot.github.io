@@ -15,6 +15,11 @@ button{touch-action:manipulation}
 #cbBar{display:flex;gap:6px;align-items:center;padding:5px 8px;background:#0f2a44;border-bottom:1px solid #1e4772;flex-wrap:wrap;min-width:0}
 #cbBar .seg{border-color:#1e4772}
 #cbBar .seg button{padding:5px 9px;font-size:11.5px;background:#16365a;color:#dbe7f3;border-right-color:#1e4772}
+.mlist>div{align-items:center}.mlist>div>span{flex:1}.mlist small{color:#64748b}.mlist .btn{padding:3px 8px;margin-left:4px}
+#askDlg{border:1px solid #cbd5e1;border-radius:12px;padding:16px 18px;max-width:min(440px,92vw);color:var(--navy);box-shadow:0 12px 40px rgba(15,23,42,.35)}
+#askDlg::backdrop{background:rgba(15,23,42,.45)}
+#askDlg h4{margin:0 0 8px;font-size:15px}#askDlg ul{margin:6px 0 8px 18px;padding:0;font-size:13px;line-height:1.5}#askDlg p{font-size:12.5px;margin:6px 0;line-height:1.45}
+#askDlg .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
 #cbBar .seg button.on{background:var(--teal2);color:#fff}
 #cbBar .btn{padding:5px 9px;font-size:11.5px;background:#16365a;color:#dbe7f3;border-color:#1e4772}
 #cbBar .sp{flex:1}
@@ -36,18 +41,31 @@ html.embed #cbBar{padding-left:8px}
 #cbGrid.pano{grid-template:"ax xs" 1fr "pan pan" 1fr / 1fr 1.5fr}
 #cbGrid.max{grid-template:"m" 1fr / 1fr}
 #cbGrid>[data-a]{min-width:0;min-height:0}
-.vp{position:relative;overflow:hidden;background:#000}
+.vp{position:relative;overflow:hidden;background:#000;container-type:size}
 .vp>canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;outline:none}
 .vp.r3.pulp{background:radial-gradient(120% 95% at 50% 42%,#3d6a9c 0%,#284a78 38%,#142a4c 72%,#0a1830 100%)}
-.vp .vl{position:absolute;left:6px;top:5px;font:600 11px/1.3 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.5);padding:2px 6px;border-radius:4px;pointer-events:none;white-space:nowrap;max-width:calc(100% - 36px);overflow:hidden;text-overflow:ellipsis}
+.vp .vl{position:absolute;left:6px;top:5px;font:600 11px/1.3 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.5);padding:2px 6px;border-radius:4px;pointer-events:none;white-space:nowrap;max-width:calc(100% - 112px);overflow:hidden;text-overflow:ellipsis}
 .vp .vl i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:0}
 .vp .vx{position:absolute;right:5px;top:4px;display:flex;gap:3px;z-index:2}
-.vp .vx button{background:rgba(15,42,68,.85);color:#e6f0fa;border:1px solid rgba(255,255,255,.3);border-radius:5px;font-size:11px;padding:2px 7px}
+.vp .vx button{display:flex;align-items:center;justify-content:center;gap:4px;min-width:30px;min-height:24px;background:rgba(15,42,68,.92);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:6px;font:600 11.5px/1 system-ui,sans-serif;padding:3px 8px;cursor:pointer}
+.vp .vx button:hover{background:#1e4772}.vp .vx button.on{background:var(--teal2);border-color:var(--teal2)}
+.vp .vx button .i{font-size:14px;line-height:1}
+@container (max-width:250px){.vp .vx button .t{display:none}.vp .vl{max-width:calc(100% - 46px)}}
+.vp.r3 .r3stage{position:absolute;inset:0}
 .vp .vs{position:absolute;right:8px;bottom:6px;width:42%;max-width:220px;accent-color:#14b8a6;z-index:2}
 #xsRow{display:flex;gap:2px;min-width:0}
 #xsRow .vp{flex:1}
 .vp.r3 .r3b{position:absolute;right:5px;bottom:5px;display:flex;gap:3px;z-index:2}
 .vp.r3 .r3b button{background:rgba(15,42,68,.85);color:#e6f0fa;border:1px solid rgba(255,255,255,.3);border-radius:5px;font-size:11px;padding:2px 7px}
+@media (max-width:820px) and (min-height:461px){html body #app{grid-template-rows:48px 56% 1fr}html.embed body #app{grid-template-rows:56% 1fr}}   /* (phones upright: more of the screen for the scan) */
+@media (max-width:520px),(max-height:460px){
+  .vp.has-s>canvas{height:calc(100% - 24px)}
+  .vp.has-s .vs{left:0;right:0;bottom:0;width:100%;max-width:none;height:24px;margin:0;padding:0 10px;box-sizing:border-box;background:#0d2236;border-top:1px solid #1e3a57}
+  .vp.r3 .r3stage{bottom:26px}
+  .vp.r3 .r3b{left:0;right:0;bottom:0;height:26px;justify-content:center;align-items:center;background:#0d2236;border-top:1px solid #1e3a57;padding:0 4px}
+  .vp.r3 .r3b button{padding:2px 8px}
+  #cbBar .rd{font-size:10.5px}
+}
 .sum{border:1px solid var(--line);border-radius:8px;margin:8px 0;overflow:hidden}
 .sum h5{margin:0;padding:6px 9px;background:#f8fafc;font-size:12px;color:var(--navy);display:flex;align-items:center;gap:6px}
 .sum h5 .okb{margin-left:auto;font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:9px;background:var(--tealsoft);color:var(--teal2)}
@@ -135,7 +153,7 @@ const S = {
   arch: { points: [], curve: null, ver: 0, slab: 10, mode: 'mean', s: 0, count: 3, step: 2, width: 30 },
   pano: null, xs: [],
   r3: { mode: 'mip', iso: 0, showSurf: true },
-  surf: { mesh: null, info: null, detail: 0.5, largest: false, T: null },
+  surf: { mesh: null, info: null, detail: 0.5, largest: false, T: null, key: '' },
   bone: { T: null, keep: [], drop: [], cut: [], bite: 'auto', lim: { z: null, y: null, x: null }, close: 0.5, fill: true, smooth: 6, detail: 0.5, brush: 3, seg: null, mesh: null, info: null, hist: [], stale: false, plane: undefined, ver: 0 },
   tooth: { seeds: [], not: [], erase: [], roi: null, T: null, smooth: 0.15, brush: 1, seg: null, rules: null, model: null, preview: null, hist: [], fitted: false },
   rep: { pdl: 0, handle: false, hd: 3, hl: 8, fdi: '', mesh: null, info: null },
@@ -146,7 +164,9 @@ const S = {
 };
 
 // ───────────── shell ─────────────
-const fdiOpts = ['<option value="">—</option>'].concat([1, 2, 3, 4].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((t) => `<option value="${q}${t}">${q}${t}</option>`))).join('');
+/** a tooth's FDI number (kept in the case) as it is shown: Palmer, UR / UL / LL / LR and 1–8 (47 → LR7) */
+const palmer = (f) => (/^[1-4][1-8]$/.test(f || '') ? ['UR', 'UL', 'LL', 'LR'][+f[0] - 1] + f[1] : '');
+const fdiOpts = ['<option value="">—</option>'].concat([1, 2, 3, 4].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((t) => `<option value="${q}${t}">${palmer(`${q}${t}`)}</option>`))).join('');
 const shell = N.createShell({
   name: 'CBCT Card', tagline: 'CBCT viewer, bone models, donor-tooth replicas and root canals', title: document.title, emptyHtml: EMPTY,
   steps: [
@@ -165,7 +185,7 @@ const shell = N.createShell({
       <div class="row"><label>Width</label><input type="range" id="vWidth" step="1"><span class="val"></span></div>
       <div class="row"><label>Sharpness</label><input type="range" id="vSharp" min="-100" max="100" step="5" value="0"><span class="val"></span></div>
       <div class="btns"><button class="btn" id="vFit" type="button" title="Show each slice whole again">Fit the slices</button><button class="btn" id="vCentre" type="button" title="Put the cross-hair back in the middle of the scan">Centre the cross-hair</button><button class="btn" id="vStraight" type="button" title="Turn the cross-hair back square to the scan">Straighten the cross-hair</button></div>
-      <div id="vInfo"></div>
+      <div id="vInfo"></div><div id="vMeas"></div>
       <p class="tip">Use the bar above the slices for the tools: Point moves the cross-hair, Move pans, Window changes brightness and contrast (drag up and down for level, across for width), Image opens brightness, contrast and sharpness sliders on any step, Distance and Angle measure on any slice — the panoramic and cross-sections too. Measurements are in millimetres in the plane of the slice. The window presets and the sharpness are display settings only: sharpening makes edges and fine canals stand out and noise with them (below 0 it smooths instead); nothing is measured or outlined from the sharpened picture.</p>
       <p class="tip">Turning the cross-hair: with Point, drag one of the round handles on its lines. The other two slices turn with the lines and become oblique slices, still square to each other and to the slice you turned it in — for example, turn it in the axial slice to lie along the arch, then in the cross-cut slice to follow a tooth’s long axis. The angle shows by the handle and in each slice’s label; it settles on straight within half a degree. With a slice selected, [ and ] turn its lines 1° at a time (0.1° with Shift). “Straighten” puts every slice back square to the scan.</p>` },
     { id: 'd3', title: '3D and surface', optional: true, html: `
@@ -205,7 +225,7 @@ const shell = N.createShell({
       <div class="row"><label>Cross-sections</label><div class="seg" id="pCount"><button data-v="1" type="button" title="One cross-section">1</button><button data-v="3" type="button" title="Three cross-sections">3</button><button data-v="5" type="button" title="Five cross-sections">5</button></div></div>
       <div class="row"><label>Spacing</label><input type="range" id="pStep" min="0.5" max="5" step="0.5" value="2"><span class="val"></span></div>
       <div class="row"><label>Width</label><input type="range" id="pWidth" min="15" max="50" step="1" value="30"><span class="val"></span></div>
-      <div id="pInfo"></div>
+      <div id="pInfo"></div><div id="pMeas"></div>
       <p class="tip">Tap the panoramic to put the cross-sections there; scroll over a cross-section to step along the arch. In each cross-section the cheek or lip side (B) is on the left and the tongue side (L) on the right; ticks every millimetre, numbers every 5 mm from the arch curve and the scan’s height.</p>` },
     { id: 'scans', title: 'Intraoral scans', optional: true, html: `
       <p class="lead" id="sLead"></p>
@@ -253,7 +273,7 @@ const shell = N.createShell({
       <label class="check"><input type="checkbox" id="rHandle"> A handle on the crown</label>
       <div class="row" id="rHdRow"><label>Handle diameter</label><input type="range" id="rHd" min="2" max="5" step="0.5" value="3"><span class="val"></span></div>
       <div class="row" id="rHlRow"><label>Handle length</label><input type="range" id="rHl" min="4" max="14" step="1" value="8"><span class="val"></span></div>
-      <div class="row"><label>Tooth (for the file name)</label><select id="rFdi" title="The tooth number, used only in the file name">${fdiOpts}</select></div>
+      <div class="row"><label>Tooth</label><select id="rFdi" title="The tooth’s number, the same one as on the Root canals step: it names the replica’s file, and the canals and their copied measurements">${fdiOpts}</select></div>
       <div class="btns"><button class="btn pri" id="rMake" type="button" title="Make the replica as a closed, smooth surface">Make the replica</button><button class="btn" id="rStl" type="button" title="Download the replica as an STL file, in the scan’s coordinates">Download STL</button></div>
       <div id="rOut"></div>
       <p class="tip">“Enlarge by” adds the same thickness all over (0 to 0.5 mm), for example to allow for the ligament space. The replica is a planning aid made from the CBCT, not certified medical-device software: compare it with the scan and check its fit before using it, and follow your printing resin’s instructions for anything that goes in the mouth.</p>` },
@@ -290,11 +310,15 @@ const grid = N.el('div', { id: 'cb', hidden: '' }, `
 shell.view.appendChild(grid);
 const gridEl = $('cbGrid'), DPR = () => Math.min(window.devicePixelRatio || 1, 2);
 const views = {};                                                // id → view (2D)
+/** the button that makes a view fill the space, and back: an icon and a word, so it is found (the word goes on a narrow view).
+ *  The cross-sections fill the space together, so each of theirs reads "All views" while they do. */
+const maxBtn = (id) => `<button type="button" data-max="${id}" title="Make this view fill the space (again to go back)" aria-pressed="false"><span class="i">⤢</span><span class="t">Enlarge</span></button>`;
+function syncMaxBtns() { for (const b of grid.querySelectorAll('[data-max]')) { const on = !!S.max && (S.max === b.dataset.max || (S.max.startsWith('xs') && b.dataset.max.startsWith('xs'))); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('.i').textContent = on ? '⤡' : '⤢'; b.querySelector('.t').textContent = on ? 'All views' : 'Enlarge'; b.title = on ? 'Back to all the views' : 'Make this view fill the space (again to go back)'; } }
 function makeView(id, kind, cell, m = 0) {
-  const cv = N.el('canvas', { tabindex: '0' }), lab = N.el('div', { class: 'vl' }), vx = N.el('div', { class: 'vx' }, `<button type="button" data-max="${id}" title="Make this view fill the space (again to go back)">⤢</button>`);
+  const cv = N.el('canvas', { tabindex: '0' }), lab = N.el('div', { class: 'vl' }), vx = N.el('div', { class: 'vx' }, maxBtn(id));
   cell.append(cv, lab, vx);
   const v = { id, kind, m, cell, cv, ctx: cv.getContext('2d'), lab, z: 1, cx: 0, cy: 0, fitted: false, off: document.createElement('canvas'), offKey: '', w: 1, h: 1 };
-  if (kind === 'ax' || kind === 'co' || kind === 'sa') { const s = N.el('input', { type: 'range', class: 'vs', min: '0', max: '1', step: '1', title: 'Move through the slices' }); cell.appendChild(s); v.slider = s; s.addEventListener('input', () => { const o = obl(v); if (o) moveAlong(v, (+s.value + 0.5) * o.s - o.Wn / 2 - o.t); else { S.cur[axisOf(kind)] = +s.value; crossChanged(); } }); }
+  if (kind === 'ax' || kind === 'co' || kind === 'sa') { cell.classList.add('has-s'); const s = N.el('input', { type: 'range', class: 'vs', min: '0', max: '1', step: '1', title: 'Move through the slices' }); cell.appendChild(s); v.slider = s; s.addEventListener('input', () => { const o = obl(v); if (o) moveAlong(v, (+s.value + 0.5) * o.s - o.Wn / 2 - o.t); else { S.cur[axisOf(kind)] = +s.value; crossChanged(); } }); }
   views[id] = v; hookView(v); return v;
 }
 const axisOf = (kind) => (kind === 'ax' ? 2 : kind === 'co' ? 1 : 0);
@@ -306,12 +330,12 @@ function ensureXs(n) {
   while (row.children.length < n) { const i = row.children.length, id = 'xs' + i, c = N.el('div', { class: 'vp', 'data-v': id }); row.appendChild(c); makeView(id, 'xs', c, i); }
 }
 ensureXs(3);
-grid.addEventListener('click', (e) => { const b = e.target.closest('[data-max]'); if (!b) return; S.max = S.max === b.dataset.max ? null : b.dataset.max; applyLayout(); });
+grid.addEventListener('click', (e) => { const b = e.target.closest('[data-max]'); if (!b) return; S.max = b.classList.contains('on') ? null : b.dataset.max; applyLayout(); });
 
 // the 3D view (core's viewer) in its cell
-const r3cell = grid.querySelector('.vp[data-v=r3]');
-const viewer = N.createViewer(r3cell);
-r3cell.append(N.el('div', { class: 'vl' }, `<i style="background:#94a3b8"></i>3D`), N.el('div', { class: 'vx' }, '<button type="button" data-max="r3" title="Make this view fill the space (again to go back)">⤢</button>'),
+const r3cell = grid.querySelector('.vp[data-v=r3]'), r3stage = N.el('div', { class: 'r3stage' }); r3cell.prepend(r3stage);
+const viewer = N.createViewer(r3stage);
+r3cell.append(N.el('div', { class: 'vl' }, `<i style="background:#94a3b8"></i>3D`), N.el('div', { class: 'vx' }, maxBtn('r3')),
   N.el('div', { class: 'r3b' }, '<button type="button" data-r3="front" title="From the front">Front</button><button type="button" data-r3="top" title="From above">Top</button><button type="button" data-r3="right" title="From the patient’s right">Side</button><button type="button" data-r3="fit" title="Fit in view">Fit</button>'));
 r3cell.addEventListener('click', (e) => { const b = e.target.closest('[data-r3]'); if (!b) return; if (b.dataset.r3 === 'fit') fit3D(); else { viewer.setView(b.dataset.r3); } });
 
@@ -486,7 +510,7 @@ function canalLayer(v, g, fast) {
     for (let x = 0; x < W; x++) { const c = c0 + (x + 0.5) / sub - 0.5, kind = cs.has(bx + c * F.du[0], by + c * F.du[1], bz + c * F.du[2]); if (!kind || (kind === 2 && !showP)) continue; any = true; px[y * W + x] = kind === 2 ? 0x9A3CD6FF : 0xA62832FF; } }   // (ABGR: yellow at 60 %, red at 65 %)
   oc.putImageData(im, 0, 0); return any ? { cv, c0, r0, cols: c1 - c0 + 1, rows: r1 - r0 + 1 } : null;
 }
-const canalShown = () => stepId() === 'canal' && S.canal.seg && !S.canal.seg.error;
+const canalShown = () => stepId() === 'canal' && canalOwned();
 /** the tooth found, tinted into a slice image (the tooth may have been found on a coarser copy of the scan: seg.vol); on the
  *  Bone model step, the bone found (on its own grid) */
 function tint(v, px, g) {
@@ -506,7 +530,7 @@ function tint(v, px, g) {
 }
 let segVer = 0;
 function drawView(v) {
-  const r = v.cell.getBoundingClientRect(), W = Math.max(1, Math.floor(r.width)), H = Math.max(1, Math.floor(r.height)), pr = DPR();
+  const r = v.cv.getBoundingClientRect(), W = Math.max(1, Math.floor(r.width)), H = Math.max(1, Math.floor(r.height)), pr = DPR();   // (the canvas: on a small screen the slider has a strip of its own under it)
   if (v.cv.width !== W * pr || v.cv.height !== H * pr) { v.cv.width = W * pr; v.cv.height = H * pr; }
   const sizeChanged = v.w !== W || v.h !== H; v.w = W; v.h = H;
   const ctx = v.ctx; ctx.setTransform(pr, 0, 0, pr, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
@@ -650,7 +674,7 @@ function applyLayout() {
   const shown = { mpr: ['ax', 'co', 'sa', 'r3'], big3d: ['r3', 'ax', 'co', 'sa'], pano: ['ax', 'xs', 'pan'] }[S.layout] || [];
   for (const c of gridEl.children) { const a = c.dataset.a; if (S.max) { c.hidden = a !== S.max && !(S.max.startsWith('xs') && a === 'xs'); c.style.gridArea = c.hidden ? '' : 'm'; } else { c.hidden = !shown.includes(a); c.style.gridArea = a; } }
   for (const v of Object.values(views)) v.fitted = false;
-  invalidate(); viewer.invalidate(); setTimeout(() => { invalidate(); viewer.invalidate(); }, 60);
+  syncMaxBtns(); invalidate(); viewer.invalidate(); setTimeout(() => { invalidate(); viewer.invalidate(); }, 60);
 }
 
 // ───────────── the cross-hair, windows, read-out ─────────────
@@ -706,18 +730,56 @@ const stepIx = (id) => shell.steps.findIndex((s) => s.id === id);
 const stepId = () => (shell.current >= 0 ? shell.steps[shell.current].id : 'load');
 
 // ───────────── measuring ─────────────
+const MEAS_MIN = 0.1;                                            // mm: two points of a measurement closer than this are the same point
+/** a distance in mm, or an angle in degrees at its middle point (NaN when an arm has no length: there is no angle) */
 function measureValue(m) {
   if (m.kind === 'dist') return Math.hypot(m.pts[1][0] - m.pts[0][0], m.pts[1][1] - m.pts[0][1]);
-  const [a, b, c] = m.pts, u = [a[0] - b[0], a[1] - b[1]], w = [c[0] - b[0], c[1] - b[1]];
-  return Math.acos(N.clamp((u[0] * w[0] + u[1] * w[1]) / ((Math.hypot(...u) * Math.hypot(...w)) || 1), -1, 1)) * 180 / Math.PI;
+  const [a, b, c] = m.pts, u = [a[0] - b[0], a[1] - b[1]], w = [c[0] - b[0], c[1] - b[1]], lu = Math.hypot(...u), lw = Math.hypot(...w);
+  if (!(lu >= MEAS_MIN && lw >= MEAS_MIN)) return NaN;
+  return Math.acos(N.clamp((u[0] * w[0] + u[1] * w[1]) / (lu * lw), -1, 1)) * 180 / Math.PI;
 }
+/** a saved measurement that can be shown: its kind, its points (2 or 3, each a pair of numbers), no point on top of the one before */
+const okMeasure = (m) => !!m && (m.kind === 'dist' || m.kind === 'angle') && typeof m.key === 'string' && Array.isArray(m.pts) && m.pts.length === (m.kind === 'dist' ? 2 : 3)
+  && m.pts.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)) && Number.isFinite(measureValue(m)) && (m.kind === 'angle' || measureValue(m) >= MEAS_MIN);
 function measureTap(v, a, b) {
   const g = geom(v); if (!g) return; const kind = S.tool, need = kind === 'dist' ? 2 : 3;
   if (!S.draft || S.draft.key !== g.key || S.draft.kind !== kind) S.draft = { kind, key: g.key, view: v.id, pts: [] };
+  const last = S.draft.pts[S.draft.pts.length - 1];
+  if (last && Math.hypot(a - last[0], b - last[1]) < MEAS_MIN) { const nth = ['first', 'second', 'third'][S.draft.pts.length]; shell.status(`That is on top of the point before: tap the ${kind === 'dist' ? 'end' : nth + ' point'} somewhere else${kind === 'angle' && S.draft.pts.length === 1 ? ' (the corner of the angle)' : ''}`, true); return; }
   S.draft.pts.push([a, b]);
   if (S.draft.pts.length >= need) { const m = S.draft; S.draft = null; m.value = measureValue(m); S.measures.push(m); shell.status(kind === 'dist' ? `Distance ${mm(m.value, 1)}` : `Angle ${m.value.toFixed(1)}°`); syncUI(); }
   invalidate(v.id);
 }
+/** where a measurement was made, and how to bring it back into view: { where, go } — go null with why when it cannot be shown now */
+const SLN = { ax: 'axial', co: 'coronal', sa: 'sagittal' };
+function measurePlace(m) {
+  const i = m.key.indexOf(':'), kind = m.key.slice(0, i), rest = m.key.slice(i + 1);
+  const slices = (k) => { if (S.max && S.max !== k) S.max = null; if (S.layout === 'pano') shell.goto('view'); else applyLayout(); };   // (its slice in view, not hidden behind another made to fill the space)
+  if (SLN[kind]) {
+    const n = +rest, ax = axisOf(kind);
+    return { where: `${SLN[kind]} slice ${n + 1}`, go: () => { if (!straight(kind)) straighten(); S.cur[ax] = n; crossChanged(); slices(kind); invalidate(); } };
+  }
+  if (/^ob(ax|co|sa)$/.test(kind)) {
+    const k = kind.slice(2), [fk, tq] = rest.split(':');
+    if (frameKey(k) !== fk) return { where: `${SLN[k]} slice, turned`, go: null, why: 'made with the slices turned another way: turn them back to see it' };
+    return { where: `${SLN[k]} slice, turned`, go: () => { const o = obl(views[k]); if (o) { const P = v2w(S.cur), d = +tq - o.t, n = S.fr[k].n; S.cur = w2v([P[0] + d * n[0], P[1] + d * n[1], P[2] + d * n[2]]); crossChanged(); } slices(k); invalidate(); } };
+  }
+  const [ak, a, b] = rest.split('|'); if (kind !== 'pan' && kind !== 'xs') return { where: 'unknown view', go: null, why: 'made on a view this page no longer has' };
+  if (ak !== archKey()) return { where: kind === 'pan' ? 'panoramic' : 'cross-section', go: null, why: 'made on an earlier arch line: it shows again only on that line' };
+  if (kind === 'pan') return { where: `panoramic (${a} mm slab, ${b === 'max' ? 'brightest' : 'average'})`, go: () => { const A = S.arch; if (A.slab !== +a || A.mode !== b) { A.slab = +a; RB.slab.set(A.slab); if (b === 'mean' || b === 'max') { A.mode = b; SEG.pmode(b); } makePano(); } if (S.max && S.max !== 'pan') S.max = null; if (stepId() !== 'pano') shell.goto('pano'); else applyLayout(); } };
+  return { where: `cross-section at ${(+a).toFixed(1)} mm, ${b} mm wide`, go: () => { const A = S.arch; A.width = N.clamp(+b, 15, 50); RB.width2.set(A.width); A.s = +a; makeXs(); if (S.max && !S.max.startsWith('xs')) S.max = null; if (stepId() !== 'pano') shell.goto('pano'); else applyLayout(); } };
+}
+/** the measurements as a list, each with Show (or why it cannot be shown) and Remove; which: a test on its key (all when omitted) */
+function measureList(which) {
+  const L = S.measures.map((m, i) => [m, i]).filter(([m]) => !which || which(m.key)); if (!L.length) return '';
+  return `<div class="sum mlist"><h5>Measurements<span class="okb">${L.length}</span></h5>${L.map(([m, i]) => { const p = measurePlace(m), v = m.kind === 'dist' ? mm(m.value, 1) : `${m.value.toFixed(1)}°`;
+    return `<div><span>${m.kind === 'dist' ? 'Distance' : 'Angle'} <b>${v}</b><br><small>${N.esc(p.where)}${p.go ? '' : ' — ' + N.esc(p.why)}</small></span><b>${p.go ? `<button class="btn" type="button" data-mgo="${i}" title="Bring this measurement into view">Show</button>` : ''}<button class="btn" type="button" data-mdel="${i}" title="Remove this measurement" aria-label="Remove">✕</button></b></div>`; }).join('')}</div>`;
+}
+for (const id of ['vMeas', 'pMeas']) document.addEventListener('click', (e) => {
+  const box = e.target.closest('#' + id); if (!box) return; const g = e.target.closest('[data-mgo]'), d = e.target.closest('[data-mdel]');
+  if (g) { const m = S.measures[+g.dataset.mgo], p = m && measurePlace(m); if (p && p.go) { p.go(); invalidate(); syncUI(); } }
+  if (d) { S.measures.splice(+d.dataset.mdel, 1); invalidate(); syncUI(); }
+});
 
 // ───────────── pointer and wheel on the slices ─────────────
 function hookView(v) {
@@ -813,18 +875,54 @@ $('cbTool').addEventListener('click', (e) => { const b = e.target.closest('butto
 $('cbClear').addEventListener('click', () => { S.measures = []; S.draft = null; invalidate(); syncUI(); });
 $('cbStraight').addEventListener('click', straighten);
 
+// ───────────── before the open scan is replaced or turned over: what would go, and the choice to keep it ─────────────
+/** the work done on the open scan, in words (each goes when the scan is turned over or another opened) */
+function workOnScan() {
+  if (!S.vol) return []; const out = [], n = S.measures.length, I = S.idc;
+  if (n) out.push(`${n} measurement${n === 1 ? '' : 's'}`);
+  if (S.arch.points.length >= 2) out.push('the arch line and the panoramic view');
+  if (!allStraight()) out.push('the turned slices');
+  if (T().seeds.length) out.push(`the picked tooth${S.rep.fdi ? ' (' + palmer(S.rep.fdi) + ')' : ''}`);
+  if (S.rep.mesh) out.push('its replica');
+  if (S.canal.seg && !S.canal.seg.error) out.push('its root canals and their measurements');
+  if (S.bone.seg || S.bone.mesh || S.bone.keep.length || S.bone.drop.length || S.bone.cut.length) out.push('the bone model');
+  if (S.surf.mesh) out.push('the 3D surface');
+  if (SIDES.some((sd) => I[sd] || I.taps[sd].length || I.ends[sd].front || I.ends[sd].back)) out.push('the ID canal');
+  if (JAWS.some((j) => S.io[j] && S.io[j].matrix)) out.push('the intraoral scans’ line-up with it');
+  return out;
+}
+let askOpen = false;
+/** ask before the work on the open scan is cleared: true to go ahead. (Nothing done yet, nothing asked.) */
+function askClear(what, go) {
+  const list = workOnScan(); if (!list.length) return Promise.resolve(true); if (askOpen) return Promise.resolve(false); askOpen = true;
+  const dlg = N.el('dialog', { id: 'askDlg' }), hub = !!(N.EMBED && N.HUB && N.HUB.saveCase);
+  dlg.innerHTML = `<h4>${N.esc(what)}?</h4><p>This clears what was done on the open scan:</p><ul>${list.map((x) => `<li>${N.esc(x)}</li>`).join('')}</ul>
+    <p>${hub ? 'To keep it, save the case first: the work comes back when the case is opened with this scan.' : 'It cannot be got back afterwards.'}</p>
+    <div class="btns"><button class="btn" type="button" data-a="no">Keep this scan</button>${hub ? '<button class="btn" type="button" data-a="save">Save the case first</button>' : ''}<button class="btn pri" type="button" data-a="yes">${N.esc(go)}</button></div>`;
+  document.body.append(dlg);
+  return new Promise((res) => {
+    const done = (v) => { askOpen = false; try { dlg.close(); } catch (_) {} dlg.remove(); res(v); };
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+    dlg.addEventListener('click', async (e) => { const b = e.target.closest('button[data-a]'); if (!b) return; const a = b.dataset.a;
+      if (a === 'save') { b.disabled = true; try { await N.HUB.saveCase(); } catch (_) {} b.textContent = 'Save again'; b.disabled = false; dlg.querySelector('p:last-of-type').textContent = 'Once the case is saved, its CBCT work comes back when it is opened with this scan. Go on when ready.'; return; }
+      done(a === 'yes'); });
+    dlg.showModal(); dlg.querySelector('[data-a=no]').focus();
+  });
+}
+const replacing = (files) => files && files.length && files.every(isScanFile) ? Promise.resolve(true) : askClear('Open another scan', 'Open it, clear this work');
+
 // ───────────── opening a scan ─────────────
 $('lFolder').addEventListener('click', () => $('lFolderIn').click());
 $('lFiles').addEventListener('click', () => $('lFilesIn').click());
-for (const id of ['lFolderIn', 'lFilesIn']) $(id).addEventListener('change', (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) openFiles(fs); });
-$('lDemo').addEventListener('click', () => loadDemo());
+for (const id of ['lFolderIn', 'lFilesIn']) $(id).addEventListener('change', async (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length && await replacing(fs)) openFiles(fs); });
+$('lDemo').addEventListener('click', async () => { if (await askClear('Open the demo scan', 'Open it, clear this work')) loadDemo(); });
 shell.view.addEventListener('drop', (e) => {                    // dropped files and folders (folders are walked through)
   const items = [...((e.dataTransfer && e.dataTransfer.items) || [])].map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean), files = [...((e.dataTransfer && e.dataTransfer.files) || [])];
   (async () => {
-    if (!items.length) return files.length && openFiles(files);
+    if (!items.length) return files.length && await replacing(files) && openFiles(files);
     const out = [], walk = async (en) => { if (en.isFile) out.push(await new Promise((res, rej) => en.file(res, rej))); else if (en.isDirectory) { const rd = en.createReader(); for (;;) { const b = await new Promise((res, rej) => rd.readEntries(res, rej)); if (!b.length) break; for (const c of b) await walk(c); } } };
     try { for (const en of items) await walk(en); } catch (_) { out.length = 0; out.push(...files); }
-    if (out.length) openFiles(out);
+    if (out.length && await replacing(out)) openFiles(out);
   })();
 });
 function progress(f) { const p = $('lProg'); p.hidden = f == null; if (f != null) p.firstElementChild.style.width = `${Math.round(100 * N.clamp(f, 0, 1))}%`; }
@@ -875,13 +973,17 @@ function syncSeries() {
     + (S.skipped ? `<p class="note">${S.skipped} file${S.skipped === 1 ? ' was' : 's were'} not images and passed over.</p>` : '')
     + (S.dupes ? `<p class="note" id="lDupes">${S.dupes} file${S.dupes === 1 ? ' was an exact copy' : 's were exact copies'} of another one chosen (the same file under another name), so ${S.dupes === 1 ? 'it was' : 'they were'} read once, not offered as ${S.dupes === 1 ? 'a scan' : 'scans'} of ${S.dupes === 1 ? 'its' : 'their'} own.</p>` : '');
 }
-$('lSeries').addEventListener('click', (e) => { const b = e.target.closest('.series'); if (b && !b.disabled && b.dataset.id !== S.seriesId) loadSeries(b.dataset.id); });
+$('lSeries').addEventListener('click', async (e) => { const b = e.target.closest('.series'); if (b && !b.disabled && b.dataset.id !== S.seriesId && await askClear('Open this series instead', 'Open it, clear this work')) loadSeries(b.dataset.id); });
 const fmtDate = (d) => { const m = /^(\d{4})(\d{2})(\d{2})$/.exec(d || ''); return m ? `${+m[3]} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m[2] - 1]} ${m[1]}` : ''; };
 function setVolume(v) {
   S.vol = v; S.loads++; S.H = D.histogram(v); S.P = D.windowPresets(v, S.H);
   S.cur = v.dims.map((n) => (n - 1) / 2); S.measures = []; S.draft = null; S.fr = frames0(); S.frVer++; S.rotating = null; S.rotTag = null;
   S.arch = { ...S.arch, points: [], curve: null, ver: S.arch.ver + 1, s: 0 }; S.pano = null; S.xs = [];
-  S.surf.mesh = null; S.surf.info = null; modelStop(); S.tooth = { ...S.tooth, seeds: [], not: [], erase: [], roi: null, T: null, seg: null, rules: null, model: null, hist: [], fitted: false }; S.rep.mesh = null; S.rep.info = null;
+  S.surf.mesh = null; S.surf.info = null; S.surf.stale = false; modelStop(); S.tooth = { ...S.tooth, seeds: [], not: [], erase: [], roi: null, T: null, seg: null, rules: null, model: null, preview: null, hist: [], fitted: false, framed: false }; segVer++; S.rep.mesh = null; S.rep.info = null;
+  // everything worked out for one tooth of the old scan goes with it: the canals, their taps, and the tooth's number
+  dropCanal(); Object.assign(S.canal, { refMode: 'auto', ref: null, refFor: [], apex: [], tapFor: null, forVol: 0, forSeg: null }); SEG.cref('auto');
+  S.rep.fdi = ''; $('rFdi').value = ''; $('cFdi').value = ''; $('cCopyWrap').innerHTML = '';
+  for (const k of ['tooth', 'rep']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; }
   for (const id of Object.keys(bufs)) delete bufs[id];
   ioReset(); idcReset();
   const span = v.max - v.min;
@@ -900,11 +1002,11 @@ $('lInfo').addEventListener('click', (e) => { if (e.target.closest('#lDropPendin
 function syncInfo() {
   const v = S.vol; if (!v) { $('lInfo').innerHTML = pendingNote(); $('lFlip').hidden = true; return; }
   const ext = v.dims.map((n, a) => (n - 1) * v.spacing[a]), sp = v.spacing.map((s) => +s.toFixed(3));
-  $('lInfo').innerHTML = `<div class="sum"><h5>${S.demo ? 'Demo CBCT (made up)' : 'The scan'}<span class="okb${v.warnings.length ? ' warn' : ''}">${v.warnings.length ? 'check' : 'open'}</span></h5>
+  $('lInfo').innerHTML = `<div class="sum"><h5>${S.demo ? 'Demo CBCT (made up)' : 'The scan'}<span class="okb${v.warnings.length || v.guessed ? ' warn' : ''}">${v.warnings.length || v.guessed ? 'check' : 'open'}</span></h5>
     <div><span>Kind</span><b>${N.esc(v.modality || '—')}</b></div><div><span>Size</span><b>${v.dims.join(' × ')} voxels</b></div>
     <div><span>Voxel size</span><b>${sp[0] === sp[1] && sp[1] === sp[2] ? sp[0] + ' mm' : sp.join(' × ') + ' mm'}</b></div><div><span>Covers</span><b>${ext.map((e) => e.toFixed(0)).join(' × ')} mm</b></div>
     ${v.date ? `<div><span>Scan date</span><b>${fmtDate(v.date)}</b></div>` : ''}<div><span>Stored</span><b>${N.esc(v.compression || '')}</b></div><div><span>Memory</span><b>${(v.data.byteLength / 1048576).toFixed(0)} MB</b></div>${v.guessed ? `<div><span>Slice order</span><b>${v.flipped ? 'turned over by you' : 'first slice at the top (assumed)'}</b></div>` : ''}</div>
-    ${v.warnings.map((w) => `<p class="note warn">${N.esc(w)}</p>`).join('')}${pendingNote()}`;
+    ${v.guessed ? `<p class="note warn" id="lOrder">${v.flipped ? 'You turned this scan over: its files do not say which way up it is. Check the teeth are the right way up before going on.' : 'The files do not say which way up this scan is: the first slice was taken as the top. If the teeth look upside-down, turn it over now with “Flip top to bottom”: turning it over later clears what was picked or measured on it.'}</p>` : ''}${v.warnings.map((w) => `<p class="note warn">${N.esc(w)}</p>`).join('')}${pendingNote()}`;
   $('lFlip').hidden = !v.guessed;
   shell.markDone('load', true);
 }
@@ -991,21 +1093,26 @@ function show3D() {
 const isoPreset = (k) => { const P = S.P; return k === 'bone' ? Math.round(P.bone.l - P.bone.w * 0.1) : Math.round(P.teeth.l - P.teeth.w * 0.05); };
 
 // the surface model
+/** the settings a surface is made with: one made with others is out of date (not downloaded until it is made again) */
+const surfKey = () => `${S.r3.iso}|${S.surf.detail}|${!!S.surf.largest}`;
+const surfStale = () => !!S.surf.mesh && S.surf.key !== surfKey();
+function surfChanged() { if (S.surf.mesh) syncUI(); }
 async function makeSurface() {
-  if (!S.vol) return; const V = S.vol, ext = V.dims.map((n, a) => (n - 1) * V.spacing[a]), T = S.r3.iso;
+  if (!S.vol) return; const V = S.vol, L = S.loads, ext = V.dims.map((n, a) => (n - 1) * V.spacing[a]), T = S.r3.iso, key = surfKey();
   let h = Math.max(S.surf.detail, Math.min(...V.spacing)); const cells = (hh) => ext.reduce((p, e) => p * (e / hh + 1), 1); while (cells(h) > 12e6) h *= 1.1;
   const t0 = performance.now();
   const r = await shell.busy('Making the surface…', async () => {
     await N.sleep(20); const f = D.surfaceField(V, T, h); shell.setBusyText('Building the triangles…'); await N.sleep(0);
     let m = N.isoMesh(f.F, f.n[0], f.n[1], f.n[2], f.origin, f.h, { minVolume: 30 }); if (!m.indices.length) throw new Error('Nothing at this threshold: lower it.');
-    if (S.surf.largest) m = N.splitParts(m)[0];
-    return { mesh: m, h };
+    if (key.endsWith('true')) m = N.splitParts(m)[0];
+    m = N.stlReady(m);
+    return { mesh: m, h, check: N.meshFileCheck(m) };
   });
-  if (S.vol !== V) return;
-  S.surf.mesh = r.mesh; S.surf.T = T; const b = N.meshBounds(r.mesh);
-  S.surf.info = { tris: r.mesh.indices.length / 3, closed: N.isWatertight(r.mesh), volume: N.meshVolume(r.mesh), h: r.h, size: b.size, seconds: (performance.now() - t0) / 1000, T };
+  if (S.vol !== V || S.loads !== L) return;                      // (made for a scan no longer open)
+  S.surf.mesh = r.mesh; S.surf.T = T; S.surf.key = key; const b = N.meshBounds(r.mesh);
+  S.surf.info = { tris: r.mesh.indices.length / 3, closed: r.check.closed && !r.check.unused, check: r.check, volume: N.meshVolume(r.mesh), h: r.h, size: b.size, seconds: (performance.now() - t0) / 1000, T, detail: key.split('|')[1] };
   if (r3objs.surf) viewer.remove(r3objs.surf); r3objs.surf = meshObj(r.mesh, 0xe9dcc6); r3objs.surf.userData.noFit = true; viewer.add(r3objs.surf); S.r3.showSurf = true;
-  show3D(); syncUI(); shell.status(`Surface made: ${S.surf.info.tris.toLocaleString('en-GB')} triangles`);
+  show3D(); syncUI(); shell.status(surfStale() ? 'Surface made, but a setting changed while it was being made: make it again to download it' : `Surface made: ${S.surf.info.tris.toLocaleString('en-GB')} triangles`, surfStale());
 }
 
 // ───────────── the bone model ─────────────
@@ -1048,8 +1155,8 @@ async function boneMake() {
     if (S.vol !== V || gen !== S.caseGen) return;
     const first = !r3objs.bone; b.seg = r.seg; b.stale = false; b.ver++; boneDrop3D();
     if (r.seg.error) { b.mesh = null; b.info = null; shell.status(r.seg.error, true); return; }
-    const m = r.mesh, bb = N.meshBounds(m), tris = m.indices.length / 3;
-    b.mesh = m; b.info = { tris, closed: N.isWatertight(m), volume: N.meshVolume(m), size: bb.size, h: r.seg.h, T: b.T, seconds: (performance.now() - t0) / 1000, bite: b.bite === 'auto' ? (r.plane ? 'parted' : 'none') : 'off', mb: (84 + 50 * tris) / 1e6, detail: b.detail };
+    const m = N.stlReady(r.mesh), bb = N.meshBounds(m), tris = m.indices.length / 3, ck = N.meshFileCheck(m);
+    b.mesh = m; b.info = { tris, closed: ck.closed && !ck.unused, check: ck, volume: N.meshVolume(m), size: bb.size, h: r.seg.h, T: b.T, seconds: (performance.now() - t0) / 1000, bite: b.bite === 'auto' ? (r.plane ? 'parted' : 'none') : 'off', mb: (84 + 50 * tris) / 1e6, detail: b.detail };
     r3objs.bone = meshObj(m, 0xeee3cf); r3objs.bone.userData.noFit = true; viewer.add(r3objs.bone); if (first) fit3D(r3objs.bone);   // (fitted to the first model; one made again keeps the view)
     shell.status(`Bone model made: ${(b.info.volume / 1000).toFixed(1)} cm³, ${tris.toLocaleString('en-GB')} triangles`);
   } catch (e) { console.error(e); shell.status('The bone model could not be made: ' + (e && e.message ? e.message : e), true); }
@@ -1275,18 +1382,20 @@ function syncRoiSliders() { const R = T().roi, s = T().seeds[0]; if (!R || !s) r
 function roiFromSliders() { const t = T(), s = t.seeds[0]; if (!t.roi || !s) return; pushHist(); t.roi = { ...t.roi, shape: SEGV.shape, r: RB.dR.get(), z0: s[2] - RB.dDown.get(), z1: s[2] + RB.dUp.get() }; t.fitted = true; segment(); }
 
 // ───────────── the root canals ─────────────
-function dropCanal(keepT) { const C = S.canal; C.seg = null; C.mesh = null; C.meshP = null; C.meas = null; C.pick = -1; clear3DMeasure(); if (!keepT) C.T = null; C.ver++; for (const k of ['canal', 'canalP']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; } }
+/** the canals found belong to the scan and the tooth open now (anything else is not shown, copied, saved or exported) */
+const canalOwned = () => { const C = S.canal, sg = T().seg; return !!(S.vol && C.seg && !C.seg.error && sg && !sg.error && C.forVol === S.loads && C.forSeg === sg); };
+function dropCanal(keepT) { const C = S.canal; C.forVol = 0; C.forSeg = null; C.seg = null; C.mesh = null; C.meshP = null; C.meas = null; C.pick = -1; clear3DMeasure(); if (!keepT) C.T = null; C.ver++; for (const k of ['canal', 'canalP']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; } }
 /** find the pulp chamber and canals inside the picked tooth (auto: at the threshold worked out from the tooth itself) */
 async function findCanal(o = {}) {
   const t = T(), C = S.canal; if (!S.vol || !t.seg || t.seg.error) { dropCanal(); syncUI(); return; }
-  const t0 = performance.now(), V = S.vol;
+  const t0 = performance.now(), V = S.vol, L = S.loads, sg = t.seg, gone = () => S.vol !== V || S.loads !== L || T().seg !== sg;   // (a result for a scan or a tooth no longer open is dropped)
   await shell.busy('Finding the canals…', async () => {
-    await N.sleep(20); if (S.vol !== V) return; const cs = D.segmentCanal(S.vol, t.seg, { T: o.auto || C.T == null ? undefined : C.T, faint: C.faint, outline: 'seen' }); let m = null, mP = null;
-    if (!cs.error) { const f = D.canalField(cs), mk = (F) => { const g = N.isoMesh(F, f.n[0], f.n[1], f.n[2], [0, 0, 0], f.h, { minVolume: 0.004 }); if (!g.indices.length) return null; D.taubin(g, 3); return D.canalToPatient(g, cs); };
+    await N.sleep(20); if (gone()) return; const cs = D.segmentCanal(S.vol, t.seg, { T: o.auto || C.T == null ? undefined : C.T, faint: C.faint, outline: 'seen' }); let m = null, mP = null;
+    if (!cs.error) { const f = D.canalField(cs), mk = (F) => { const g = N.isoMesh(F, f.n[0], f.n[1], f.n[2], [0, 0, 0], f.h, { minVolume: 0.004 }); if (!g.indices.length) return null; D.taubin(g, 3); return N.stlReady(D.canalToPatient(g, cs)); };
       m = mk(f.any.presumed ? f.part('seen') : f.F); mP = f.any.presumed ? mk(f.part('presumed')) : null; }
-    if (S.vol !== V) return; C.seg = cs; C.T = cs.T; C.mesh = m; C.meshP = mP; C.ver++;
+    if (gone()) return; C.seg = cs; C.T = cs.T; C.mesh = m; C.meshP = mP; C.forVol = L; C.forSeg = sg; C.ver++;
   });
-  if (S.vol !== V || !C.seg) return;
+  if (gone() || !canalOwned()) return;
   const cs = C.seg; cs.seconds = (performance.now() - t0) / 1000; measureCanals(true);
   if (cs.pulp != null) { const sp = cs.dentine - cs.pulp, inp = $('cT'); inp.min = Math.min(Math.round(cs.pulp + 0.1 * sp), cs.T); inp.max = Math.max(Math.round(cs.pulp + 0.95 * sp), cs.T); RB.cT.set(cs.T); }
   for (const k of ['canal', 'canalP']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; }
@@ -1416,7 +1525,7 @@ function alignToCanal(i) {
 function clear3DMeasure() { const o = r3objs.cm; if (!o) return; for (const x of o.items) { if (x.dispose) x.dispose(); else viewer.scene.remove(x); } for (const l of o.labels) l.remove(); r3objs.cm = null; viewer.invalidate(); }
 /** the measured canals in 3D (on the Root canals step): each canal's middle, the straight run to it from its reference (dashed), its root's end */
 function draw3DMeasure() {
-  const M = S.canal.meas, on = stepId() === 'canal' && !!M && M.canals.length > 0, key = `${S.canal.mver}|${S.canal.pick}`;
+  const M = S.canal.meas, on = stepId() === 'canal' && canalOwned() && !!M && M.canals.length > 0, key = `${S.canal.mver}|${S.canal.pick}`;
   if (r3objs.cm && (r3objs.cm.key !== key || !on)) clear3DMeasure();
   if (!on || r3objs.cm) return;
   const items = [], labels = [], V = (p) => new THREE.Vector3(p[0], p[1], p[2]);
@@ -1430,8 +1539,8 @@ function draw3DMeasure() {
 }
 /** the measurements as text, to paste into notes */
 function canalText() {
-  const M = S.canal.meas; if (!M || !M.canals.length) return ''; const sh = S.canal.short, fdi = S.rep.fdi, tap = S.canal.refMode === 'tap';
-  const lines = [`Root canal measurements from the CBCT${fdi ? `, tooth ${fdi}` : ''}:`];
+  const M = S.canal.meas; if (!canalOwned() || !M || !M.canals.length) return ''; const sh = S.canal.short, fdi = S.rep.fdi, tap = S.canal.refMode === 'tap';
+  const lines = [`Root canal measurements from the CBCT${fdi ? `, ${palmer(fdi)}` : ''}:`];
   for (const c of M.canals) {
     const nm = c.name ? cap1(c.name) : M.canals.length > 1 ? `Canal ${c.n}` : 'Canal', cv = c.curve;
     if (!c.reaches) { lines.push(`${nm}: followed for ${mm(c.total)} from ${refWords(M, c)}, then lost before the end of its root — no working length.`); continue; }
@@ -1441,7 +1550,7 @@ function canalText() {
   return lines.join('\n');
 }
 async function copyCanals() {
-  const t = canalText(); if (!t) return shell.status('Find the canals first', true); let ok = false;
+  const t = canalOwned() ? canalText() : ''; if (!t) return shell.status('Find the canals first', true); let ok = false;
   try { await navigator.clipboard.writeText(t); ok = true; } catch (_) { try { const ta = N.el('textarea', { style: 'position:fixed;left:-9999px;top:0' }); ta.value = t; document.body.append(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (_) { ok = false; } }
   const wrap = $('cCopyWrap'); if (ok) { wrap.innerHTML = ''; shell.status('Measurements copied: paste them into the notes'); return; }
   wrap.innerHTML = '<textarea id="cCopyBox" readonly aria-label="The measurements, to copy"></textarea>'; $('cCopyBox').value = t; $('cCopyBox').select(); shell.status('Copying was not allowed here: select the text below and copy it', true);
@@ -1472,11 +1581,11 @@ async function makeReplica() {
   const mesh = await shell.busy('Making the replica…', async () => {
     await N.sleep(20); const f = D.replicaField(S.vol, t.seg, { smooth: t.smooth, handle: R.handle ? { r: R.hd / 2 - R.pdl, length: R.hl - R.pdl } : null });
     const m = N.isoMesh(f.F, f.n[0], f.n[1], f.n[2], f.origin, f.h, { minVolume: 5 }); if (!m.indices.length) throw new Error('Nothing to make: check the tooth on the Donor tooth step.');
-    D.taubin(m, 4); if (R.pdl > 0) D.offsetMesh(m, R.pdl); return m;
+    D.taubin(m, 4); if (R.pdl > 0) D.offsetMesh(m, R.pdl); return N.stlReady(m);
   });
   if (S.vol !== V || S.rep !== R) return;
   const sg = t.seg, b = N.meshBounds(mesh), parts = N.splitParts(mesh).length;
-  R.mesh = mesh; R.info = { volume: N.meshVolume(mesh), area: N.meshArea(mesh), tris: mesh.indices.length / 3, closed: N.isWatertight(mesh), parts, length: sg.length + (R.handle ? R.hl : 0), toothLength: sg.length, pdl: R.pdl, handle: R.handle, seconds: (performance.now() - t0) / 1000, size: b.size };
+  const ck = N.meshFileCheck(mesh); R.mesh = mesh; R.info = { volume: N.meshVolume(mesh), area: N.meshArea(mesh), tris: mesh.indices.length / 3, closed: ck.closed && !ck.unused, check: ck, edge: toothAtEdge(), parts, length: sg.length + (R.handle ? R.hl : 0), toothLength: sg.length, pdl: R.pdl, handle: R.handle, seconds: (performance.now() - t0) / 1000, size: b.size };
   if (r3objs.rep) viewer.remove(r3objs.rep); r3objs.rep = meshObj(mesh, 0xf1e7d0); viewer.add(r3objs.rep); fit3D(r3objs.rep);
   show3D(); syncUI(); shell.status(`Replica made: ${R.info.volume.toFixed(0)} mm³, ${R.info.closed ? 'closed' : 'not closed'}`);
 }
@@ -1695,7 +1804,19 @@ function idcSync() {
   if (has && I.tried && I.ctx && I.ctx.error) out += `<p class="note warn">${N.esc(I.ctx.error)}</p>`;
   $('nOut').innerHTML = out; shell.markDone('idc', any);
 }
-async function download(name, mesh, header) { const r = await N.saveFile(name, N.stlBinary(mesh, null, header)); shell.status(r.message, !r.ok && r.code !== 'declined'); }
+/** what is wrong with a file, in words (from N.stlCheck / meshFileCheck), or '' */
+function fileIssues(c) {
+  if (!c) return ''; const n = (k, one, many) => (c[k] ? `${c[k].toLocaleString('en-GB')} ${c[k] === 1 ? one : many}` : ''), L = [n('open', 'open edge', 'open edges'), n('nonManifold', 'edge shared by three or more triangles', 'edges shared by three or more triangles'), n('flipped', 'place where the triangles turn over', 'places where the triangles turn over'), n('repeated', 'triangle with two corners at one point', 'triangles with two corners at one point'), n('zeroArea', 'triangle with no area', 'triangles with no area'), n('unused', 'loose point', 'loose points')].filter(Boolean);
+  if (!c.sizeOk) L.unshift('a file whose length does not match its triangle count');
+  return L.length ? `The file, read back, has ${L.join(', ')}: it is not a closed surface, and a printer’s software may need to repair it.` : '';
+}
+/** the picked tooth reaches the edge of what was searched or given to the model: its replica may be cut off there ('' when not) */
+function toothAtEdge() { const t = T(), sg = t.seg, M = sg && sg.model ? t.model : null; return !sg || sg.error ? '' : M && M.clipped ? 'The tooth reaches the edge of the part of the scan the model was given' : sg.touch > 20 ? 'The tooth touches the edge of the region' : ''; }
+/** an STL written, read back and checked, then saved; what the check found goes with the message (warn: a note shown anyway, e.g. the replica's edge) */
+async function download(name, mesh, header, warn = '') {
+  const buf = N.stlBinary(mesh, null, header), c = N.stlCheck(buf), bad = c.closed ? '' : fileIssues(c), r = await N.saveFile(name, buf);
+  shell.status(r.ok ? [r.message, bad, warn].filter(Boolean).join(' · ') : r.message, (!r.ok && r.code !== 'declined') || (r.ok && !!(bad || warn)));
+}
 
 // ───────────── controls ─────────────
 const RB = {
@@ -1705,7 +1826,7 @@ const RB = {
   iB: N.rangeBind('iB', (v) => { if (!S.vol) return; winFrom = 'b'; setWindow(levelOf(v), S.win.w, null); winFrom = null; }, { fmt: (v) => (v > 0 ? '+' : '') + Math.round(v) }),
   iC: N.rangeBind('iC', (v) => { if (!S.vol) return; winFrom = 'c'; setWindow(S.win.l, widthOf(v), null); winFrom = null; }, { fmt: (v) => String(Math.round(v)) }),
   iS: N.rangeBind('iS', (v) => setSharp(v, 'i'), { fmt: (v) => (v > 0 ? '+' : '') + Math.round(v) }),
-  iso: N.rangeBind('tIso', (v) => { S.r3.iso = v; mipUniforms(); }, { fmt: (v) => String(Math.round(v)) }),
+  iso: N.rangeBind('tIso', (v, done) => { S.r3.iso = v; mipUniforms(); if (done) surfChanged(); }, { fmt: (v) => String(Math.round(v)) }),
   slab: N.rangeBind('pSlab', (v, done) => { S.arch.slab = v; if (done) schedulePano(); }, { fmt: (v) => mm(v) }),
   step: N.rangeBind('pStep', (v, done) => { S.arch.step = v; if (done) makeXs(); }, { fmt: (v) => mm(v) }),
   width2: N.rangeBind('pWidth', (v, done) => { S.arch.width = v; if (done) makeXs(); }, { fmt: (v) => mm(v, 0) }),
@@ -1724,7 +1845,7 @@ const RB = {
 const SEG = {
   preset: N.segBind($('vPreset'), (v) => { if (S.vol) setWindow(S.P[v].l, S.P[v].w, v); }),
   mode: N.segBind($('tMode'), (v) => { S.r3.mode = v; S.r3.showSurf = false; mipUniforms(); show3D(); syncUI(); }, 'mip'),
-  detail: N.segBind($('tDetail'), (v) => { S.surf.detail = +v; }, '0.5'),
+  detail: N.segBind($('tDetail'), (v) => { S.surf.detail = +v; surfChanged(); }, '0.5'),
   pmode: N.segBind($('pMode'), (v) => { S.arch.mode = v; schedulePano(); }, 'mean'),
   pcount: N.segBind($('pCount'), (v) => { S.arch.count = +v; makeXs(); }, '3'),
 };
@@ -1777,17 +1898,17 @@ const SEGV = { shape: 'cyl', setShape: null };
 SEGV.setShape = N.segBind($('dShape'), (v) => { SEGV.shape = v; if (T().roi) roiFromSliders(); }, 'cyl');
 SEG.by = N.segBind($('dBy'), (v) => { MODEL.by = v; modelPref(v); if (v === 'model') { if (MODEL.state === 'off' || MODEL.state === 'error') { MODEL.state = 'off'; modelLoad(false); } } else modelStop(); if (T().seeds.length && T().roi) segment({ frame: false, fit: false, keepCanalT: true }); else syncUI(); }, 'model');
 $('dModel').addEventListener('click', (e) => { if (e.target.id === 'dGet') { MODEL.state = 'off'; modelLoad(true); } });
-$('lFlip').addEventListener('click', () => { if (!S.vol || !S.vol.guessed || S.busy) return; setVolume(D.flipStack(S.vol)); shell.status('The scan was turned over, top to bottom: anything picked or measured on it was cleared'); });
+$('lFlip').addEventListener('click', async () => { if (!S.vol || !S.vol.guessed || S.busy) return; const V = S.vol, had = workOnScan().length; if (!(await askClear('Turn the scan over', 'Turn it over, clear this work')) || S.vol !== V || S.busy) return; setVolume(D.flipStack(V)); shell.status(`The scan was turned over, top to bottom${had ? ': what was picked or measured on it was cleared' : ''}`); });
 if (modelPref() === 'rules') { MODEL.by = 'rules'; SEG.by('rules'); }
 $('vFit').addEventListener('click', () => { for (const v of Object.values(views)) { v.fitted = false; v.autoFit = true; } invalidate(); });
 $('vStraight').addEventListener('click', straighten);
 $('vCentre').addEventListener('click', () => { if (S.vol) { S.cur = S.vol.dims.map((n) => (n - 1) / 2); crossChanged(); } });
-$('tBone').addEventListener('click', () => { if (!S.vol) return; S.r3.iso = isoPreset('bone'); RB.iso.set(S.r3.iso); S.r3.mode = 'iso'; SEG.mode('iso'); S.r3.showSurf = false; mipUniforms(); show3D(); });
-$('tTeeth').addEventListener('click', () => { if (!S.vol) return; S.r3.iso = isoPreset('teeth'); RB.iso.set(S.r3.iso); S.r3.mode = 'iso'; SEG.mode('iso'); S.r3.showSurf = false; mipUniforms(); show3D(); });
-$('tLargest').addEventListener('change', (e) => { S.surf.largest = e.target.checked; });
+$('tBone').addEventListener('click', () => { if (!S.vol) return; S.r3.iso = isoPreset('bone'); RB.iso.set(S.r3.iso); S.r3.mode = 'iso'; SEG.mode('iso'); S.r3.showSurf = false; mipUniforms(); show3D(); surfChanged(); });
+$('tTeeth').addEventListener('click', () => { if (!S.vol) return; S.r3.iso = isoPreset('teeth'); RB.iso.set(S.r3.iso); S.r3.mode = 'iso'; SEG.mode('iso'); S.r3.showSurf = false; mipUniforms(); show3D(); surfChanged(); });
+$('tLargest').addEventListener('change', (e) => { S.surf.largest = e.target.checked; surfChanged(); });
 $('tShow').addEventListener('change', (e) => { S.r3.showSurf = e.target.checked; show3D(); });
 $('tMake').addEventListener('click', () => makeSurface().catch(() => {}));
-$('tStl').addEventListener('click', () => { if (!S.surf.mesh) return shell.status('Make the surface first', true); download(`cbct-surface-${Math.round(S.surf.T)}.stl`, S.surf.mesh, 'Notile CBCT surface, LPS mm'); });
+$('tStl').addEventListener('click', () => { if (!S.surf.mesh) return shell.status('Make the surface first', true); if (surfStale()) { syncUI(); return shell.status('The threshold, detail or “largest piece” changed after this surface was made: make it again to download it', true); } download(`cbct-surface-${Math.round(S.surf.T)}.stl`, S.surf.mesh, 'Notile CBCT surface, LPS mm'); });
 $('pPropose').addEventListener('click', () => proposeArch().catch(() => {}));
 $('pUndo').addEventListener('click', () => { S.arch.points.pop(); archChanged(); });
 $('pClear').addEventListener('click', () => { S.arch.points = []; archChanged(); });
@@ -1798,23 +1919,25 @@ $('cFind').addEventListener('click', () => findCanal({ auto: true }).catch(() =>
 $('cAlign').addEventListener('click', alignToTooth); $('dAlign').addEventListener('click', alignToTooth);
 /** the canals as one mesh for a file: what the scan shows and, while they are shown, the presumed stretches */
 function canalFileMesh() { const A = S.canal.mesh, B = S.canal.pres !== 'hide' ? S.canal.meshP : null; if (!A || !B) return A || B; const P = new Float32Array(A.positions.length + B.positions.length), I = new Uint32Array(A.indices.length + B.indices.length), off = A.positions.length / 3; P.set(A.positions); P.set(B.positions, A.positions.length); I.set(A.indices); for (let q = 0; q < B.indices.length; q++) I[A.indices.length + q] = B.indices[q] + off; return { positions: P, indices: I }; }
-$('cStl').addEventListener('click', () => { if (!S.canal.mesh) return shell.status('Find the canals first', true); const pres = S.canal.pres !== 'hide' && !!S.canal.meshP; download(`root-canals${S.rep.fdi ? '-' + S.rep.fdi : ''}.stl`, canalFileMesh(), `Notile CBCT root canals${S.rep.fdi ? ' ' + S.rep.fdi : ''}${pres ? ' with presumed stretches' : ''}, LPS mm`); });
+$('cStl').addEventListener('click', () => { if (!canalOwned() || !S.canal.mesh) return shell.status('Find the canals first', true); const pres = S.canal.pres !== 'hide' && !!S.canal.meshP; download(`root-canals${S.rep.fdi ? '-' + palmer(S.rep.fdi) : ''}.stl`, canalFileMesh(), `Notile CBCT root canals${S.rep.fdi ? ' ' + palmer(S.rep.fdi) : ''}${pres ? ' with presumed stretches' : ''}, LPS mm`); });
 $('rHandle').addEventListener('change', (e) => { S.rep.handle = e.target.checked; syncUI(); if (S.rep.mesh) makeReplica(); });
 $('rFdi').addEventListener('change', (e) => { S.rep.fdi = /^[1-4][1-8]$/.test(e.target.value) ? e.target.value : ''; $('cFdi').value = S.rep.fdi; if (S.canal.meas) measureCanals(); });
 $('rMake').addEventListener('click', () => makeReplica().catch(() => {}));
-$('rStl').addEventListener('click', () => { if (!S.rep.mesh) return shell.status('Make the replica first', true); download(`tooth-replica${S.rep.fdi ? '-' + S.rep.fdi : ''}.stl`, S.rep.mesh, `Notile CBCT tooth replica${S.rep.fdi ? ' ' + S.rep.fdi : ''}, LPS mm`); });
+$('rStl').addEventListener('click', () => { if (!S.rep.mesh) return shell.status('Make the replica first', true); const edge = S.rep.info && S.rep.info.edge; download(`tooth-replica${S.rep.fdi ? '-' + palmer(S.rep.fdi) : ''}.stl`, S.rep.mesh, `Notile CBCT tooth replica${S.rep.fdi ? ' ' + palmer(S.rep.fdi) : ''}, LPS mm`, edge ? `${edge}: the replica may be cut off there — check it before printing` : ''); });
 
 // ───────────── what is shown on each step ─────────────
 function syncUI() {
   const has = !!S.vol, id = stepId();
   for (const b of ['vPreset', 'tMode', 'tDetail', 'pMode', 'pCount', 'dShape', 'cShow']) for (const x of $(b).querySelectorAll('button')) x.disabled = !has;
   for (const b of ['tMake', 'tBone', 'tTeeth', 'pPropose', 'pUndo', 'pClear', 'dFit', 'dUndo', 'dClear', 'rMake', 'vFit', 'vCentre', 'vStraight']) $(b).disabled = !has;
-  $('tStl').disabled = !S.surf.mesh; $('rStl').disabled = !S.rep.mesh; $('tShowRow').hidden = !S.surf.mesh; $('tShow').checked = !!S.r3.showSurf;
+  $('tStl').disabled = !S.surf.mesh || surfStale(); $('rStl').disabled = !S.rep.mesh; $('tShowRow').hidden = !S.surf.mesh; $('tShow').checked = !!S.r3.showSurf;
   // the view step's read-out
   if (has) { const V = S.vol; $('vInfo').innerHTML = `<div class="sum"><h5>Window</h5><div><span>Level / width</span><b>${S.win.l} / ${S.win.w}</b></div><div><span>Measurements</span><b>${S.measures.length}</b></div></div>`; }
+  $('vMeas').innerHTML = has ? measureList() : ''; $('pMeas').innerHTML = has ? measureList((k) => k.startsWith('pan:') || k.startsWith('xs:')) : '';
   // the surface
   const si = S.surf.info;
-  $('tOut').innerHTML = si ? `<div class="sum"><h5>Surface at ${Math.round(si.T)}<span class="okb${si.closed ? '' : ' bad'}">${si.closed ? 'closed' : 'not closed'}</span></h5><div><span>Triangles</span><b>${si.tris.toLocaleString('en-GB')}</b></div><div><span>Grid</span><b>${mm(si.h, 2)}</b></div><div><span>Size</span><b>${si.size.map((v) => v.toFixed(0)).join(' × ')} mm</b></div><div><span>Made in</span><b>${si.seconds.toFixed(1)} s</b></div></div>` : '';
+  const sst = surfStale();
+  $('tOut').innerHTML = si ? `<div class="sum"><h5>Surface at ${Math.round(si.T)}<span class="okb${sst ? ' warn' : si.closed ? '' : ' bad'}">${sst ? 'out of date' : si.closed ? 'closed' : 'not closed'}</span></h5><div><span>Triangles</span><b>${si.tris.toLocaleString('en-GB')}</b></div><div><span>Grid</span><b>${mm(si.h, 2)}</b></div><div><span>Size</span><b>${si.size.map((v) => v.toFixed(0)).join(' × ')} mm</b></div><div><span>Made in</span><b>${si.seconds.toFixed(1)} s</b></div></div>${sst ? `<p class="note warn">Made at ${Math.round(si.T)}, ${si.detail} mm grid${S.surf.key.endsWith('true') ? ', largest piece only' : ''}: a setting has changed since. Make the surface again to download it.</p>` : ''}${!sst && !si.closed ? `<p class="note warn">${N.esc(fileIssues(si.check))}</p>` : ''}` : '';
   shell.markDone('d3', !!S.surf.mesh);
   // the bone model
   const bo = S.bone, bi = bo.info;
@@ -1846,11 +1969,11 @@ function syncUI() {
   $('dOut').innerHTML = out; shell.markDone('tooth', !!(sg && !sg.error)); for (const x of $('dBy').querySelectorAll('button')) x.disabled = !has; syncModel();
   // the replica
   const ri = S.rep.info; $('rHdRow').hidden = $('rHlRow').hidden = !S.rep.handle;
-  $('rOut').innerHTML = ri ? `<div class="sum"><h5>Replica<span class="okb${ri.closed && ri.parts === 1 ? '' : ' bad'}">${ri.closed ? (ri.parts === 1 ? 'closed, one piece' : ri.parts + ' pieces') : 'not closed'}</span></h5><div><span>Volume</span><b>${ri.volume.toFixed(0)} mm³</b></div><div><span>Tooth length</span><b>${mm(ri.toothLength)}</b></div><div><span>Enlarged by</span><b>${mm(ri.pdl, 2)}</b></div><div><span>Handle</span><b>${ri.handle ? 'yes' : 'no'}</b></div><div><span>Triangles</span><b>${ri.tris.toLocaleString('en-GB')}</b></div></div>` : '';
+  $('rOut').innerHTML = ri ? `<div class="sum"><h5>Replica<span class="okb${ri.closed && ri.parts === 1 ? '' : ' bad'}">${ri.closed ? (ri.parts === 1 ? 'closed, one piece' : ri.parts + ' pieces') : 'not closed'}</span></h5><div><span>Volume</span><b>${ri.volume.toFixed(0)} mm³</b></div><div><span>Tooth length</span><b>${mm(ri.toothLength)}</b></div><div><span>Enlarged by</span><b>${mm(ri.pdl, 2)}</b></div><div><span>Handle</span><b>${ri.handle ? 'yes' : 'no'}</b></div><div><span>Triangles</span><b>${ri.tris.toLocaleString('en-GB')}</b></div></div>${ri.edge ? `<p class="note warn">${N.esc(ri.edge)}: the replica may be cut off there. Check it before printing, or widen the region on the Pick a tooth step and make it again.</p>` : ''}${!ri.closed && ri.check ? `<p class="note warn">${N.esc(fileIssues(ri.check))}</p>` : ''}` : '';
   shell.markDone('replica', !!S.rep.mesh); shell.markDone('view', has);
   // the root canals
-  const cs = S.canal.seg, toothOk = !!(sg && !sg.error), vx = has ? Math.min(...S.vol.spacing) : 0;
-  $('cFind').disabled = $('cAlign').disabled = $('dAlign').disabled = !toothOk; $('cStl').disabled = !S.canal.mesh; $('cT').disabled = !cs || cs.pulp == null; $('cFaint').disabled = !toothOk;
+  const own = canalOwned(), cs = own || (S.canal.seg && S.canal.seg.error) ? S.canal.seg : null, toothOk = !!(sg && !sg.error), vx = has ? Math.min(...S.vol.spacing) : 0;
+  $('cFind').disabled = $('cAlign').disabled = $('dAlign').disabled = !toothOk; $('cStl').disabled = !(own && S.canal.mesh); $('cT').disabled = !cs || cs.pulp == null; $('cFaint').disabled = !toothOk;
   $('cLead').textContent = !toothOk ? 'Pick the tooth first, on the “Pick a tooth” step: tap it in a slice.' : cs && cs.error ? cs.error : (standIn() ? 'The tooth’s outline is still the rules’ stand-in: the model’s is on its way, and the canals will be found again inside it. ' : MODEL.by === 'model' && MODEL.state === 'ask' && !sg.model ? 'This tooth is outlined by the rules: download the model on the “Pick a tooth” step for a fuller, smoother outline, inside which more of the canals are found. ' : '') + 'The pulp chamber and canals inside the picked tooth: red in the slices where the scan shows them, a bright solid inside the glass tooth in 3D. A narrow canal is only a faint dip in the dentine’s grey: it is followed from slice to slice while that dip stands above the noise, and in each slice it is drawn the shape of the darker patch round it — oval, a ribbon, two canals joined by a web — out to where it is half as dark as in its middle. Where it is lost before the end of its root, its likely course on to the end is drawn in yellow: presumed, not seen. Check the colours against the grey of the slices (“Image” above the slices sharpens them). Below, each canal is measured: its working length, curve and width.';
   let co = '';
   if (cs && !cs.error) {
@@ -1860,8 +1983,8 @@ function syncUI() {
     co += `<p class="note">Each canal is drawn as far as it looks dark in the slices. A scan blurs a canal over about ${mm(3 * vx, 1)}, so a canal narrower than that looks — and is drawn — wider than it is: the outline and the volume are of the canal as the scan shows it, not its own width.</p>`;
     if (cs.pieces > 1) co += '<p class="note">In more than one piece: a wide stretch of canal with nothing to be followed between it and the rest.</p>';
   }
-  $('cOut').innerHTML = co; shell.markDone('canal', !!S.canal.mesh);
-  $('cMeas').innerHTML = cs && !cs.error ? canalMeasureHtml() : ''; const hasM = !!(S.canal.meas && S.canal.meas.canals.length); $('cCopy').disabled = !hasM; if (!hasM) $('cCopyWrap').innerHTML = '';
+  $('cOut').innerHTML = co; shell.markDone('canal', !!(own && S.canal.mesh));
+  $('cMeas').innerHTML = cs && !cs.error ? canalMeasureHtml() : ''; const hasM = !!(own && S.canal.meas && S.canal.meas.canals.length); $('cCopy').disabled = !hasM; if (!hasM) $('cCopyWrap').innerHTML = '';
   for (const x of [...$('cRef').querySelectorAll('button'), ...$('cShort').querySelectorAll('button')]) x.disabled = !hasM; $('cFdi').value = S.rep.fdi || '';
   ioSync(); idcSync();
 }
@@ -1904,15 +2027,15 @@ function extendCase(c) {
   c.remove('cbct-replica');
   if (S.pending) {                                               // the case's work is still waiting for its own scan: it goes back out as it came in
     const { replicaMesh, ...d } = S.pending; c.data.cbct = d;
-    if (replicaMesh) c.add({ role: 'cbct-replica', name: `tooth-replica${d.replica && d.replica.fdi ? '-' + d.replica.fdi : ''}`, mesh: replicaMesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: d.volume } });
+    if (replicaMesh) c.add({ role: 'cbct-replica', name: `tooth-replica${d.replica && d.replica.fdi ? '-' + palmer(d.replica.fdi) : ''}`, mesh: replicaMesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: d.volume } });
     return;
   }
   const has = S.vol || S.rep.mesh; if (!has) { delete c.data.cbct; return; }
   const t = T();
-  c.data.cbct = { version: 2, volume: fingerprint(), flipped: S.vol ? !!S.vol.flipped : undefined, window: S.win, sharp: S.sharp, frames: allStraight() ? undefined : S.fr, arch: S.arch.points, slab: S.arch.slab, measures: S.measures.map((m) => ({ kind: m.kind, key: m.key, view: m.view, pts: m.pts, value: m.value })),
-    tooth: t.seeds.length ? { seeds: t.seeds, not: t.not, erase: t.erase, roi: t.roi, T: t.T, smooth: t.smooth, outline: MODEL.by } : null, canal: S.canal.seg && !S.canal.seg.error ? { T: S.canal.T, auto: S.canal.seg.auto, presumed: S.canal.pres, faint: S.canal.faint, ref: S.canal.refMode === 'tap' && S.canal.ref ? S.canal.ref : undefined, refFor: S.canal.refMode === 'tap' && S.canal.refFor.length ? S.canal.refFor : undefined, apex: S.canal.apex.length ? S.canal.apex : undefined, tapFor: S.canal.tapFor || undefined, short: S.canal.short, fdi: S.rep.fdi || undefined } : null, replica: S.rep.mesh ? { pdl: S.rep.pdl, handle: S.rep.handle, hd: S.rep.hd, hl: S.rep.hl, fdi: S.rep.fdi, volume: S.rep.info.volume } : null,
+  c.data.cbct = { version: 2, volume: fingerprint(), flipped: S.vol ? !!S.vol.flipped : undefined, window: S.win, sharp: S.sharp, frames: allStraight() ? undefined : S.fr, arch: S.arch.points, slab: S.arch.slab, archView: S.arch.points.length >= 2 ? { mode: S.arch.mode, count: S.arch.count, width: S.arch.width, step: S.arch.step, s: S.arch.s } : undefined, cur: S.vol ? S.cur.slice() : undefined, measures: S.measures.map((m) => ({ kind: m.kind, key: m.key, view: m.view, pts: m.pts, value: m.value })),
+    tooth: t.seeds.length ? { seeds: t.seeds, not: t.not, erase: t.erase, roi: t.roi, T: t.T, smooth: t.smooth, outline: MODEL.by } : null, canal: canalOwned() && t.seeds.length ? { T: S.canal.T, auto: S.canal.seg.auto, presumed: S.canal.pres, faint: S.canal.faint, ref: S.canal.refMode === 'tap' && S.canal.ref ? S.canal.ref : undefined, refFor: S.canal.refMode === 'tap' && S.canal.refFor.length ? S.canal.refFor : undefined, apex: S.canal.apex.length ? S.canal.apex : undefined, tapFor: S.canal.tapFor || undefined, short: S.canal.short, fdi: S.rep.fdi || undefined } : null, replica: S.rep.mesh ? { pdl: S.rep.pdl, handle: S.rep.handle, hd: S.rep.hd, hl: S.rep.hl, fdi: S.rep.fdi, volume: S.rep.info.volume } : null,
     scans: ioCase(), idc: idcCase(), bone: boneCase() };
-  if (S.rep.mesh) c.add({ role: 'cbct-replica', name: `tooth-replica${S.rep.fdi ? '-' + S.rep.fdi : ''}`, mesh: S.rep.mesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: fingerprint() } });
+  if (S.rep.mesh) c.add({ role: 'cbct-replica', name: `tooth-replica${S.rep.fdi ? '-' + palmer(S.rep.fdi) : ''}`, mesh: S.rep.mesh, matrix: new THREE.Matrix4(), meta: { frame: 'cbct', volume: fingerprint() } });
 }
 /** where each lined-up scan was put (not the scan, and not its name): a fingerprint of its mesh and the motion that puts it on the CBCT */
 function ioCase() { const out = {}; for (const j of JAWS) { const sc = S.io[j]; if (sc && sc.matrix) out[j] = { key: sc.key, matrix: sc.matrix.toArray(), how: sc.how, show: sc.show }; else if (S.io.saved && S.io.saved[j] && !sc) out[j] = S.io.saved[j]; } return Object.keys(out).length ? out : undefined; }
@@ -1940,7 +2063,7 @@ function readCase(c) {
   if (it && !S.vol) putReplica(S.pending);                      // (shown, and can be saved as STL, before the CBCT is opened)
   if (S.vol) applyPending(); syncInfo(); syncUI();
 }
-function putReplica(d) { const m = d.replicaMesh; if (!m) return; S.rep.mesh = m; S.rep.info = { volume: N.meshVolume(m), area: N.meshArea(m), tris: m.indices.length / 3, closed: N.isWatertight(m), parts: 1, toothLength: 0, pdl: d.replica ? d.replica.pdl : 0, handle: !!(d.replica && d.replica.handle) }; }
+function putReplica(d) { if (!d.replicaMesh) return; const m = N.stlReady(d.replicaMesh), ck = N.meshFileCheck(m); S.rep.mesh = m; S.rep.info = { volume: N.meshVolume(m), area: N.meshArea(m), tris: m.indices.length / 3, closed: ck.closed && !ck.unused, check: ck, parts: 1, toothLength: 0, pdl: d.replica ? d.replica.pdl : 0, handle: !!(d.replica && d.replica.handle) }; }
 /** put the saved work back on the scan that is open — once it is the scan the work was done on. Until then (another scan was
  *  opened first) the work waits: it is let go only when a different case is opened. The scan is turned over first if the
  *  work was done on it turned over, so every mark lands on the same anatomy. */
@@ -1955,8 +2078,19 @@ function applyPending() {
   S.pending = null; putReplica(d);
   if (d.window) setWindow(d.window.l, d.window.w, null); if (Number.isFinite(d.sharp)) setSharp(d.sharp);
   if (d.frames && SL.every((k) => d.frames[k] && ['u', 'v', 'n'].every((e) => Array.isArray(d.frames[k][e]) && d.frames[k][e].length === 3 && d.frames[k][e].every(Number.isFinite)))) { S.fr = { ax: d.frames.ax, co: d.frames.co, sa: d.frames.sa }; tidyFrames(); S.frVer++; crossChanged(); }
-  if (Array.isArray(d.arch) && d.arch.length >= 2) { S.arch.points = d.arch; S.arch.slab = d.slab ?? S.arch.slab; RB.slab.set(S.arch.slab); archChanged(); }
-  if (Array.isArray(d.measures)) S.measures = d.measures.filter((m) => m && (m.kind === 'dist' || m.kind === 'angle') && Array.isArray(m.pts));
+  if (Array.isArray(d.cur) && d.cur.length === 3 && d.cur.every(Number.isFinite)) { S.cur = d.cur.slice(); crossChanged(); }
+  // the arch and how the panoramic was set (slab, projection, cross-sections, where they were): rebuilt before the rulers on them are
+  // looked for, as a ruler on the panoramic or a cross-section stays with the exact image it was made on. (Cases saved before the
+  // settings were kept come back with the panel's own.)
+  if (Array.isArray(d.arch) && d.arch.length >= 2 && d.arch.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) {
+    const A = S.arch, av = d.archView && typeof d.archView === 'object' ? d.archView : {};
+    if (av.mode === 'mean' || av.mode === 'max') { A.mode = av.mode; SEG.pmode(av.mode); }
+    if ([1, 3, 5].includes(av.count)) { A.count = av.count; SEG.pcount(String(av.count)); }
+    if (Number.isFinite(av.width)) { A.width = N.clamp(av.width, 15, 50); RB.width2.set(A.width); }
+    if (Number.isFinite(av.step)) { A.step = N.clamp(av.step, 0.5, 5); RB.step.set(A.step); }
+    A.points = d.arch; A.slab = Number.isFinite(d.slab) ? d.slab : A.slab; RB.slab.set(A.slab); A.s = Number.isFinite(av.s) ? av.s : 0; archChanged(false); makePano();
+  }
+  if (Array.isArray(d.measures)) S.measures = d.measures.filter(okMeasure).map((m) => ({ ...m, value: measureValue(m) }));
   if (d.tooth && d.tooth.seeds && d.tooth.seeds.length) { Object.assign(S.tooth, { seeds: d.tooth.seeds, not: d.tooth.not || [], erase: d.tooth.erase || [], roi: d.tooth.roi, T: d.tooth.T, smooth: d.tooth.smooth ?? 0.15, fitted: true }); RB.dT.set(S.tooth.T); RB.dSmooth.set(S.tooth.smooth); syncRoiSliders(); if (d.tooth.outline === 'model' && MODEL.by !== 'model') { MODEL.by = 'model'; SEG.by('model'); } if (d.canal && Number.isFinite(d.canal.T) && d.canal.T !== d.canal.auto) S.canal.T = d.canal.T; if (d.canal && (d.canal.presumed === 'hide' || d.canal.presumed === 'show')) { S.canal.pres = d.canal.presumed; SEG.cpres(S.canal.pres); } if (d.canal && d.canal.faint >= 1 && d.canal.faint <= 5) { S.canal.faint = Math.round(d.canal.faint); RB.cFaint.set(S.canal.faint); }
     if (d.canal) { const pt = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite), C = S.canal; C.ref = pt(d.canal.ref) ? d.canal.ref.slice() : null; C.refFor = Array.isArray(d.canal.refFor) ? d.canal.refFor.filter((x) => x && pt(x.p) && pt(x.at)).map((x) => ({ p: x.p.slice(), at: x.at.slice() })) : []; C.refMode = C.ref || C.refFor.length ? 'tap' : 'auto'; SEG.cref(C.refMode); C.apex = Array.isArray(d.canal.apex) ? d.canal.apex.filter(pt).map((p) => p.slice()) : []; C.tapFor = pt(d.canal.tapFor) ? d.canal.tapFor.slice() : null;
       if ([0, 0.5, 1].includes(d.canal.short)) { C.short = d.canal.short; SEG.cshort(String(C.short)); } if (/^[1-4][1-8]$/.test(d.canal.fdi || '')) { S.rep.fdi = d.canal.fdi; $('rFdi').value = S.rep.fdi; } } segment({ fit: false, keepCanalT: true }); }
@@ -2000,7 +2134,7 @@ if (N.EMBED) setTimeout(() => {
 }, 0);
 
 setTools(); syncUI(); shell.goto(0);
-window.APP = { N, D, THREE, shell, viewer, S, views, resetCase, boneMake, boneTap, boneClear, boneCase, boneFromCase, r3objs, matchPending, fpAs, findCanal, measureCanals, alignToCanal, canalText, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, r3objs, LUT: () => LUT };
+window.APP = { N, D, THREE, shell, viewer, S, views, resetCase, syncUI, syncInfo, canalOwned, dropCanal, measurePlace, workOnScan, askClear, palmer, toothAtEdge, fileIssues, surfStale, boneMake, boneTap, boneClear, boneCase, boneFromCase, r3objs, matchPending, fpAs, findCanal, measureCanals, alignToCanal, canalText, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, r3objs, LUT: () => LUT };
 </script>
 </body>
 </html>

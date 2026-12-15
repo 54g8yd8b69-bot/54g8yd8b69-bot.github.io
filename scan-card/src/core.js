@@ -737,6 +737,40 @@ export function isWatertight(mesh) {
   return mesh.indices.length > 0;
 }
 
+/**
+ * stlCheck(buf) → what a binary STL file holds, read back as a printer's software reads it: its float32 corners welded where
+ * they are exactly equal. { tris, verts, repeated (triangles with two corners at one point), zeroArea (no area though their
+ * corners differ), open (edges with one triangle), nonManifold (edges with three or more), flipped (edges both triangles run
+ * the same way: the winding turns over), sizeOk (the file is as long as its count says), closed (none of these: a closed,
+ * consistently wound surface) }.
+ */
+export function stlCheck(buf) {
+  const dv = new DataView(buf), n = buf.byteLength >= 84 ? dv.getUint32(80, true) : 0, sizeOk = buf.byteLength === 84 + 50 * n;
+  const nT = sizeOk ? n : Math.max(0, Math.floor((buf.byteLength - 84) / 50)), pos = new Float32Array(nT * 9);
+  for (let t = 0; t < nT; t++) for (let k = 0; k < 9; k++) pos[9 * t + k] = dv.getFloat32(84 + 50 * t + 12 + 4 * k, true);
+  const w = weld(pos), I = w.indices, P = w.positions; let zeroArea = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 2e-12) zeroArea++;
+  }
+  const { twin, same } = buildTwins(I); let open = 0, nonManifold = 0, flipped = 0;
+  for (let h = 0; h < twin.length; h++) { if (twin[h] === -1) open++; else if (twin[h] === -2) nonManifold++; else if (same[h]) flipped++; }
+  const r = { tris: nT, verts: P.length / 3, repeated: w.dropped, zeroArea, open, nonManifold, flipped: flipped >> 1, sizeOk };
+  r.closed = sizeOk && nT > 0 && !r.repeated && !zeroArea && !open && !nonManifold && !flipped; return r;
+}
+/** stlCheck of a mesh as it would be written, and its vertices that no triangle uses (unused) */
+export function meshFileCheck(meshOrList) {
+  const list = Array.isArray(meshOrList) ? meshOrList : [meshOrList]; let unused = 0;
+  for (const m of list) { const u = new Uint8Array(m.positions.length / 3); for (let i = 0; i < m.indices.length; i++) u[m.indices[i]] = 1; for (const x of u) if (!x) unused++; }
+  return { ...stlCheck(stlBinary(list)), unused };
+}
+/** A mesh made ready for a file: corners that are one point once written (float32) joined, the triangles that then have two
+ *  corners at one point dropped (they have no area, and the triangles round them close up over them), unused vertices dropped. */
+export function stlReady(mesh) {
+  const w = weld(mesh.positions, mesh.indices); if (!w.dropped && w.positions.length === mesh.positions.length) return mesh;
+  return compact({ positions: w.positions, indices: w.indices });
+}
+
 // ───────────────────────────── reading and writing meshes ─────────────────────────────
 /** Parse an STL / PLY / OBJ ArrayBuffer into a welded mesh. */
 export function parseMesh(buf, ext, name = 'scan') {
@@ -1244,7 +1278,7 @@ function demoToothF(T, u, v, w) {
   else { let best = 0; for (const c of T.cusps) { const du = u - c[0], dv = v - c[1], q = c[2] * Math.exp(-(du * du + dv * dv) / 4.5); if (q > best) best = q; } top = h - 1.7 + best; }
   return smaxP((r - 1) * Math.min(a0, b0) * g, w - top, 0.45);
 }
-function surfaceNets(F, nx, ny, nz) {                           // F < 0 inside; returns grid-space vertices and triangles
+function surfaceNets(F, nx, ny, nz, e = 0) {                    // F < 0 inside; returns grid-space vertices and triangles (e: see below)
   const V = [], T = [], buf = new Int32Array(nx * ny * nz).fill(-1), R = [1, nx, nx * ny], g = new Float32Array(8), x = [0, 0, 0];
   const CE = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
   for (x[2] = 0; x[2] < nz - 1; x[2]++) for (x[1] = 0; x[1] < ny - 1; x[1]++) for (x[0] = 0; x[0] < nx - 1; x[0]++) {
@@ -1252,7 +1286,9 @@ function surfaceNets(F, nx, ny, nz) {                           // F < 0 inside;
     for (let k = 0; k < 8; k++) { const v = F[m + (k & 1) + ((k >> 1) & 1) * nx + ((k >> 2) & 1) * nx * ny]; g[k] = v; if (v < 0) mask |= 1 << k; }
     if (mask === 0 || mask === 255) continue;
     let px = 0, py = 0, pz = 0, cnt = 0;
-    for (const [a, b] of CE) { if (((mask >> a) & 1) === ((mask >> b) & 1)) continue; const t = g[a] / (g[a] - g[b]); px += (a & 1) + ((b & 1) - (a & 1)) * t; py += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; pz += ((a >> 2) & 1) + (((b >> 2) & 1) - ((a >> 2) & 1)) * t; cnt++; }
+    // (e > 0: each crossing kept that fraction of an edge off its corners — a field exactly at the level on a sample would put the
+    // vertices of the cells round it on one point, and their triangles would have no area. isoMesh, whose meshes go to files, uses it)
+    for (const [a, b] of CE) { if (((mask >> a) & 1) === ((mask >> b) & 1)) continue; const t = Math.min(1 - e, Math.max(e, g[a] / (g[a] - g[b]))); px += (a & 1) + ((b & 1) - (a & 1)) * t; py += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; pz += ((a >> 2) & 1) + (((b >> 2) & 1) - ((a >> 2) & 1)) * t; cnt++; }
     buf[m] = V.length / 3; V.push(x[0] + px / cnt, x[1] + py / cnt, x[2] + pz / cnt);
     for (let i = 0; i < 3; i++) {
       if (((mask & 1) !== 0) === (((mask >> (1 << i)) & 1) !== 0)) continue;
@@ -1965,7 +2001,7 @@ export function isoMesh(F, nx, ny, nz, origin, h, o = {}) {
     }
     if (!changed) break;
   }
-  const { V, T } = surfaceNets(G, nx, ny, nz), positions = new Float32Array(V.length);
+  const { V, T } = surfaceNets(G, nx, ny, nz, 0.01), positions = new Float32Array(V.length);
   for (let v = 0; v < V.length; v += 3) { positions[v] = origin[0] + V[v] * h; positions[v + 1] = origin[1] + V[v + 1] * h; positions[v + 2] = origin[2] + V[v + 2] * h; }
   let mesh = { positions, indices: Uint32Array.from(T) };
   if (meshVolume(mesh) < 0) { const I = mesh.indices; for (let t = 0; t < I.length; t += 3) { const s = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = s; } }

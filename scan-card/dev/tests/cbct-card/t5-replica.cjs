@@ -35,7 +35,7 @@ function compare(mesh, t) {
   let info = await page.evaluate(() => APP.S.rep.info);
   let [dl] = await Promise.all([page.waitForEvent('download'), page.click('#rStl')]); let file = OUT + 't5-replica-45.stl'; await dl.saveAs(file);
   let m = readStl(file), c = compare(m, teeth[45]), mv = N.meshVolume(m);
-  ok(dl.suggestedFilename() === 'tooth-replica-45.stl' && N.isWatertight(m) && Math.abs(mv - TV[45]) / TV[45] < 0.03 && c.med < 0.08 && c.p95 < 0.2 && c.back99 < 0.4,
+  ok(dl.suggestedFilename() === 'tooth-replica-LR5.stl' && N.isWatertight(m) && Math.abs(mv - TV[45]) / TV[45] < 0.03 && c.med < 0.08 && c.p95 < 0.2 && c.back99 < 0.4,
     `replica ${dl.suggestedFilename()}: closed ${N.isWatertight(m)}, ${mv.toFixed(0)} mm³ (true ${TV[45].toFixed(0)}, ${((mv - TV[45]) / TV[45] * 100).toFixed(1)}%); replica→true median ${c.med.toFixed(3)}, 95% ${c.p95.toFixed(3)} mm; true→replica 95% ${c.back95.toFixed(3)}, 99% ${c.back99.toFixed(3)}, max ${c.max.toFixed(2)} mm; made in ${info.seconds.toFixed(1)} s`);
   await page.waitForTimeout(800); await page.screenshot({ path: OUT + 't5-replica45.png' });
   const area = N.meshArea(m);
