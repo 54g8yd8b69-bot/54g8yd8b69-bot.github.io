@@ -1,7 +1,7 @@
 // node workers/task-card-api/test/core.test.mjs   (push decryption check needs http_ece on NODE_PATH; skipped if missing)
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { merge, norm, blank, london, londonToUtc, dueReminders, digest, toItem, aiRequest, confirmText, IDRX } from '../src/core.js';
+import { merge, norm, blank, london, londonToUtc, dueReminders, digest, toItem, aiRequest, confirmText, IDRX, counts } from '../src/core.js';
 import { encryptPayload, vapidAuth, unb64u } from '../src/push.js';
 
 let n = 0; const t = (name, fn) => Promise.resolve().then(fn).then(() => { n++; console.log('  ok ', name); }, e => { console.error('  FAIL', name, '\n', e); process.exitCode = 1; });
@@ -88,5 +88,18 @@ await t('push payload decrypts with an independent aes128gcm implementation', as
   const body = await encryptPayload(msg, ecdh.getPublicKey().toString('base64url'), Buffer.from(auth).toString('base64url'));
   const out = ece.decrypt(Buffer.from(body), { version: 'aes128gcm', privateKey: ecdh, authSecret: Buffer.from(auth) });
   assert.equal(out.toString(), msg);
+});
+await t('counts match the dashboard and hold numbers only', () => {
+  const D = norm({
+    letters: [
+      { id: 'a', date: '2026-12-01', clinic: 'X', ref: 'AB 10:30', due: '2026-12-08', status: 'todo' },
+      { id: 'b', date: '2026-12-14', clinic: 'X', due: '2026-12-21', status: 'drafted' },
+      { id: 'c', date: '2026-12-02', clinic: 'X', due: '2026-12-09', status: 'checking' },
+      { id: 'd', date: '2026-12-02', clinic: 'X', due: '2026-12-09', status: 'sent' }],
+    misc: [{ id: 'm', text: 'Email lab', due: '2026-12-15' }, { id: 'n', text: 'Audit' }, { id: 'o', text: 'done', done: 5 }] });
+  const c = counts(D, '2026-12-16');
+  assert.deepEqual(c, { letters: 3, overdue: 2, supervisor: 1, misc: 2, miscOverdue: 1 });
+  assert.ok(Object.values(c).every(v => Number.isInteger(v)));
+  assert.deepEqual(counts(blank(), '2026-12-16'), { letters: 0, overdue: 0, supervisor: 0, misc: 0, miscOverdue: 0 });
 });
 console.log(`${n} passed`);

@@ -100,6 +100,20 @@ export function digest(D, today) {
   return { title: `Task Card · ${nice(today)}`, body: parts.join(' · ') + (items.length ? '\n' + items.map(t => '• ' + t.slice(0, 70)).join('\n') : ''), url: '/task-card/' };
 }
 
+// Numbers only, for the public GET /counts (the iPhone widget). No text, initials, clinics or dates ever leave here.
+// Same rules as Task Card's dashboard: letters = not yet sent (with supervisor included), overdue = not sent and past due.
+export function counts(D, today) {
+  const out = D.letters.filter(l => l.status !== 'sent'), open = D.misc.filter(m => !m.done);
+  const n = (a, f) => a.filter(f).length;
+  return {
+    letters: out.length,
+    overdue: n(out, l => l.due && l.due < today),
+    supervisor: n(out, l => l.status === 'checking'),
+    misc: open.length,
+    miscOverdue: n(open, m => m.due && m.due < today),
+  };
+}
+
 /* ---------------------------------------------------------------- dictation */
 export function aiRequest(text, D, nowMs) {
   const t = london(nowMs), cal = [];

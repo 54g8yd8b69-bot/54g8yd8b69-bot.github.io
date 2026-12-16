@@ -7,8 +7,9 @@
 //   POST /subscribe   {sub, label}      -> stores a push subscription;  DELETE /subscribe {endpoint}
 //   POST /test-push                     -> sends a test notification to every subscribed device
 //   GET  /vapid                         -> the public key for push subscriptions
-// Every route needs  Authorization: Bearer <token>  (the token lives in D1 config, key 'token').
-import { norm, merge, blank, IDRX, aiRequest, toItem, confirmText, dueReminders, digest, london } from './core.js';
+//   GET  /counts                        -> numbers only for the Home Screen widget; the one route with no token
+// Every other route needs  Authorization: Bearer <token>  (the token lives in D1 config, key 'token').
+import { norm, merge, blank, IDRX, aiRequest, toItem, confirmText, dueReminders, digest, london, counts } from './core.js';
 import { sendPush } from './push.js';
 
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
@@ -81,6 +82,11 @@ export default {
     const url = new URL(req.url), path = url.pathname.replace(/\/+$/, '') || '/';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
     if (path === '/') return new Response('Task Card API', { headers: { 'Content-Type': 'text/plain' } });
+    // Public on purpose: numbers only, for the iPhone Home Screen widget (it can't hold the token).
+    if (path === '/counts' && req.method === 'GET') {
+      try { return json(req, { ...counts(await getState(env), london(Date.now()).date), at: Date.now() }); }
+      catch (e) { return json(req, { error: 'Server error' }, 500); }
+    }
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('key') || '';
     if (!sameToken(tok, await cfg(env, 'token'))) return json(req, { error: 'Not signed in' }, 401);
     try {
