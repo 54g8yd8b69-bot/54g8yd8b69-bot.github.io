@@ -1077,6 +1077,7 @@ function setVolume(v) {
   for (const k of ['tooth', 'rep']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; }
   for (const id of Object.keys(bufs)) delete bufs[id];
   ioReset(); idcReset(); impReset();
+  for (const j of JAWS) if (S.io[j]) S.io[j].prev = true;   // (a scan kept from the CBCT before: said so until it is lined up with this one)
   const span = v.max - v.min;
   for (const [k, rb] of [['level', RB.level], ['width', RB.width]]) { const inp = $(k === 'level' ? 'vLevel' : 'vWidth'); inp.min = k === 'level' ? v.min : 1; inp.max = k === 'level' ? v.max : Math.max(2, span * 1.5); }
   $('tIso').min = v.min; $('tIso').max = v.max; $('dT').min = v.min; $('dT').max = v.max; $('bIso').min = v.min; $('bIso').max = v.max;
@@ -1835,6 +1836,7 @@ function ioSync() {
   let out = '';
   for (const j of JAWS) { const x = io[j]; if (!x) continue; const f = x.fit;
     out += `<div class="sum"><h5><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${COL[j]}"></i>${JN[j]} scan<span class="okb${!x.matrix ? ' bad' : x.ok ? '' : ' warn'}">${!x.matrix ? 'not lined up' : x.ok ? 'lined up' : 'check the fit'}</span></h5><div><span>Triangles</span><b>${(x.mesh.indices.length / 3).toLocaleString('en-GB')}</b></div>${x.matrix ? `<div><span>Lined up</span><b>${HOW[x.how] || x.how}</b></div><div><span>Half of the crown points within</span><b>${mm(f.median, 2)}</b></div><div><span>Within 0.5 mm of the CBCT’s teeth</span><b>${Math.round(100 * f.within05)} %</b></div><div><span>In the views</span><b>${x.show ? 'shown' : 'hidden'}</b></div>` : ''}</div>`;
+    if (x.prev && !x.matrix) out += '<p class="note warn">Opened with the CBCT before this one. Check it is this patient’s scan before lining it up, or remove it.</p>';
     if (x.error) out += `<p class="note warn">${N.esc(x.error)}</p>`;
     else if (x.matrix && !x.ok) out += '<p class="note warn">The fit is not close. Look at the outline in the slices: if it is off the teeth, line the scan up by matching points; if it sits well and only a few teeth differ (scatter from metal, a tooth lost or moved since), it may be as good as this pair allows.</p>'; }
   $('sOut').innerHTML = out; shell.markDone('scans', JAWS.some((j) => io[j] && io[j].matrix));
