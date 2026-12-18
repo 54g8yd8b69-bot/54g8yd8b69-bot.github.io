@@ -22,6 +22,19 @@ button{touch-action:manipulation}
 #askDlg::backdrop{background:rgba(15,23,42,.45)}
 #askDlg h4{margin:0 0 8px;font-size:15px}#askDlg ul{margin:6px 0 8px 18px;padding:0;font-size:13px;line-height:1.5}#askDlg p{font-size:12.5px;margin:6px 0;line-height:1.45}
 #askDlg .btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
+/* implant planning and surgical guides are beta software: not for real patients */
+.beta{background:#7f1d1d;color:#fff;border:2px solid #fca5a5;border-radius:10px;padding:10px 12px;margin:0 0 12px;font:500 12.5px/1.45 system-ui,sans-serif}
+.beta b{display:block;font:800 14px/1.3 system-ui,sans-serif;letter-spacing:.03em;margin-bottom:3px;text-transform:uppercase}
+#betaBadge{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:35;background:#b91c1c;color:#fff;font:800 12px/1 system-ui,sans-serif;letter-spacing:.06em;padding:7px 12px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.45);pointer-events:none;text-transform:uppercase;white-space:nowrap}
+#betaBadge[hidden]{display:none}
+.fmenu .bpill{flex:none;background:#b91c1c;color:#fff;border-radius:6px;padding:2px 7px;font:800 10.5px/1.4 system-ui,sans-serif;letter-spacing:.04em;text-transform:uppercase}
+#betaDlg{max-width:540px;border:3px solid #b91c1c;border-radius:14px;padding:18px 20px;font:14px/1.5 system-ui,sans-serif;color:var(--navy)}
+#betaDlg::backdrop{background:rgba(2,8,23,.72)}
+#betaDlg h2{margin:0 0 8px;color:#b91c1c;font-size:19px}
+#betaDlg ul{margin:8px 0 10px 18px;padding:0}#betaDlg li{margin:3px 0}
+#betaDlg label{display:flex;gap:9px;align-items:flex-start;font-weight:700;margin:12px 0;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:9px 10px;cursor:pointer}
+#betaDlg label input{margin-top:3px;width:18px;height:18px;flex:none}
+#betaDlg .btns{display:flex;gap:8px;justify-content:flex-end}
 /* coDiagnostiX's menus, floating over the views: the implant library and the healing abutment (drag them by their heading) */
 .fmenu{position:absolute;left:10px;top:44px;z-index:40;width:min(520px,calc(100% - 20px));max-height:calc(100% - 54px);display:flex;flex-direction:column;background:#fff;color:var(--navy);border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 14px 44px rgba(2,8,23,.55);font:13px/1.4 system-ui,sans-serif}
 .fmenu[hidden]{display:none}
@@ -339,7 +352,8 @@ const shell = N.createShell({
       <div id="cOut"></div>
       <p class="tip">The canals are the hollows ringed by the tooth’s hard tissue: in each slice across the tooth, whatever lies well below the brightness of the walls round it, as far as the root end (so a wide-open apex is followed to its end). Each hollow is judged against its own walls, because on a CBCT the pulp deep in a root reads brighter than the pulp in the crown. The threshold sets where a hollow’s edge is cut: it starts half way between this tooth’s own pulp and dentine. Raise it to catch fainter canals, at the cost of specks; lower it if dentine is being taken. Check the red against the grey in the slices: “Slices along the tooth” turns them so the axial slice walks down the root.</p>
       <p class="tip">A canal narrower than the scan’s voxels only dims a voxel slightly and may not show, so a canal that is missing here is not proof that the tooth has none; canals filled with a bright root filling are not shown. This is a way of looking at the scan, not certified medical-device software.</p>` },
-    { id: 'implant', title: 'Implants', optional: true, html: `
+    { id: 'implant', title: 'Implants · beta', optional: true, html: `
+      <div class="beta" role="note"><b>⚠ Beta software — not for clinical use</b>Implant planning, healing abutments and surgical guides here are in beta, for testing and learning only. Do not use them to plan, order, make or place anything for a real patient: implant positions, sizes, measurements, bone and nerve checks, abutments and guides have not been validated and may be wrong.</div>
       <p class="lead" id="iLead"></p>
       <div class="btns"><button class="btn pri" id="iPlace" type="button" title="Open the implant library to choose it, then tap where its shoulder goes: in a slice, a cross-section or the panoramic">Add implant…</button><button class="btn" id="iDemo" type="button" title="A made-up lower jaw with LR6 and LL6 missing, its ID canals found and its intraoral scan lined up, with an implant planned at LR6">Try the implant demo</button></div>
       <div class="row"><label>Jaw</label><div class="seg" id="iJaw"><button data-v="upper" type="button" title="Implants in the upper jaw: they point up">Upper</button><button data-v="lower" type="button" title="Implants in the lower jaw: they point down">Lower</button></div></div>
@@ -375,7 +389,8 @@ const shell = N.createShell({
       <p class="tip">Plan from the restoration, as coDiagnostiX does: add a virtual tooth where the tooth will be (it stands on the gum of the lined-up scan), drag it into place with the Implant tool and size and tip it, then put an implant under it — along its long axis, a Bone Level implant’s shoulder half a millimetre below the crest. Each implant’s summary says where its screw channel comes out through the tooth: through the middle of the biting surface suits a screw-retained crown.</p>
       <p class="tip">Healing abutments: “Healing abutment…” lists every Straumann healing abutment or cap that fits the implant’s platform, in each height (BLX: GH, through the gum, and AH, above it). The one chosen is drawn on the implant in pink, and its summary gives the gum of the lined-up intraoral scan over the shoulder (at the middle, buccally and lingually), how far its top stands above or below the gum, and how far the opposing jaw’s scan is over it — with the jaws as they were in the CBCT, so that is only a guide to the bite.</p>
       <p class="tip">Checks: the ID canal’s wall (as drawn on the ID canal step), the other implants’ surfaces, a root beside it along the arch, and the bone outside it towards the cheek and the tongue or palate over its top 2 mm, against the limits; and where the bone ends round it and past its apex. Bone and roots are read from the grey values: dentine and cortical bone can read alike on a CBCT, so the root distance is a guide — measure it in the slices along the implant. The sizes are Straumann’s catalogue (as in ImplantRef); the outline is drawn from the published diameter and length in the shape of the line, not from the manufacturer’s design. This is a planning aid, not certified medical-device software: check every implant against the scan.</p>` },
-    { id: 'guide', title: 'Surgical guide', optional: true, html: `
+    { id: 'guide', title: 'Surgical guide · beta', optional: true, html: `
+      <div class="beta" role="note"><b>⚠ Beta software — not for clinical use</b>Implant planning, healing abutments and surgical guides here are in beta, for testing and learning only. Do not use them to plan, order, make or place anything for a real patient: implant positions, sizes, measurements, bone and nerve checks, abutments and guides have not been validated and may be wrong.</div>
       <p class="lead" id="gLead"></p>
       <div class="gnav" id="gNav" role="tablist" aria-label="The guide designer’s steps"><button type="button" role="tab" data-pg="1"><i>1</i>Sleeves</button><button type="button" role="tab" data-pg="2"><i>2</i>Insertion</button><button type="button" role="tab" data-pg="3"><i>3</i>Teeth</button><button type="button" role="tab" data-pg="4"><i>4</i>Guide</button><button type="button" role="tab" data-pg="5"><i>5</i>Windows</button><button type="button" role="tab" data-pg="6"><i>6</i>Label</button><button type="button" role="tab" data-pg="7"><i>7</i>Make</button></div>
       <div class="gpg" data-pg="1"><div class="h4">Sleeves</div>
@@ -473,11 +488,22 @@ IMENU.body.innerHTML = `<p class="fm-sub" id="iHead">Next implant</p>
   <div class="row" id="iPosRow"><label>Position</label><select id="iPos" title="The tooth it replaces: from where it is along the arch, or set"></select></div></div></div>
   <p class="note" id="imHint"></p><div class="btns" id="imBtns"></div>`;
 const HMENU = floatMenu('haMenu', 'Healing abutment');
+for (const m of [IMENU, HMENU]) m.title.insertAdjacentElement('afterend', N.el('span', { class: 'bpill', title: 'Beta software: not for real patient cases' }, 'Beta · not clinical'));
 HMENU.el.style.left = 'auto'; HMENU.el.style.right = '10px'; HMENU.el.style.width = 'min(470px,calc(100% - 20px))';
 HMENU.body.innerHTML = `<p class="fm-sub" id="haFor"></p><div class="seg wrap" id="haKinds"></div><div class="imtab" id="haSizes"></div>
   <div class="imprev"><canvas id="haPrev" width="150" height="200"></canvas><div class="info" id="haInfo"></div></div>
-  <p class="note">From ImplantRef’s Straumann catalogue. Each is drawn from its diameter and heights, not Straumann’s design files. The gum comes from the lined-up intraoral scan; the opposing teeth from the other jaw’s scan, with the jaws as they were in the CBCT.</p>
+  <p class="note">Sizes from ImplantRef’s Straumann catalogue; gingiva heights and the SC oval from Straumann’s published specifications. Each is drawn from those sizes: the curves between them are not Straumann’s design files. The gum comes from the lined-up intraoral scan; the opposing teeth from the other jaw’s scan, with the jaws as they were in the CBCT.</p>
   <div class="btns"><button class="btn" id="haNone" type="button" title="Take the healing abutment off this implant">None</button><button class="btn pri" id="haDone" type="button">Done</button></div>`;
+// ── implant planning and surgical guides are beta software, not for real patients: a badge over the views on both steps (so it
+//    is in every screenshot), and the first time either step opens after the page loads, a notice that has to be ticked ──
+grid.appendChild(N.el('div', { id: 'betaBadge', hidden: '' }, '⚠ Beta · not for clinical use'));
+document.body.appendChild(N.el('dialog', { id: 'betaDlg', 'aria-labelledby': 'betaT' }, `<h2 id="betaT">⚠ Beta software — not for clinical use</h2>
+  <p>Implant planning, healing abutments and surgical guides in CBCT Card are <b>beta software</b>, made for testing and learning.</p>
+  <ul><li>Do <b>not</b> use them for real patient cases: not to plan, order components, make or print a guide, or place implants.</li>
+  <li>Implant positions, sizes, distances, the bone, root and nerve checks, healing abutments, sleeves, drills and guides have <b>not been validated</b> and may be wrong.</li>
+  <li>For patient care use validated, regulated planning software and your own clinical judgement.</li></ul>
+  <label><input type="checkbox" id="betaOk"> I understand this is beta software and I will not use it for real patient cases.</label>
+  <div class="btns"><button class="btn" id="betaBack" type="button">Go back</button><button class="btn pri" id="betaGo" type="button" disabled>Continue</button></div>`));
 const gridEl = $('cbGrid'), DPR = () => Math.min(window.devicePixelRatio || 1, 2);
 const views = {};                                                // id → view (2D)
 /** the button that makes a view fill the space, and back: an icon and a word, so it is found (the word goes on a narrow view).
@@ -2202,10 +2228,12 @@ const ioLined = (jaw) => (S.io[jaw] && S.io[jaw].matrix ? S.io[jaw] : null), ioS
 let haSeq = 0;
 /** the healing abutment on an implant: { key, H (D.healingModel), mesh, ver, site } — null when it has none (or it does not fit) */
 function haModel(im) {
-  if (!im || !im.ha) return null; const c = impModel(im); if (c.M.error) return null; const k = c.key + '|' + im.ha;
-  if (!c.ha || c.ha.key !== k) { const H = D.healingModel(c.M, im.ha); c.ha = H.error ? { key: k, error: H.error } : { key: k, H, mesh: D.healingMesh(H, c.M), ver: ++haSeq, site: null }; }
+  if (!im || !im.ha) return null; const c = impModel(im); if (c.M.error) return null; const row = D.healingByRef(im.ha), oval = !!(row && row.w), k = c.key + '|' + im.ha + (oval ? '|' + S.arch.ver : '');
+  if (!c.ha || c.ha.key !== k) { const H = D.healingModel(c.M, im.ha, oval ? { long: haLong(c.M) } : {}); c.ha = H.error ? { key: k, error: H.error } : { key: k, H, mesh: D.healingMesh(H, c.M), ver: ++haSeq, site: null }; }
   return c.ha.error ? null : c.ha;
 }
+/** bucco-palatal across an implant: an oval healing abutment's long side goes that way, as Straumann advises for SC */
+const haLong = (M) => { const b = siteDirs(M.ref).buccal, t = dot3(b, M.a), v = b.map((x, i) => x - t * M.a[i]), l = Math.hypot(...v); return l > 1e-6 ? v.map((x) => x / l) : M.e1; };
 /** a lined-up scan's points near an implant's axis, as heights along it: fn(u (mm up from its shoulder, out of the implant), ρ (mm
  *  from the axis), θ (round it, from e1 towards e2)) for each point within rMax of the axis and between uLo and uHi */
 function scanAlong(M, sc, rMax, uLo, uHi, fn) {
@@ -2364,11 +2392,12 @@ function haRender() {
   const g = HMENU.group && groups.includes(HMENU.group) ? HMENU.group : cur ? haGroup(cur) : groups[0]; HMENU.group = g;
   $('haFor').textContent = `${impName(im)} · ${D.implantName(im)}: ${list.length} for the ${im.platform} platform`;
   $('haKinds').innerHTML = groups.map((k) => `<button type="button" data-g="${k}" class="${k === g ? 'on' : ''}">${N.esc(haGroupName(k))}</button>`).join('');
-  const rows = list.filter((x) => haGroup(x) === g), blx = rows.some((x) => x.gh != null), f = (v) => String(+v.toFixed(2));
+  const rows = list.filter((x) => haGroup(x) === g), blx = rows.some((x) => x.ah != null), f = (v) => String(+v.toFixed(2));
   const cols = blx ? [...new Set(rows.map((x) => `${x.gh}|${x.ah}`))].sort((p, q) => { const [a1, b1] = p.split('|').map(Number), [a2, b2] = q.split('|').map(Number); return a1 - a2 || b1 - b2; }) : [...new Set(rows.map((x) => x.h))].sort((a, b) => a - b);
   const ds = [...new Set(rows.map((x) => x.d))].sort((a, b) => (a || 0) - (b || 0)), cell = (d, c) => rows.find((x) => x.d === d && (blx ? `${x.gh}|${x.ah}` === c : x.h === c));
-  $('haSizes').innerHTML = `<table><thead><tr><th>${blx ? 'GH + AH' : 'Height'}</th>${cols.map((c) => `<th>${blx ? c.split('|').map(Number).map(f).join(' + ') : `H ${f(c)}`}</th>`).join('')}</tr></thead><tbody>${ds.map((d) => `<tr><th>${d ? `Ø ${f(d)}` : 'oval'}</th>${cols.map((c) => { const x = cell(d, c); return x ? `<td><button type="button" data-ref="${x.ref}" class="${cur && x.ref === cur.ref ? 'on' : ''}" title="${N.esc(D.healingName(x))} (${x.ref})">${f(x.h)}</button></td>` : '<td></td>'; }).join('')}</tr>`).join('')}</tbody></table><p class="note">${blx ? 'GH: the height through the gum; AH: the height above it. Each button is its whole height above the shoulder (mm).' : 'Each button is its height above the shoulder (mm).'}${g.startsWith('oval') ? ' Its oval widths are not in the catalogue: it is drawn at the platform’s width.' : ''}${g.startsWith('bevel') ? ' Drawn round: the bevel faces the lip.' : ''}</p>`;
-  const s = cur ? haSite(im) : null, rws = cur ? [['REF', cur.ref], ['Material', cur.mat], ['Catalogue', cur.page], ...haRows(im).slice(1)] : [['', 'No healing abutment: choose one above']];
+  $('haSizes').innerHTML = `<table><thead><tr><th>${blx ? 'GH + AH' : 'Height'}</th>${cols.map((c) => `<th>${blx ? c.split('|').map(Number).map(f).join(' + ') : `H ${f(c)}`}</th>`).join('')}</tr></thead><tbody>${ds.map((d) => `<tr><th>${g.startsWith('oval') ? `${f(rows[0].w)} × ${f(d)}` : `Ø ${f(d)}`}</th>${cols.map((c) => { const x = cell(d, c); return x ? `<td><button type="button" data-ref="${x.ref}" class="${cur && x.ref === cur.ref ? 'on' : ''}" title="${N.esc(D.healingName(x))} (${x.ref})">${f(x.h)}</button></td>` : '<td></td>'; }).join('')}</tr>`).join('')}</tbody></table><p class="note">${blx ? 'GH: the height through the gum; AH: the height above it. Each button is its whole height above the shoulder (mm).' : 'Each button is its height above the shoulder (mm).'}${g.startsWith('oval') ? ' Oval, 3.3 × 4.3 mm: its long side goes bucco-palatally, as Straumann advises.' : ''}${g.startsWith('bottle') ? ' Straumann gives no gingiva height for these: the waist and flare are drawn.' : ''}${g.startsWith('bevel') ? ' Drawn round: the bevel faces the lip.' : ''}</p>`;
+  const s = cur ? haSite(im) : null, gh = cur && cur.gh != null ? [['Gingiva height', cur.ah != null ? `GH ${f(cur.gh)} mm, then AH ${f(cur.ah)} mm` : `${f(cur.gh)} mm${cur.ghTaken ? ' (as the Ø 5 and Ø 6.5 ones: not published for this one)' : ''}`]] : [];
+  const rws = cur ? [['REF', cur.ref], ['Material', cur.mat], ['Catalogue', cur.page], ...gh, ...(cur.w ? [['Oval', `${f(cur.w)} × ${f(cur.d)} mm, long side bucco-palatal`]] : []), ...haRows(im).slice(1)] : [['', 'No healing abutment: choose one above']];
   $('haInfo').innerHTML = rws.map(([a, b]) => `<div><span>${N.esc(a)}</span><b class="${/into them|under the gum/.test(b) ? 'bad' : ''}">${N.esc(b)}</b></div>`).join('');
   $('haNone').disabled = !cur; haPreview(im, cur, s);
 }
@@ -2661,7 +2690,7 @@ function haRows(im) {
 }
 /** the plan as text for the notes (Palmer notation) */
 function impText(withGuide) {
-  if (!S.imp.list.length) return ''; const lines = ['Implant plan on the CBCT (a planning aid: check each position against the scan):'];
+  if (!S.imp.list.length) return ''; const lines = ['BETA SOFTWARE — NOT FOR CLINICAL USE: a test plan from beta software, not for a real patient.', 'Implant plan on the CBCT (a planning aid: check each position against the scan):'];
   for (const im of S.imp.list) {
     const k = impCheck(im), sl = impSleeve(im); let s = `${impName(im)}: Straumann ${D.implantName(im)}`;
     if (sl && !sl.none && sl.proto && sl.proto.ok) s += ` — T-sleeve Ø5 (034.053V4) at H${sl.H}, ${sl.proto.drill} drill (${sl.proto.length} mm) with the +${sl.proto.handle} mm handle`;
@@ -2689,7 +2718,7 @@ async function guideReport() {
   }
   const G = S.guide, i = G.mesh && !guideStale() ? G.info : null, L = S.imp.lim;
   const guide = i ? `<section><h2>Surgical guide</h2><table><tr><td>Jaw</td><td>${i.jaw}, tooth-supported on the lined-up intraoral scan</td></tr><tr><td>Resting on</td><td>${esc(i.teeth.map(palmer).join(' ') || 'the sleeves’ mounts')}</td></tr><tr><td>Path of insertion</td><td>${i.tilt < 0.5 ? 'square to the jaw' : i.tilt.toFixed(0) + '° from square'}</td></tr><tr><td>Wall · offset</td><td>${mm(G.thick, 1)} · ${G.gap.toFixed(2)} mm</td></tr><tr><td>Sleeve seat</td><td>Ø ${G.hole.toFixed(2)} mm</td></tr><tr><td>Inspection windows</td><td>${i.windows}</td></tr>${i.connectors ? `<tr><td>Connectors</td><td>${i.connectors}${G.big ? ' (large)' : ''}</td></tr>` : ''}${i.text ? `<tr><td>Label</td><td>${esc(i.text)}</td></tr>` : ''}<tr><td>File</td><td>${i.closed ? 'closed' : 'not closed'}, ${(i.volume / 1000).toFixed(1)} cm³</td></tr></table><p class="note">Check that the guide seats fully through the windows before drilling.</p></section>` : '<section><h2>Surgical guide</h2><p class="note">Not made (or out of date) when this report was made.</p></section>';
-  const html = `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>Surgical report</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#0f2a44;margin:24px auto;max-width:900px;padding:0 16px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:18px 0 6px;color:#0e7490}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #dbe4ee;padding:4px 6px;vertical-align:top}td:first-child{width:38%;color:#475569}.warn{color:#b91c1c}.note{color:#475569;font-size:12px}.views{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.views figure{margin:0}.views img{width:100%;border:1px solid #cbd5e1;border-radius:6px;background:#000}.views figcaption{font-size:12px;color:#475569}@media print{body{margin:0}section{break-inside:avoid}}</style></head><body><h1>Surgical report — implant plan</h1><p class="note">${esc(today)} · made with Notile CBCT Card (a planning aid). Positions in Palmer notation.</p>${rows}${guide}<section><h2>Limits used</h2><p>ID canal ${mm(L.canal)}, roots ${mm(L.tooth)}, between implants ${mm(L.implant)}, bone at the shoulder: buccal ${mm(L.buccal)}, lingual or palatal ${mm(L.lingual)}.</p></section>${imgs.length ? `<section><h2>Views</h2><div class="views">${imgs.map(([c, u]) => `<figure><img src="${u}" alt="${esc(c)}"><figcaption>${esc(c)}</figcaption></figure>`).join('')}</div></section>` : ''}<p class="note">The drill is the one whose guided length is the implant’s length + H + the sleeve’s 5 mm + the handle’s cylinder, as Straumann’s sleeve-position matrix gives it: check it against the matrix or coDiagnostiX’s protocol. Bone and roots are read from grey values. Not a certified planning system: confirm every position on the scan.</p></body></html>`;
+  const html = `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>BETA, not for clinical use: surgical report</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#0f2a44;margin:24px auto;max-width:900px;padding:0 16px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:18px 0 6px;color:#0e7490}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #dbe4ee;padding:4px 6px;vertical-align:top}td:first-child{width:38%;color:#475569}.warn{color:#b91c1c}.note{color:#475569;font-size:12px}.views{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.views figure{margin:0}.views img{width:100%;border:1px solid #cbd5e1;border-radius:6px;background:#000}.views figcaption{font-size:12px;color:#475569}@media print{body{margin:0}section{break-inside:avoid}}</style></head><body><div style="background:#b91c1c;color:#fff;border-radius:10px;padding:12px 14px;margin:0 0 14px;font-weight:700">⚠ BETA SOFTWARE — NOT FOR CLINICAL USE. This report comes from beta software made for testing and learning. Do not use it to plan, order, make a guide or place implants for a real patient: nothing in it has been validated.</div><h1>Surgical report — implant plan</h1><p class="note">${esc(today)} · made with Notile CBCT Card (a planning aid). Positions in Palmer notation.</p>${rows}${guide}<section><h2>Limits used</h2><p>ID canal ${mm(L.canal)}, roots ${mm(L.tooth)}, between implants ${mm(L.implant)}, bone at the shoulder: buccal ${mm(L.buccal)}, lingual or palatal ${mm(L.lingual)}.</p></section>${imgs.length ? `<section><h2>Views</h2><div class="views">${imgs.map(([c, u]) => `<figure><img src="${u}" alt="${esc(c)}"><figcaption>${esc(c)}</figcaption></figure>`).join('')}</div></section>` : ''}<p class="note">The drill is the one whose guided length is the implant’s length + H + the sleeve’s 5 mm + the handle’s cylinder, as Straumann’s sleeve-position matrix gives it: check it against the matrix or coDiagnostiX’s protocol. Bone and roots are read from grey values. Not a certified planning system: confirm every position on the scan.</p></body></html>`;
   const r = await N.saveFile('surgical-report.html', new Blob([html], { type: 'text/html' })); shell.status(r.ok ? r.message + ' — open it and print it for theatre' : r.message, !r.ok && r.code !== 'declined');
 }
 function impRemove(id) { const i = S.imp.list.findIndex((x) => x.id === id); if (i < 0) return; S.imp.list.splice(i, 1); impCache.delete(id); if (S.imp.sel === id) S.imp.sel = S.imp.list.length ? S.imp.list[Math.max(0, i - 1)].id : null; impControls(); impChanged(null); }
@@ -2867,6 +2896,13 @@ function guidePick(what) {
     else { S.guide.label.at = p; shell.status('The label goes on the guide’s outside there'); }
     syncUI(); } });
 }
+/** the beta notice: on the Implants and Surgical guide steps the badge shows; the first time either opens after the page loads,
+ *  the notice must be ticked (Continue) or left (Go back, or Esc: to the step before) */
+let betaOk = false, betaFrom = null;
+function betaGate(id) {
+  const on = id === 'implant' || id === 'guide'; $('betaBadge').hidden = !on; if (!on) { betaFrom = id; return; }
+  const d = $('betaDlg'); if (!betaOk && !d.open) { $('betaOk').checked = false; $('betaGo').disabled = true; try { d.showModal(); } catch (_) { d.setAttribute('open', ''); } }
+}
 /** the guide designer's pages, one at a time (coDiagnostiX's guide wizard): n to go to one, none to show the one it is on */
 const GUIDE_PAGES = ['Sleeves', 'Insertion', 'Teeth', 'Guide', 'Windows', 'Label', 'Make'];
 function guidePage(n) {
@@ -2982,9 +3018,13 @@ $('gWins').addEventListener('change', (e) => { const r = e.target.closest('[data
 $('gWins').addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (!b) return; S.guide.wins = guideWins().map((w) => ({ ...w })); S.guide.wins.splice(+b.dataset.x, 1); syncUI(); });
 $('gMake').addEventListener('click', () => guideMake().catch(() => {}));
 $('gNav').addEventListener('click', (e) => { const b = e.target.closest('[data-pg]'); if (b) guidePage(+b.dataset.pg); });
+$('betaOk').addEventListener('change', () => { $('betaGo').disabled = !$('betaOk').checked; });
+$('betaGo').addEventListener('click', () => { if (!$('betaOk').checked) return; betaOk = true; $('betaDlg').close(); syncUI(); });
+$('betaBack').addEventListener('click', () => { $('betaDlg').close(); shell.goto(betaFrom || 'pano'); });
+$('betaDlg').addEventListener('cancel', (e) => { e.preventDefault(); $('betaBack').click(); });
 $('gBack').addEventListener('click', () => guidePage(S.guide.page - 1));
 $('gNext').addEventListener('click', () => guidePage(S.guide.page + 1));
-$('gStl').addEventListener('click', () => { const G = S.guide; if (!G.mesh || guideStale()) return shell.status('Make the guide first', true); if (((G.info && G.info.lostSleeves) || []).length) return shell.status('A sleeve’s housing is not on this guide: change the plan or the guide and make it again before downloading it', true); download(`surgical-guide-${G.info.implants.join('-').replace(/\s+/g, '')}.stl`, G.mesh, `Notile CBCT surgical guide ${G.info.implants.join(' ')}, LPS mm`, 'For printing: check the fit on the scan first'); });
+$('gStl').addEventListener('click', () => { const G = S.guide; if (!G.mesh || guideStale()) return shell.status('Make the guide first', true); if (((G.info && G.info.lostSleeves) || []).length) return shell.status('A sleeve’s housing is not on this guide: change the plan or the guide and make it again before downloading it', true); download(`surgical-guide-${G.info.implants.join('-').replace(/\s+/g, '')}-BETA-not-for-clinical-use.stl`, G.mesh, `BETA NOT FOR CLINICAL USE - Notile CBCT guide ${G.info.implants.join(' ')}`, 'Beta software: not for a real patient'); });
 $('gCopy').addEventListener('click', () => impCopy(true).catch(() => {}));
 $('gReport').addEventListener('click', () => guideReport().catch((e) => shell.status('The report could not be made: ' + ((e && e.message) || e), true)));
 $('gSleeves').addEventListener('click', (e) => { const b = e.target.closest('[data-gs] button'); if (!b || b.disabled) return; const im = impById(+b.parentElement.dataset.gs); if (!im) return; im.H = b.dataset.v === 'auto' ? 'auto' : +b.dataset.v; impChanged(im); });
@@ -3022,6 +3062,7 @@ function impFromCase(d) {
 // ───────────── what is shown on each step ─────────────
 function syncUI() {
   const has = !!S.vol, id = stepId();
+  betaGate(id);
   for (const b of ['vPreset', 'tMode', 'tDetail', 'pMode', 'pCount', 'dShape', 'cShow']) for (const x of $(b).querySelectorAll('button')) x.disabled = !has;
   for (const b of ['tMake', 'tBone', 'tTeeth', 'pPropose', 'pUndo', 'pClear', 'dFit', 'dUndo', 'dClear', 'rMake', 'vFit', 'vCentre', 'vStraight']) $(b).disabled = !has;
   $('tStl').disabled = !S.surf.mesh || surfStale(); $('rStl').disabled = !S.rep.mesh; $('tShowRow').hidden = !S.surf.mesh; $('tShow').checked = !!S.r3.showSurf;
@@ -3232,7 +3273,7 @@ if (N.EMBED) setTimeout(() => {
 }, 0);
 
 setTools(); syncUI(); shell.goto(0);
-window.APP = { N, D, SOL, THREE, shell, viewer, S, views, resetCase, crownAdd, crownSel, crownModel, crownAt, crownSlot, impUnderCrown, screwAccess, guideBubbles, guideTeeth, guideDir, guideTilt, guideWins, guideReport, guideOrder, guideInputs, viewN, guideBubblesDbg: () => guideBubbles().map((b) => ({ fdi: b.fdi, c: b.c.map((x) => +x.toFixed(1)), r: b.r, sleeve: !!b.sleeve })), impModel, impCheck, impSleeve, haModel, haSite, haRows, haGap, haMenu, haRender, impMenu, IMENU, HMENU, impHit, impWorld, viewXY, placeImplant, impSelect, impChanged, alignToImplant, impDemo, impText, impReset, impFromControls, impControls, guideMake, guidePage, guideKey, guideStale, guideBlocked, siteDirs, guessFdi, sleeveClear, syncUI, syncInfo, canalOwned, dropCanal, measurePlace, workOnScan, askClear, palmer, toothAtEdge, fileIssues, surfStale, boneMake, boneTap, boneClear, boneCase, boneFromCase, r3objs, matchPending, fpAs, findCanal, measureCanals, alignToCanal, canalText, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, LUT: () => LUT };
+window.APP = { N, D, SOL, THREE, shell, viewer, S, views, resetCase, crownAdd, crownSel, crownModel, crownAt, crownSlot, impUnderCrown, screwAccess, guideBubbles, guideTeeth, guideDir, guideTilt, guideWins, guideReport, guideOrder, guideInputs, viewN, guideBubblesDbg: () => guideBubbles().map((b) => ({ fdi: b.fdi, c: b.c.map((x) => +x.toFixed(1)), r: b.r, sleeve: !!b.sleeve })), impModel, impCheck, impSleeve, haModel, haSite, haRows, haGap, haMenu, haRender, betaAck: () => { betaOk = true; if ($('betaDlg').open) $('betaDlg').close(); syncUI(); }, betaState: () => ({ ok: betaOk, open: $('betaDlg').open, badge: !$('betaBadge').hidden }), impMenu, IMENU, HMENU, impHit, impWorld, viewXY, placeImplant, impSelect, impChanged, alignToImplant, impDemo, impText, impReset, impFromControls, impControls, guideMake, guidePage, guideKey, guideStale, guideBlocked, siteDirs, guessFdi, sleeveClear, syncUI, syncInfo, canalOwned, dropCanal, measurePlace, workOnScan, askClear, palmer, toothAtEdge, fileIssues, surfStale, boneMake, boneTap, boneClear, boneCase, boneFromCase, r3objs, matchPending, fpAs, findCanal, measureCanals, alignToCanal, canalText, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, LUT: () => LUT };
 </script>
 </body>
 </html>

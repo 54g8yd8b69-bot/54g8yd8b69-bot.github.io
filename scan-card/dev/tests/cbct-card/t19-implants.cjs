@@ -16,9 +16,17 @@ const { open, ok, OUT } = require('./lib.cjs');
 (async () => {
   let a = await open({ width: 1400, height: 900 }), page = a.page; const errs = []; const watch = (p) => { p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text())) errs.push('console: ' + m.text()); }); }; watch(page);
   const ready = () => page.waitForFunction(() => !APP.S.busy, null, { timeout: 240000 });
-  await page.evaluate(() => APP.shell.goto('implant'));
+  // implant planning is beta: the first time Implants (or Surgical guide) opens, a notice has to be ticked; “Go back” leaves it
+  await page.evaluate(() => APP.shell.goto('pano')); await page.waitForTimeout(200); await page.evaluate(() => APP.shell.goto('implant')); await page.waitForTimeout(300);
+  let r = await page.evaluate(() => ({ ...APP.betaState(), go: document.querySelector('#betaGo').disabled, banners: [...document.querySelectorAll('.beta')].filter((b) => /not for clinical use/i.test(b.textContent)).length, badge: document.querySelector('#betaBadge').textContent }));
+  ok(r.open && !r.ok && r.go && r.badge && r.banners === 2, `opening Implants shows the beta notice (Continue off until it is ticked), a “${r.badge}” badge over the views and a banner on both steps`);
+  await page.click('#betaBack'); await page.waitForTimeout(300); r = await page.evaluate(() => APP.betaState());
+  ok(!r.open && !r.ok && !r.badge, '“Go back” closes it and leaves the step (no badge there)');
+  await page.evaluate(() => APP.shell.goto('implant')); await page.waitForTimeout(300); await page.check('#betaOk'); r = await page.evaluate(() => !document.querySelector('#betaGo').disabled); await page.click('#betaGo'); await page.waitForTimeout(200);
+  const r0 = await page.evaluate(() => APP.betaState()); await page.evaluate(() => APP.shell.goto('guide')); await page.waitForTimeout(200); const r1 = await page.evaluate(() => APP.betaState()); await page.evaluate(() => APP.shell.goto('implant')); await page.waitForTimeout(200);
+  ok(r && r0.ok && !r0.open && r0.badge && !r1.open && r1.badge, 'ticked, Continue goes on; it does not come back on the guide step, where the badge shows too');
   await page.click('#iDemo'); await page.waitForFunction(() => APP.S.imp.list.length > 0 && !APP.S.busy, null, { timeout: 240000 }); await a.idle(); await page.waitForTimeout(600);
-  let r = await page.evaluate(() => { const im = APP.S.imp.list[0], k = APP.impCheck(im), sl = APP.impSleeve(im); return { fdi: im.fdi, name: APP.D.implantName(im), warn: k.warn.length, canal: k.d.canal && k.d.canal.d, scan: !!(APP.S.io.lower && APP.S.io.lower.matrix), labels: ['ax', 'co', 'sa'].map((v) => APP.views[v].lab.textContent), H: sl.H, auto: sl.auto, proto: sl.proto, clear: sl.clear }; });
+  r = await page.evaluate(() => { const im = APP.S.imp.list[0], k = APP.impCheck(im), sl = APP.impSleeve(im); return { fdi: im.fdi, name: APP.D.implantName(im), warn: k.warn.length, canal: k.d.canal && k.d.canal.d, scan: !!(APP.S.io.lower && APP.S.io.lower.matrix), labels: ['ax', 'co', 'sa'].map((v) => APP.views[v].lab.textContent), H: sl.H, auto: sl.auto, proto: sl.proto, clear: sl.clear }; });
   ok(r.fdi === '46' && r.name === 'BLX Ø4.0 × 10 mm RB' && r.scan && r.canal > 8, `the demo: ${r.name} at LR6, the lower scan lined up, ${r.canal.toFixed(1)} mm from the ID canal`);
   ok(/Across LR6/.test(r.labels[0]) && /LR6 · mesial–distal/.test(r.labels[1]) && /LR6 · buccal–lingual/.test(r.labels[2]), `the slices along it: ${r.labels.join(' | ')}`);
   ok(r.warn === 0 && r.H === 2 && r.auto === 2 && r.proto.ok && r.proto.drill === 'medium' && r.proto.handle === 3 && r.clear >= 0, `clear of the limits; T-sleeve at H2 (${r.clear.toFixed(2)} mm off the gum), medium drill with the +3 mm handle`);
@@ -113,6 +121,12 @@ const { open, ok, OUT } = require('./lib.cjs');
     APP.S.io.upper = plane(6); const a = APP.haSite(im), wa = APP.impCheck(im).warn.map((w) => w.t), ra = APP.haRows(im); APP.S.io.upper = plane(4); const b = APP.haSite(im), wb = APP.impCheck(im).warn.map((w) => w.t); APP.S.io.upper = keep; APP.impCheck(im);
     return { a: a.opp, b: b.opp, wa, wb, ra: ra.find((x) => x[0] === 'Opposing teeth') }; });
   ok(Math.abs(r.a - 1.5) < 1e-6 && Math.abs(r.b + 0.5) < 1e-6 && !r.wa.length && r.wb.some((t) => /reaches 0\.5 mm into the opposing teeth/.test(t)) && r.ra && /1\.5 mm over its top/.test(r.ra[1]), `the opposing jaw 6 mm over the shoulder: ${r.a.toFixed(1)} mm over its top; at 4 mm: “${r.wb[0]}”`);
+  // an SC healing abutment (oval, 3.3 × 4.3 mm) on a BLT Ø 2.9 implant at LR6: its long side bucco-palatal, from the arch
+  r = await page.evaluate(() => { const L = APP.S.imp.list, b = L[0], im = { id: 9901, fdi: '46', line: 'BLT', d: 2.9, L: 12, platform: 'SC', neck: '', P: b.P.slice(), a: b.a.slice(), H: 'auto', ha: '024.0009S' }; L.push(im);
+    const h = APP.haModel(im), M = APP.impModel(im).M, bu = APP.siteDirs(M.ref).buccal, t = bu[0] * M.a[0] + bu[1] * M.a[1] + bu[2] * M.a[2], v = bu.map((x, i) => x - t * M.a[i]), n = Math.hypot(...v), w = v.map((x) => x / n), q = [M.a[1] * w[2] - M.a[2] * w[1], M.a[2] * w[0] - M.a[0] * w[2], M.a[0] * w[1] - M.a[1] * w[0]];
+    let lo = 0, wi = 0; const p = h.mesh.positions; for (let i = 0; i < p.length; i += 3) { const d = [p[i] - M.P[0], p[i + 1] - M.P[1], p[i + 2] - M.P[2]]; lo = Math.max(lo, Math.abs(d[0] * w[0] + d[1] * w[1] + d[2] * w[2])); wi = Math.max(wi, Math.abs(d[0] * q[0] + d[1] * q[1] + d[2] * q[2])); }
+    L.pop(); return { lo: 2 * lo, wi: 2 * wi, name: APP.D.healingName(h.H.row), gh: h.H.row.gh }; });
+  ok(Math.abs(r.lo - 4.3) < 0.02 && Math.abs(r.wi - 3.3) < 0.02 && r.gh === 3, `${r.name}: ${r.lo.toFixed(2)} mm bucco-palatally, ${r.wi.toFixed(2)} mm mesio-distally, widest from its ${r.gh} mm gingiva height`);
   // two abutments side by side: apart, then into each other
   r = await page.evaluate(() => { const D = APP.D, H = (x) => D.healingModel(D.implantModel({ line: 'BLX', d: 4.0, L: 10, platform: 'RB', P: [x, 0, 0], a: [0, 0, -1] }), '064.4214S'); return [APP.haGap(H(0), H(6)), APP.haGap(H(0), H(4))]; });
   ok(Math.abs(r[0] - 1) < 0.02 && r[1] < -0.9, `two Ø 5 mm abutments 6 mm apart are ${r[0].toFixed(2)} mm apart; 4 mm apart they overlap (${r[1].toFixed(2)} mm)`);
@@ -146,13 +160,15 @@ const { open, ok, OUT } = require('./lib.cjs');
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#gStl')]);
   const fs = require('fs'), path = require('path'), file = path.join(OUT, 't19-guide.stl'); await dl.saveAs(file);
   const ck = await page.evaluate((b64) => { const u = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); return APP.N.stlCheck(u.buffer); }, fs.readFileSync(file).toString('base64'));
-  ok(dl.suggestedFilename() === 'surgical-guide-LR6-LL6.stl' && ck.closed && ck.tris > 1000, `downloaded as ${dl.suggestedFilename()}: read back closed (${ck.tris.toLocaleString('en-GB')} triangles)` + (ck.closed ? '' : ` — ${JSON.stringify(ck).slice(0, 300)}`));
+  const head = fs.readFileSync(file).subarray(0, 80).toString('latin1');
+  ok(dl.suggestedFilename() === 'surgical-guide-LR6-LL6-BETA-not-for-clinical-use.stl' && /^BETA NOT FOR CLINICAL USE/.test(head) && ck.closed && ck.tris > 1000, `downloaded as ${dl.suggestedFilename()}: read back closed (${ck.tris.toLocaleString('en-GB')} triangles)` + (ck.closed ? '' : ` — ${JSON.stringify(ck).slice(0, 300)}`));
   const txt = await page.evaluate(() => APP.impText(true));
+  ok(/^BETA SOFTWARE — NOT FOR CLINICAL USE/.test(txt), 'the plan as text starts by saying it is beta, not for clinical use');
   const repOk = /LR6: Straumann BLX Ø4\.0 × 10 mm RB — T-sleeve Ø5 \(034\.053V4\) at H[246], (short|medium|long) drill \((16|20|24) mm\) with the \+[13] mm handle/.test(txt) && /LL6: Straumann BLX Ø[\d.]+ × 10 mm RB — T-sleeve Ø5 \(034\.053V4\) at H[246]/.test(txt) && /Surgical guide: tooth-supported on the lower scan, resting on LR7 LR5 LR4 LR3 LR2 LR1 LL1 LL2 LL3 LL4 LL5 LL7; path of insertion square to the jaw; wall 3\.0 mm, offset 0\.20 mm/.test(txt) && /labelled CASE 7/.test(txt);
   ok(repOk, 'the report: each implant with its sleeve, drill and handle, and the guide (resting on every tooth there is from LR7 to LL7)' + (repOk ? '' : ' — ' + txt.slice(-900)));
   ok(/Healing abutment: RB\/WB healing abutment, crown, Ø 5 mm, GH 2\.5 \+ AH 2 mm, Ti \(064\.4214S\)/.test(txt), 'the plan as text gives LR6’s healing abutment');
   const [rd] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#gReport')]); const rfile = path.join(OUT, 't19-report.html'); await rd.saveAs(rfile); const rh = fs.readFileSync(rfile, 'utf8');
-  ok(rd.suggestedFilename() === 'surgical-report.html' && /Surgical report/.test(rh) && (rh.match(/034\.053V4/g) || []).length === 2 && /Screw access \(virtual tooth\)/.test(rh) && /064\.4214S/.test(rh) && /data:image\/png;base64/.test(rh), `the surgical report downloads as a page (${Math.round(rh.length / 1024)} kB, with the views)`);
+  ok(rd.suggestedFilename() === 'surgical-report.html' && /⚠ BETA SOFTWARE — NOT FOR CLINICAL USE/.test(rh) && /Surgical report/.test(rh) && (rh.match(/034\.053V4/g) || []).length === 2 && /Screw access \(virtual tooth\)/.test(rh) && /064\.4214S/.test(rh) && /data:image\/png;base64/.test(rh), `the surgical report downloads as a page (${Math.round(rh.length / 1024)} kB, with the views)`);
   // the scan of the jaw being planned is in the 3D view; switched to the upper jaw, the lower scan leaves it (it would hide the site)
   const vis = () => page.evaluate(() => !!(APP.S.io.lower && APP.S.io.lower.obj && APP.S.io.lower.obj.visible));
   const v1 = await vis(); await page.evaluate(() => APP.shell.goto('implant')); await page.waitForTimeout(300); const v2 = await vis();
@@ -166,7 +182,7 @@ const { open, ok, OUT } = require('./lib.cjs');
   // the case: saved, opened again on the same scan
   const saved = await page.evaluate(async () => { const c = new APP.N.DentalCase(); APP.extendCase(c); const b = await c.toBlob('CBCT Card', { compress: false }); return (await APP.N.DentalCase.fromBlob(b)).data.cbct; });
   ok(saved.implants && saved.implants.list.length === 2 && saved.implants.crowns.length === 2 && saved.implants.guide.thick === 3 && saved.implants.guide.wins.length === 3 && saved.implants.guide.label === undefined && saved.implants.list[0].ha === '064.4214S' && saved.implants.list[1].ha === undefined, 'the case keeps the two implants (LR6’s healing abutment with it), the two virtual teeth and the guide’s settings (not the label’s text)');
-  await a.close(); a = await open({ width: 1400, height: 900 }); page = a.page; watch(page);
+  await a.close(); a = await open({ width: 1400, height: 900 }); page = a.page; watch(page); await page.evaluate(() => APP.betaAck());
   await page.evaluate((d) => { const c = new APP.N.DentalCase(); c.data.cbct = d; APP.readCase(c); }, saved);
   await page.evaluate(() => APP.loadDemo({ idc: true, missing: [36, 46] })); await a.idle(); await page.waitForFunction(() => APP.S.vol && !APP.S.busy); await page.waitForTimeout(500);
   r = await page.evaluate(() => ({ HA: APP.S.imp.list.map((im) => im.ha), L: APP.S.imp.list.map((im) => [im.fdi, im.line, im.L, im.P.map((x) => +x.toFixed(2))]), C: APP.S.crown.list.map((c) => [c.fdi, c.md]), W: APP.guideWins().length }));
