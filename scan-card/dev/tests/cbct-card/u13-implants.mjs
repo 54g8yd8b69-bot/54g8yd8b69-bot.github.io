@@ -93,7 +93,11 @@ const t0 = Date.now(), G = SOL.surgicalGuide({ scan, up: 1, sleeves: [sleeve], k
   const flip = new N.THREE.Matrix4().makeScale(1, 1, -1), up = N.transformMesh(scan, flip), Mu = D.implantModel({ ...imp, a: [0, 0, 1] }), su = D.sleeveOf(Mu, 2);
   const Gu = SOL.surgicalGuide({ scan: up, up: -1, sleeves: [{ bottom: su.bottom, axis: su.up }], keep, windows: [t45.base.slice(0, 2), t47.base.slice(0, 2)], cell: 0.25 });
   ok(N.meshFileCheck(Gu.mesh).closed && near(Gu.info.volume, G.info.volume, G.info.volume * 0.01), `an upper arch (all turned upside down): closed, ${(Gu.info.volume / 1000).toFixed(2)} cm³ as the lower (${(G.info.volume / 1000).toFixed(2)})`);
-  const b0 = N.meshBounds(G.mesh), b1 = N.meshBounds(Gu.mesh); ok(near(b0.max[2], -b1.min[2], 0.05) && near(b0.min[2], -b1.max[2], 0.05), 'and the mirror image of it'); }
+  const b0 = N.meshBounds(G.mesh), b1 = N.meshBounds(Gu.mesh); ok(near(b0.max[2], -b1.min[2], 0.3) && near(b0.min[2], -b1.max[2], 0.3), `and the mirror image of it, to a grid cell (${b0.min[2].toFixed(2)}…${b0.max[2].toFixed(2)} and ${(-b1.max[2]).toFixed(2)}…${(-b1.min[2]).toFixed(2)})`);
+  const Pu = up.positions, botAt = (x, y) => { let z = Infinity; for (let i = 0; i < Pu.length; i += 3) if ((Pu[i] - x) ** 2 + (Pu[i + 1] - y) ** 2 < 1) z = Math.min(z, Pu[i + 2]); return z; };
+  const o7 = (() => { const o = [t47.base[0], t47.base[1] - 4], l = Math.hypot(...o); return [o[0] / l, o[1] / l, 0]; })(), Gl = SOL.surgicalGuide({ scan: up, up: -1, sleeves: [{ bottom: su.bottom, axis: su.up }], keep, cell: 0.25, label: { text: 'UR7', height: 3.5, at: [t47.base[0], t47.base[1], botAt(t47.base[0], t47.base[1]) + 1], out: o7 } });
+  const Lu = Gl.info.letters, rt = [-o7[1], o7[0]], run = Lu.length >= 2 ? (Lu[Lu.length - 1][0] - Lu[0][0]) * rt[0] + (Lu[Lu.length - 1][1] - Lu[0][1]) * rt[1] : 0;
+  ok(Gl.info.pieces === 1 && Gl.info.label === 3 && run > 3, `on an upper guide the label reads the same way (upright in the mouth, not upside down): ${Gl.info.label} letters, the last ${run.toFixed(1)} mm right of the first`); }
 { // coDiagnostiX's way: a path of insertion 12° off upright; contact bubbles on LR5 and LR7, round the sleeve, and on LR3 (apart:
   // joined by a connector); a window over LR7; a label on the buccal side by LR7; a groove on the housing towards the cheek
   const a12 = 12 * Math.PI / 180, dir = [0, Math.sin(a12), Math.cos(a12)], P = scan.positions;
@@ -102,9 +106,13 @@ const t0 = Date.now(), G = SOL.surgicalGuide({ scan, up: 1, sleeves: [sleeve], k
   const keep3 = (x, y, z) => bub.some((b) => Math.hypot(x - b.c[0], y - b.c[1], z - b.c[2]) < b.r), up3 = (b) => b.c.map((x, i) => x + (2 + 0.2 + 1.5) * dir[i]);
   const buccal = (t) => { const o = [t.base[0], t.base[1] - 4], l = Math.hypot(...o); return [o[0] / l, o[1] / l, 0]; }, bm = buccal(t46);
   const w45 = [t47.base[0], t47.base[1], topAt(t47.base[0], t47.base[1])];   // (the window: over LR7)
-  const opts = { scan, dir, sleeves: [{ ...sleeve, mark: bm }], keep: keep3, connectors: [{ a: up3(bub[2]), b: up3(bub[0]), r: 2 }], windows: [{ p: w45, d: 5, h: 10 }], label: { text: 'LR6 A', height: 3.5, at: [t47.base[0], t47.base[1], topAt(t47.base[0], t47.base[1]) - 1], out: buccal(t47) }, cell: 0.25 };
+  const opts = { scan, dir, sleeves: [{ ...sleeve, mark: bm }], keep: keep3, connectors: [{ a: up3(bub[2]), b: up3(bub[0]), r: 2 }], windows: [{ p: w45, d: 5, h: 10 }], label: { text: 'LR6', height: 3.5, at: [t47.base[0], t47.base[1], topAt(t47.base[0], t47.base[1]) - 1], out: buccal(t47) }, cell: 0.25 };
   const t1 = Date.now(), Gd = SOL.surgicalGuide(opts), c = N.meshFileCheck(Gd.mesh), sec = (Date.now() - t1) / 1000;
-  ok(c.closed && Gd.info.pieces === 1 && Gd.info.connectors === 1 && Gd.info.windows === 1 && Gd.info.label === 4 && Gd.info.labelOf === 4, `bubbles, a 12° path of insertion, a connector to LR3, a window and a label (${Gd.info.label} of ${Gd.info.labelOf} letters): closed, one piece (${Gd.info.pieces}), ${c.tris.toLocaleString('en-GB')} triangles, in ${sec.toFixed(1)} s`);
+  ok(c.closed && Gd.info.pieces === 1 && Gd.info.connectors === 1 && Gd.info.windows === 1 && Gd.info.label === 3 && Gd.info.labelOf === 3, `bubbles, a 12° path of insertion, a connector to LR3, a window and a label (${Gd.info.label} of ${Gd.info.labelOf} letters): closed, one piece (${Gd.info.pieces}), ${c.tris.toLocaleString('en-GB')} triangles, in ${sec.toFixed(1)} s`);
+  { const o7 = buccal(t47), Lt = Gd.info.letters, rt = [-o7[1], o7[0]], run = Lt.length === 3 ? (Lt[2][0] - Lt[0][0]) * rt[0] + (Lt[2][1] - Lt[0][1]) * rt[1] : 0;
+    ok(run > 3, `the label reads left to right from the cheek, upright: its last letter ${run.toFixed(1)} mm to the right of its first (not mirrored)`);
+    const longer = SOL.surgicalGuide({ ...opts, label: { ...opts.label, text: 'LR6 AB' } });
+    ok(longer.info.pieces === 1 && longer.info.label <= longer.info.labelOf && N.meshFileCheck(longer.mesh).closed, `a label longer than the guide can hold: the ${longer.info.label} of its ${longer.info.labelOf} letters it holds, none left loose (one piece)`); }
   let into = 0, n = 0; for (let i = 0; i < P.length; i += 3 * 37) { const q = [P[i], P[i + 1], P[i + 2]]; if (!keep3(...q)) continue; n++; if (inside(Gd.mesh, q)) into++; }
   ok(into === 0 && n > 200, `none of the scan's surface under the bubbles lies inside it (${n} points checked)`);
   const over = w45.map((x, i) => x + (0.2 + 1.5) * dir[i]), lr5 = [t45.base[0], t45.base[1], topAt(t45.base[0], t45.base[1])].map((x, i) => x + (0.2 + 1.5) * dir[i]);

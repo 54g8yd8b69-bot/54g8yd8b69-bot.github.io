@@ -184,6 +184,19 @@ function rod(a, b, r, sides = 48) {
   for (let k = 0; k < sides; k++) { const k1 = (k + 1) % sides, A = k, B = k1, C = sides + k1, D = sides + k; I.push(A, B, C, A, C, D, ca, B, A, cb, D, C); }
   return { positions: P, indices: Uint32Array.from(I), colors: null };
 }
+/** whether a point is inside a closed mesh: a ray from it, in an odd direction (so it never runs exactly along the edges of
+ *  cylinders and boxes made square to the axes), crossing the surface an odd number of times */
+function insideMesh(P, I, p) {
+  const d0 = 0.8869, d1 = 0.3832, d2 = 0.2581; let n = 0;
+  for (let t = 0; t < I.length; t += 3) {
+    const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], e10 = P[b] - P[a], e11 = P[b + 1] - P[a + 1], e12 = P[b + 2] - P[a + 2], e20 = P[c] - P[a], e21 = P[c + 1] - P[a + 1], e22 = P[c + 2] - P[a + 2];
+    const h0 = d1 * e22 - d2 * e21, h1 = d2 * e20 - d0 * e22, h2 = d0 * e21 - d1 * e20, det = e10 * h0 + e11 * h1 + e12 * h2; if (Math.abs(det) < 1e-12) continue;
+    const f = 1 / det, s0 = p[0] - P[a], s1 = p[1] - P[a + 1], s2 = p[2] - P[a + 2], u = f * (s0 * h0 + s1 * h1 + s2 * h2); if (u < 0 || u > 1) continue;
+    const q0 = s1 * e12 - s2 * e11, q1 = s2 * e10 - s0 * e12, q2 = s0 * e11 - s1 * e10, v = f * (d0 * q0 + d1 * q1 + d2 * q2); if (v < 0 || u + v > 1) continue;
+    if (f * (e20 * q0 + e21 * q1 + e22 * q2) > 1e-9) n++;
+  }
+  return n % 2 === 1;
+}
 /**
  * surgicalGuide(o) → { mesh, info } — a tooth-supported guide for guided implant surgery, made on a lined-up intraoral scan,
  * as coDiagnostiX designs one. It goes on along o.dir (unit, patient mm: the way from the teeth towards where the guide comes
@@ -205,7 +218,11 @@ function rod(a, b, r, sides = 48) {
  *   o.label    { text, height, at (a point on the scan), out (unit: outwards, towards the cheek), raise (0.6) }
  *   o.thick 3   o.gap 0.2   o.cover (how far down the teeth from their tops; default: as far as o.keep allows)   o.wall 1.5
  *   o.handle 9   o.cell 0.25
- * → info { volume, pieces (closed pieces before the largest was kept), windows (made), droppedWindows, label (made), connectors }
+ * → info { volume, pieces (closed pieces before the largest was kept), loose (mm³ left out), apart (pieces of 3 mm³ or more left
+ *    out), lostSleeves (indices of sleeves whose housing is not on the piece kept), windows (made), droppedWindows, label (made),
+ *    letters (each placed letter's middle, patient mm, in reading order), connectors (chains added), joined (pieces joined by a bar
+ *    afterwards) }
+ * o.join (default: when connectors are given) joins whatever is still apart after the connectors to the largest piece.
  */
 export function surgicalGuide(o) {
   const w = need(), cell = o.cell || 0.25, thick = o.thick ?? 3, gap = o.gap ?? 0.2, cover = o.cover ?? 1e3, wall = o.wall ?? 1.5, handle = o.handle ?? 9;
@@ -228,7 +245,20 @@ export function surgicalGuide(o) {
   for (let k = 0; k < n; k++) { const i = k % nx, j = (k - i) / nx, fl = ref.z[k] - cover, b = Math.max(inner.z[k], fl); bot[k] = b; if (Number.isFinite(hf.z[k]) && hf.z[k] < zLo) zLo = hf.z[k];
     const x = x0 + i * cell, y = y0 + j * cell;
     mask[k] = Number.isFinite(hf0.z[k]) && Number.isFinite(outer.z[k]) && Number.isFinite(b) && (!o.keep || o.keep(...wp([x, y, Number.isFinite(shut.z[k]) ? shut.z[k] : hf0.z[k]]))) ? 1 : 0; }   // (only over the scan: nothing hangs past its edge, over what was not scanned)
-  const shell = fieldSolid(outer, { ...hf, z: bot }, { mask, min: 0.4 }); if (!shell) throw new Error('There is no part of the scan for the guide to sit on there.');
+  // round each sleeve the shell stops at its housing's top (out to the drill handle's room and 0.75 mm more), so that the handle's
+  // room is not cut out of it later, leaving thin crescents standing round the handle; then strips of the shell narrower than about
+  // 1 mm across (seen from above: where a contact area only grazes a steep side) are let go — both would print as fins that break
+  const topZ = Float32Array.from(outer.z);
+  for (const s0 of o.sleeves || []) {
+    const b0 = fp(s0.bottom), ax = fv(s0.axis), B0 = s0.body ?? 4.5, cap = b0[2] + B0 * ax[2], rh = handle / 2 + 0.75, k0 = Math.ceil(rh / cell), ic = Math.round((b0[0] - x0) / cell), jc = Math.round((b0[1] - y0) / cell);
+    for (let j = Math.max(0, jc - k0 - 8); j <= Math.min(ny - 1, jc + k0 + 8); j++) for (let i = Math.max(0, ic - k0 - 8); i <= Math.min(nx - 1, ic + k0 + 8); i++) {
+      const k = j * nx + i; if (!Number.isFinite(topZ[k]) || topZ[k] <= cap) continue; const x = x0 + i * cell, y = y0 + j * cell, t = (topZ[k] - b0[2]) / (Math.abs(ax[2]) > 0.2 ? ax[2] : 1), ax0 = b0[0] + t * ax[0] - x, ay0 = b0[1] + t * ax[1] - y;
+      if (Math.hypot(ax0, ay0) < rh) topZ[k] = Math.max(cap, bot[k]); }
+  }
+  { const er = new Uint8Array(n), r2 = 2; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { let all = 1; for (let dj = -r2; dj <= r2 && all; dj++) for (let di = -r2; di <= r2; di++) { if (di * di + dj * dj > r2 * r2) continue; const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny || !mask[jj * nx + ii]) { all = 0; break; } } er[j * nx + i] = all; }
+    const op = new Uint8Array(n); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { if (!er[j * nx + i]) continue; for (let dj = -r2; dj <= r2; dj++) for (let di = -r2; di <= r2; di++) { if (di * di + dj * dj > r2 * r2) continue; const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < nx && jj < ny) op[jj * nx + ii] = 1; } }
+    for (let k = 0; k < n; k++) mask[k] = mask[k] & op[k]; }
+  const shell = fieldSolid({ ...outer, z: topZ }, { ...hf, z: bot }, { mask, min: 0.4 }); if (!shell) throw new Error('There is no part of the scan for the guide to sit on there.');
   const under = fieldSolid(inner, zLo - 30, { min: 0.01 });
   const made = []; const keep = (m) => { made.push(m); return m; };
   try {
@@ -238,7 +268,12 @@ export function surgicalGuide(o) {
     const cuts = [], housings = [];
     for (const s of sl) {   // (each housing stops where it meets the teeth and the gum, with the gap: the arch under the guide is taken out of it)
       const at = (d) => [0, 1, 2].map((i) => s.bottom[i] + d * s.axis[i]), H = s.height ?? 5, B = s.body ?? 4.5, rim = s.rim ?? 7;
-      const house = rod(at(-14), at(B), rim / 2 + wall); housings.push(rod(at(-14), at(B + 0.5), rim / 2 + wall + 0.6)); const fitted = fit(house), joined = keep(body.add(fitted)); body = joined;
+      // (it reaches down to the scan under it — a millimetre past, for the arch under the guide to trim — and no further: where
+      // nothing under it was scanned, it would otherwise hang down into the cheek or the tongue)
+      let down = 0.5; { const c = at(0), rH = rim / 2 + wall, ic = Math.round((c[0] - x0) / cell), jc = Math.round((c[1] - y0) / cell), k = Math.ceil(rH / cell);
+        for (let j = Math.max(0, jc - k); j <= Math.min(ny - 1, jc + k); j++) for (let i = Math.max(0, ic - k); i <= Math.min(nx - 1, ic + k); i++) { if ((i - ic) ** 2 + (j - jc) ** 2 > k * k) continue; const z = hf.z[j * nx + i]; if (Number.isFinite(z)) down = Math.max(down, c[2] - z + 1); } }
+      down = Math.min(14, down / Math.max(0.5, s.axis[2]));
+      const house = rod(at(-down), at(B), rim / 2 + wall); housings.push(rod(at(-down), at(B + 0.5), rim / 2 + wall + 0.6)); const fitted = fit(house), joined = keep(body.add(fitted)); body = joined;
       cuts.push(rod(at(-0.05), at(H + 1), (s.hole ?? 5.8) / 2), rod(at(-30), at(0.1), (s.drill ?? 5) / 2), rod(at(B), at(B + 30), handle / 2));
       if (s.mark) {   // a groove across the housing's top, from the seat out towards the mark: 0.6 mm wide, 0.5 mm deep
         const m0 = s.mark, md = m0[0] * s.axis[0] + m0[1] * s.axis[1] + m0[2] * s.axis[2], mm = [m0[0] - md * s.axis[0], m0[1] - md * s.axis[1], m0[2] - md * s.axis[2]], ml = Math.hypot(...mm) || 1, u = mm.map((x) => x / ml);
@@ -271,12 +306,11 @@ export function surgicalGuide(o) {
       const par = pv.map((_, i) => i), find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
       // (which part a point is in: the one whose surface it lies inside — a ray along +x crossing it an odd number of times — or,
       // for a point in the open, the part nearest it within 3 mm)
-      const inside = (q, p) => { const P = q.P, I = q.I; let c = 0; for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], d = 3 * I[t + 2], ya = P[a + 1], yb = P[b + 1], yc = P[d + 1], za = P[a + 2], zb = P[b + 2], zc = P[d + 2];
-          if ((ya > p[1] && yb > p[1] && yc > p[1]) || (ya < p[1] && yb < p[1] && yc < p[1]) || (za > p[2] && zb > p[2] && zc > p[2]) || (za < p[2] && zb < p[2] && zc < p[2])) continue;
-          const den = (yb - ya) * (zc - za) - (yc - ya) * (zb - za); if (Math.abs(den) < 1e-12) continue; const u = ((p[1] - ya) * (zc - za) - (yc - ya) * (p[2] - za)) / den, v = ((yb - ya) * (p[2] - za) - (p[1] - ya) * (zb - za)) / den; if (u < 0 || v < 0 || u + v > 1) continue;
-          if (P[a] + u * (P[b] - P[a]) + v * (P[d] - P[a]) > p[0]) c++; } return c % 2 === 1; };
+      const inside = (q, p) => insideMesh(q.P, q.I, p);
       const nearPart = (p) => { for (let i = 0; i < pv.length; i++) { const bb = pv[i].bb; if (p[0] >= bb.min[0] && p[0] <= bb.max[0] && p[1] >= bb.min[1] && p[1] <= bb.max[1] && p[2] >= bb.min[2] && p[2] <= bb.max[2] && inside(pv[i], p)) return i; }
-        let best = -1, bd = 9; pv.forEach((q, i) => { const bb = q.bb, dx = Math.max(bb.min[0] - p[0], 0, p[0] - bb.max[0]), dy = Math.max(bb.min[1] - p[1], 0, p[1] - bb.max[1]), dz = Math.max(bb.min[2] - p[2], 0, p[2] - bb.max[2]); if (dx * dx + dy * dy + dz * dz >= bd) return; const P = q.P; for (let k = 0; k < P.length; k += 3) { const d = (P[k] - p[0]) ** 2 + (P[k + 1] - p[1]) ** 2 + (P[k + 2] - p[2]) ** 2; if (d < bd) { bd = d; best = i; } } }); return best; };
+        // (in the open: the part nearest it within 3 mm — unless another comes within 1.5 mm of that, when it is not known)
+        const dd = pv.map((q) => { const bb = q.bb, dx = Math.max(bb.min[0] - p[0], 0, p[0] - bb.max[0]), dy = Math.max(bb.min[1] - p[1], 0, p[1] - bb.max[1]), dz = Math.max(bb.min[2] - p[2], 0, p[2] - bb.max[2]); if (dx * dx + dy * dy + dz * dz >= 16) return Infinity; let m = Infinity; const P = q.P; for (let k = 0; k < P.length; k += 3) { const d = (P[k] - p[0]) ** 2 + (P[k + 1] - p[1]) ** 2 + (P[k + 2] - p[2]) ** 2; if (d < m) m = d; } return Math.sqrt(m); });
+        const order = dd.map((d, i) => [d, i]).sort((a, b) => a[0] - b[0]); if (!order.length || order[0][0] >= 3) return -1; return order.length > 1 && order[1][0] < order[0][0] + 1.5 ? -1 : order[0][1]; };
       for (const c of o.connectors) {
         const chain = Array.isArray(c.chain) ? c.chain : [c]; if (!chain.length) continue;
         if (c.apart) { const pa = nearPart(fp(chain[0].a)), pb = nearPart(fp(chain[chain.length - 1].b)); if (pa >= 0 && pb >= 0 && find(pa) === find(pb)) continue; if (pa >= 0 && pb >= 0) par[find(pa)] = find(pb); }
@@ -285,36 +319,100 @@ export function surgicalGuide(o) {
       }
       if (nConn) for (const m of sleeveCuts) { const cut = keep(body.subtract(m)); body = cut; }
     }
+    // whatever is still apart (any piece of 3 mm³ or more: a contact area, a sleeve's housing) is joined to the largest by a bar
+    // from the nearest points of the two: up from each, over the scan between them, and down to the other; the sleeves' cuts again
+    let joined = 0;
+    if (o.join ?? (o.connectors || []).length > 0) {
+      const rr = Math.max(1.5, ...(o.connectors || []).flatMap((c) => (Array.isArray(c.chain) ? c.chain : [c]).map((g) => g.r || 0)));
+      /** the highest the scan comes within r of the segment A–B (the frame's x and y) */
+      const hiAlong = (A, B, r) => { let hi = -Infinity; const L = Math.hypot(B[0] - A[0], B[1] - A[1]), m = Math.max(2, Math.ceil(L / cell)), k = Math.ceil(r / cell);
+        for (let st = 0; st <= m; st++) { const x = A[0] + ((B[0] - A[0]) * st) / m, y = A[1] + ((B[1] - A[1]) * st) / m, ic = Math.round((x - x0) / cell), jc = Math.round((y - y0) / cell);
+          for (let j = Math.max(0, jc - k); j <= Math.min(ny - 1, jc + k); j++) for (let i = Math.max(0, ic - k); i <= Math.min(nx - 1, ic + k); i++) { if ((i - ic) ** 2 + (j - jc) ** 2 > k * k) continue; const z = hf.z[j * nx + i]; if (Number.isFinite(z) && z > hi) hi = z; } }
+        return hi; };
+      /** the nearest points of two meshes' vertices (a sample of each, then refined) → [A, B] */
+      const nearest = (Pa, Pb) => { const step = (P, most) => 3 * Math.max(1, Math.ceil(P.length / 3 / most)); let best = Infinity, ia = 0, ib = 0;
+        const sa = step(Pa, 1500), sb = step(Pb, 15000); for (let a = 0; a < Pa.length; a += sa) for (let b = 0; b < Pb.length; b += sb) { const d = (Pa[a] - Pb[b]) ** 2 + (Pa[a + 1] - Pb[b + 1]) ** 2 + (Pa[a + 2] - Pb[b + 2]) ** 2; if (d < best) { best = d; ia = a; ib = b; } }
+        for (let r = 0; r < 2; r++) { best = Infinity; for (let b = 0; b < Pb.length; b += 3) { const d = (Pa[ia] - Pb[b]) ** 2 + (Pa[ia + 1] - Pb[b + 1]) ** 2 + (Pa[ia + 2] - Pb[b + 2]) ** 2; if (d < best) { best = d; ib = b; } }
+          best = Infinity; for (let a = 0; a < Pa.length; a += 3) { const d = (Pa[a] - Pb[ib]) ** 2 + (Pa[a + 1] - Pb[ib + 1]) ** 2 + (Pa[a + 2] - Pb[ib + 2]) ** 2; if (d < best) { best = d; ia = a; } } }
+        return [[Pa[ia], Pa[ia + 1], Pa[ia + 2]], [Pb[ib], Pb[ib + 1], Pb[ib + 2]]]; };
+      for (let pass = 0; pass < 3; pass++) {
+        const ps = body.decompose(); ps.sort((a, b) => b.volume() - a.volume()); const rest = ps.slice(1).filter((q) => q.volume() >= 3);
+        if (!rest.length) { free(...ps); break; }
+        const main = fromManifold(ps[0]);
+        for (const q of rest) {
+          const [A, B] = nearest(fromManifold(q).positions, main.positions), H = Math.max(hiAlong(A, B, rr + 0.5) + gap + rr + 0.3, A[2], B[2]);
+          // (each upright bar stands a little into its piece — away from the other end — and starts 1.2 mm below its end point, so it
+          // reaches into the piece whatever way its surface faces there; and a hair off the points themselves, so no edge of the bar
+          // falls exactly on one of the piece's)
+          const hx = B[0] - A[0], hy = B[1] - A[1], hl = Math.hypot(hx, hy), ux = hl > 0.05 ? hx / hl : 0.6, uy = hl > 0.05 ? hy / hl : 0.8;
+          const Ai = [A[0] - 0.35 * ux + 0.0123, A[1] - 0.35 * uy - 0.0071], Bi = [B[0] + 0.35 * ux - 0.0089, B[1] + 0.35 * uy + 0.0117];
+          const A0 = [Ai[0], Ai[1], A[2] - 1.2], B0 = [Bi[0], Bi[1], B[2] - 1.2], A2 = [Ai[0], Ai[1], H], B2 = [Bi[0], Bi[1], H];
+          for (const [a, b] of [[A0, A2], [A2, B2], [B2, B0]]) { if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.5) continue; const j = keep(body.add(fit(rod(a, b, rr, 24)))); body = j; }
+          joined++;
+        }
+        free(...ps);
+        for (const m of sleeveCuts) { const cut = keep(body.subtract(m)); body = cut; }
+      }
+    }
     // the label: raised on the outside, letter by letter along it (so it follows the guide round the arch), each found by coming
-    // in towards the arch from the cheek at the height of `at`
-    let labelMade = 0, labelOf = 0;
+    // in towards the arch from the cheek. All the letters stand at one height: from a little under the guide's top at `at` upwards,
+    // the first where each is held by the guide (its back in the shell) and still stands out of it; a letter that is held nowhere
+    // is left out rather than left loose.
+    let labelMade = 0, labelOf = 0; const letters = [];
     const L = o.label;
     if (L && L.text && String(L.text).trim()) {
       const A = fp(L.at), out0 = fv(L.out || [0, -1, 0]), oh = Math.hypot(out0[0], out0[1]) || 1, o0 = [out0[0] / oh, out0[1] / oh], hgt = L.height || 3.5, raise = L.raise ?? 0.6, sink = Math.max(1, thick - 0.8);
-      const zAt = (x, y) => { const i = Math.round((x - x0) / cell), j = Math.round((y - y0) / cell); if (i < 0 || j < 0 || i >= nx || j >= ny) return -Infinity; const k = j * nx + i; return mask[k] && Number.isFinite(outer.z[k]) ? outer.z[k] : -Infinity; };
-      const zc = A[2] - hgt * 0.5 - 0.6;   // (a little under the guide's top there, so the letters sit on its side)
-      /** where the guide's outside is, coming in along −out from far out at (x, y) moved `along` mm sideways → [x, y] or null */
-      const hitFrom = (px, py, ox, oy) => { for (let d = 18; d >= -8; d -= cell / 2) { const x = px + d * ox, y = py + d * oy; if (zAt(x, y) >= zc + hgt / 2) return [x, y]; } return null; };
+      const at = (x, y) => { const i = Math.round((x - x0) / cell), j = Math.round((y - y0) / cell); return i < 0 || j < 0 || i >= nx || j >= ny ? -1 : j * nx + i; };
+      const zAt = (x, y) => { const k = at(x, y); return k >= 0 && mask[k] && Number.isFinite(outer.z[k]) ? outer.z[k] : -Infinity; };
+      const inShell = (x, y, z) => { const k = at(x, y); return k >= 0 && !!mask[k] && z >= bot[k] && z <= outer.z[k]; };
+      const held = (q) => !!q && q.f >= 0.25 && q.f <= 0.85;   // (its back in the shell, its face standing out of it)
       const chars = String(L.text).toUpperCase().split('').filter((ch) => LABEL_CHARS.includes(ch)), gl = chars.map((ch) => (ch === ' ' ? null : textSolid(ch, { height: hgt, depth: sink + raise })));
       for (const g of gl) if (g) keep(g); labelOf = gl.filter(Boolean).length;
+      const gv = gl.map((g) => (g ? fromManifold(g).positions : null));   // (each letter's corners, as made: x along it, y up, z out of it)
       const wid = gl.map((g) => { if (!g) return hgt * 0.45; const bb = g.boundingBox(); return bb.max[0] - bb.min[0]; }), gapW = hgt * 0.12, total = wid.reduce((x, y) => x + y, 0) + gapW * (wid.length - 1);
-      const right0 = [o0[1], -o0[0]];   // (read from outside: looking in along −out with up up, right is up × out)
+      // (read from outside, upright in the mouth: the letters' up is the patient's up — towards the guide's top on a lower guide,
+      // away from it on an upper one — and, looking in along −out, right is −out × up)
+      const upS = fv([0, 0, 1])[2] >= 0 ? 1 : -1, right0 = [-upS * o0[1], upS * o0[0]];
       const mids = []; { let s1 = -total / 2; for (let k = 0; k < chars.length; k++) { mids.push(s1 + wid[k] / 2); s1 += wid[k] + gapW; } }
-      // slid along (up to 15 mm) to where every letter has the guide behind it, if it can be
-      let shift = 0, most = -1; for (const sh of [0, ...Array.from({ length: 30 }, (_, i) => (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2))]) { let c = 0; for (let k = 0; k < chars.length; k++) if (gl[k] && hitFrom(A[0] + (mids[k] + sh) * right0[0], A[1] + (mids[k] + sh) * right0[1], o0[0], o0[1])) c++; if (c > most) { most = c; shift = sh; } if (c === gl.filter(Boolean).length) break; }
-      for (let k = 0; k < chars.length; k++) {
-        const mid = mids[k] + shift, g = gl[k]; if (!g) continue;
-        const cx = A[0] + mid * right0[0], cy = A[1] + mid * right0[1], h0 = hitFrom(cx, cy, o0[0], o0[1]); if (!h0) continue;
-        // the outside's run here: from the hits a millimetre either side, square to it outwards
-        const hA = hitFrom(cx - right0[0], cy - right0[1], o0[0], o0[1]) || h0, hB = hitFrom(cx + right0[0], cy + right0[1], o0[0], o0[1]) || h0;
-        let tx = hB[0] - hA[0], ty = hB[1] - hA[1]; const tl = Math.hypot(tx, ty); if (tl < 1e-6) { tx = right0[0]; ty = right0[1]; } else { tx /= tl; ty /= tl; }
-        let ox = ty, oy = -tx; if (ox * o0[0] + oy * o0[1] < 0) { ox = -ox; oy = -oy; }
-        const M4 = new THREE.Matrix4().makeBasis(new THREE.Vector3(oy, -ox, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(ox, oy, 0)).setPosition(h0[0] - sink * ox, h0[1] - sink * oy, zc);
-        const placed = keep(g.transform(mat4(M4))), clear = keep(placed.subtract(U)), j = keep(body.add(clear)); body = j; labelMade++;
+      /** the letters with their middles at height zc, slid `shift` mm along: each one's placing (or null) and how much of it lies in
+       *  the guide's shell */
+      const lay = (zc0, shift) => chars.map((_, k) => {
+        const g = gl[k]; if (!g) return null; let first = null;
+        for (const dz of [0, 0.5, 1, -0.5, 1.5]) {   // (a letter that the guide does not hold at the label's height may stand up to 1.5 mm higher)
+          const zc = zc0 + dz, hitFrom = (px, py, ox, oy) => { for (let d = 18; d >= -8; d -= cell / 2) { const x = px + d * ox, y = py + d * oy; if (zAt(x, y) >= zc + hgt / 2) return [x, y]; } return null; };
+          const mid = mids[k] + shift, cx = A[0] + mid * right0[0], cy = A[1] + mid * right0[1], h0 = hitFrom(cx, cy, o0[0], o0[1]); if (!h0) continue;
+          // the outside's run here: from the hits a millimetre either side, square to it outwards
+          const hA = hitFrom(cx - right0[0], cy - right0[1], o0[0], o0[1]) || h0, hB = hitFrom(cx + right0[0], cy + right0[1], o0[0], o0[1]) || h0;
+          let tx = hB[0] - hA[0], ty = hB[1] - hA[1]; const tl = Math.hypot(tx, ty); if (tl < 1e-6) { tx = right0[0]; ty = right0[1]; } else { tx /= tl; ty /= tl; }
+          let ox = ty, oy = -tx; if (ox * o0[0] + oy * o0[1] < 0) { ox = -ox; oy = -oy; }
+          const M4 = new THREE.Matrix4().makeBasis(new THREE.Vector3(-upS * oy, upS * ox, 0), new THREE.Vector3(0, 0, upS), new THREE.Vector3(ox, oy, 0)).setPosition(h0[0] - sink * ox, h0[1] - sink * oy, zc), e = M4.elements, P = gv[k];
+          let n = 0, inn = 0; for (let i = 0; i < P.length; i += 3) { const x = P[i], y = P[i + 1], z = P[i + 2]; n++; if (inShell(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14])) inn++; }
+          const q = { M4, f: n ? inn / n : 0, dz }; if (held(q)) return q; if (!first) first = q;
+        }
+        return first;
+      });
+      // where it goes: the height (from where it was asked for, upwards) and the slide along it (up to 15 mm) that hold the most
+      // letters — the nearest to where it was asked for of those
+      let best = null;
+      for (let up = 0; up <= hgt + 1.5 + 1e-9; up += 0.5) for (const sh of [0, ...Array.from({ length: 30 }, (_, i) => (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2))]) {
+        const got = lay(A[2] - hgt * 0.5 - 0.6 + up, sh), n = got.filter(held).length, cost = Math.abs(sh) + 2 * up + got.reduce((c, q) => c + (q ? 3 * Math.abs(q.dz) : 0), 0);
+        if (!best || n > best.n || (n === best.n && cost < best.cost)) best = { n, got, cost };
+        if (best.n === labelOf && best.cost <= cost) break;
       }
+      for (let k = 0; k < chars.length; k++) { const q = best && best.got[k]; if (!held(q)) continue; const placed = keep(gl[k].transform(mat4(q.M4))), clear = keep(placed.subtract(U));
+        const bits = clear.decompose(); for (const b of bits) { if (b.volume() >= 0.3) { const j = keep(body.add(b)); body = j; } } free(...bits); labelMade++;
+        letters.push(wp(new THREE.Vector3(0, 0, (sink + raise) / 2).applyMatrix4(q.M4).toArray()).map((x) => +x.toFixed(3))); }
     }
-    const parts = body.decompose(); let big = parts[0]; for (const p2 of parts) if (p2.volume() > big.volume()) big = p2;
-    const sm = keep(big.simplify(1e-3)), mesh = N.stlReady(back(fromManifold(sm))), info = { volume: big.volume(), pieces: parts.length, loose: +parts.filter((q) => q !== big).reduce((v, q) => v + q.volume(), 0).toFixed(1), windows: wins, droppedWindows: dropped, label: labelMade, labelOf, connectors: nConn }; free(...parts);
+    // (a closed hollow left inside it, where two solids met, comes apart as a shell of its own with no volume or less: it is no piece,
+    // and keeping the largest piece fills it in)
+    const parts = body.decompose(); let big = parts[0]; for (const p2 of parts) if (p2.volume() > big.volume()) big = p2; const solidParts = parts.filter((q) => q.volume() > 1e-3);
+    // (each sleeve's housing should be on the piece kept: a point in its wall, half way up its body, inside it)
+    const bm = fromManifold(big), inBig = (p) => insideMesh(bm.positions, bm.indices, p);
+    // (a housing may be carved by the teeth beside a narrow gap: it is there if any of its wall is — 12 ways round, every millimetre up)
+    const lost = sl.map((s, k) => { const ax = s.axis, r0 = Math.abs(ax[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], c1 = [ax[1] * r0[2] - ax[2] * r0[1], ax[2] * r0[0] - ax[0] * r0[2], ax[0] * r0[1] - ax[1] * r0[0]], l1 = Math.hypot(...c1) || 1, e1 = c1.map((x) => x / l1), e2 = [ax[1] * e1[2] - ax[2] * e1[1], ax[2] * e1[0] - ax[0] * e1[2], ax[0] * e1[1] - ax[1] * e1[0]], rw = (s.rim ?? 7) / 2 + wall / 2, B = s.body ?? 4.5;
+      for (let z = 0.5; z <= B - 0.25; z += 1) for (let m = 0; m < 12; m++) { const th = (m * Math.PI) / 6; if (inBig([0, 1, 2].map((i) => s.bottom[i] + z * ax[i] + rw * (Math.cos(th) * e1[i] + Math.sin(th) * e2[i])))) return -1; }
+      return k; }).filter((k) => k >= 0);
+    const sm = keep(big.simplify(1e-3)), mesh = N.stlReady(back(fromManifold(sm))), info = { volume: big.volume(), pieces: solidParts.length, loose: +solidParts.filter((q) => q !== big).reduce((v, q) => v + q.volume(), 0).toFixed(1), apart: solidParts.filter((q) => q !== big && q.volume() >= 3).length, lostSleeves: lost, windows: wins, droppedWindows: dropped, label: labelMade, labelOf, letters, connectors: nConn, joined }; free(...parts);
     return { mesh, info };
   } finally { free(...made); }
 }

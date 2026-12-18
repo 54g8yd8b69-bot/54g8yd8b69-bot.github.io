@@ -75,6 +75,11 @@ const { open, ok, OUT } = require('./lib.cjs');
   ok(r.line === 'TLX' && r.neck === 'SP' && Math.abs(r.ref) < 0.6 && r.sleeve.none && /Tissue Level/.test(r.blocked), 'LL6 as TLX SP: its bone where it was, no sleeve, the guide asks for Bone Level implants');
   await page.selectOption('#iLine', 'BLX'); await page.waitForTimeout(300);
   await page.click('#iViews [data-v=implant]'); await page.waitForTimeout(400);
+  // a virtual LR5 where the tooth is still there: put over the tooth (its biting surface at the tooth's), not on top of it; then taken away
+  r = await page.evaluate(() => { APP.crownAdd('45'); const c = APP.crownSel(), sc = APP.S.io.lower, e = sc.matrix.elements, P = sc.mesh.positions; let top = -Infinity;
+    for (let i = 0; i < P.length; i += 3) { const x = e[0] * P[i] + e[4] * P[i + 1] + e[8] * P[i + 2] + e[12], y = e[1] * P[i] + e[5] * P[i + 1] + e[9] * P[i + 2] + e[13], z = e[2] * P[i] + e[6] * P[i + 1] + e[10] * P[i + 2] + e[14]; if ((x - c.o[0]) ** 2 + (y - c.o[1]) ** 2 < 9) top = Math.max(top, z); }
+    const out = { over: c.over, crownTop: c.o[2] + c.h, top, status: (document.getElementById('status') || { textContent: '' }).textContent }; APP.S.crown.list = APP.S.crown.list.filter((x) => x.id !== c.id); APP.S.crown.sel = APP.S.crown.list.length ? APP.S.crown.list[0].id : null; APP.syncUI(); return out; });
+  ok(r.over && Math.abs(r.crownTop - r.top) < 1 && /still there/.test(r.status), `a virtual LR5 where LR5 is still there: put over it, its biting surface at the tooth’s (${r.crownTop.toFixed(1)} and ${r.top.toFixed(1)} mm), “${r.status.slice(0, 40)}…”`);
   // a virtual LL6: added, sized, and an implant put under it (it replaces the one tapped there)
   await page.selectOption('#cPos', '36'); await page.click('#cAdd'); await page.waitForTimeout(400);
   await setRange0('cMd', 10.4); await page.waitForTimeout(300);
