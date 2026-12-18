@@ -767,8 +767,52 @@ export function meshFileCheck(meshOrList) {
 /** A mesh made ready for a file: corners that are one point once written (float32) joined, the triangles that then have two
  *  corners at one point dropped (they have no area, and the triangles round them close up over them), unused vertices dropped. */
 export function stlReady(mesh) {
-  const w = weld(mesh.positions, mesh.indices); if (!w.dropped && w.positions.length === mesh.positions.length) return mesh;
-  return compact({ positions: w.positions, indices: w.indices });
+  const w = weld(mesh.positions, mesh.indices), m = !w.dropped && w.positions.length === mesh.positions.length ? mesh : compact({ positions: w.positions, indices: w.indices });
+  return flatTriangles(Float32Array.from(m.positions), m.indices, 1).length ? mendFlat(m) : m;
+}
+/** the triangles with no area once written (float32 corners), as stlCheck counts them; at most `max` */
+function flatTriangles(P, I, max = Infinity) {
+  const out = [];
+  for (let t = 0; t < I.length && out.length < max; t += 3) {
+    const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    if (Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) < 2e-12) out.push(t / 3);
+  }
+  return out;
+}
+/** Triangles with no area mended, one at a time: with an edge under 1 µm the edge is collapsed (its two corners made one);
+ *  else (a corner on the opposite edge) that long edge is flipped with the triangle across it. A closed surface stays closed. */
+function mendFlat(mesh) {
+  const P = Float32Array.from(mesh.positions); let I = Uint32Array.from(mesh.indices);
+  const len = (i, j) => Math.hypot(P[3 * j] - P[3 * i], P[3 * j + 1] - P[3 * i + 1], P[3 * j + 2] - P[3 * i + 2]);
+  const tidy = () => {   // triangles with two corners at one point dropped, then pairs of one triangle both ways round (a fin)
+    const keep = [], seen = new Map();
+    for (let t = 0; t < I.length; t += 3) { const a = I[t], b = I[t + 1], c = I[t + 2]; if (a === b || b === c || a === c) continue; keep.push(t); }
+    const drop = new Set();
+    for (const t of keep) { const k = [I[t], I[t + 1], I[t + 2]].sort((x, y) => x - y).join(); if (seen.has(k)) { drop.add(t); drop.add(seen.get(k)); seen.delete(k); } else seen.set(k, t); }
+    const J = new Uint32Array((keep.length - drop.size) * 3); let o = 0;
+    for (const t of keep) if (!drop.has(t)) { J[o++] = I[t]; J[o++] = I[t + 1]; J[o++] = I[t + 2]; }
+    I = J;
+  };
+  for (let round = 0; round < 64; round++) {
+    const bad = flatTriangles(P, I, 1); if (!bad.length) break;
+    const t = 3 * bad[0], v = [I[t], I[t + 1], I[t + 2]], e = [0, 1, 2].map((k) => len(v[k], v[(k + 1) % 3]));
+    const ks = e.indexOf(Math.min(...e)), kl = e.indexOf(Math.max(...e));
+    let flipped = false;
+    if (e[ks] >= 1e-3) {   // flip the long edge b→c with the triangle across it (c→b→d): (a,b,d) and (a,d,c)
+      const a = v[(kl + 2) % 3], b = v[kl], c = v[(kl + 1) % 3]; let g = -1, d = -1, has = false;
+      for (let h = 0; h < I.length; h++) {
+        const f = h - (h % 3), x = I[h], y = I[f + ((h % 3) + 1) % 3];
+        if (x === c && y === b && f !== t) { g = f; d = I[f + ((h % 3) + 2) % 3]; }
+      }
+      if (g >= 0) for (let h = 0; h < I.length && !has; h++) { const f = h - (h % 3), x = I[h], y = I[f + ((h % 3) + 1) % 3]; if ((x === a && y === d) || (x === d && y === a)) has = true; }
+      if (g >= 0 && !has && d !== a) { I[t] = a; I[t + 1] = b; I[t + 2] = d; I[g] = a; I[g + 1] = d; I[g + 2] = c; flipped = true; }
+    }
+    if (!flipped) {   // collapse the shortest edge: its far corner joins its near one
+      const keepV = v[ks], gone = v[(ks + 1) % 3]; for (let i = 0; i < I.length; i++) if (I[i] === gone) I[i] = keepV;
+    }
+    tidy();
+  }
+  return compact({ positions: P, indices: I });
 }
 
 // ───────────────────────────── reading and writing meshes ─────────────────────────────

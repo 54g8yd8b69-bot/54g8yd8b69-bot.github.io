@@ -18,7 +18,7 @@ Scan Card is one app made of four pages that share scan-card/src/core.js (and so
     scan-card/src/shell.html     Shells   (Shell Card)      ->  /scan-card/shell/
     scan-card/src/articulator.html  Articulator (Articulator Card) ->  /scan-card/articulator/
     scan-card/src/obturator.html    Obturator (Obturator Card)     ->  /scan-card/obturator/
-    scan-card/src/cbct.html         CBCT (CBCT Card; also reads dicom.js) ->  /scan-card/cbct/
+    scan-card/src/cbct.html         CBCT (CBCT Card; also reads dicom.js, and solid.js for the surgical guide) ->  /scan-card/cbct/
 
 The hub shows each tool in a frame; a tool page that finds the hub above it takes its scans from there (see "inside
 Scan Card" in core.js). Opened on its own address, each tool page is still the complete stand-alone app. The hub's
@@ -89,8 +89,8 @@ PAGES = [
      'Articulator Card, part of Scan Card: an average-value virtual articulator with excursions guided by the teeth, contacts and interferences, also with a splint or a wax-up in place. Runs on your own device.'),
     ('obturator.html', 'obturator/index.html', True, {'NOTILE': {'fonts': False, 'family': FONT, 'home': '../', 'homeTitle': 'Scan Card'}},
      'Obturator Card, part of Scan Card: a palatal plate with a hollow bulb for a maxillectomy defect, or a surgical obturator, designed on a scan. Runs on your own device.'),
-    ('cbct.html', 'cbct/index.html', False, {'NOTILE': {'fonts': False, 'family': FONT, 'home': '../', 'homeTitle': 'Scan Card'}},
-     'CBCT Card, part of Scan Card: open a CBCT in the browser (slices, 3D, a panoramic with cross-sections, measurements) and make a printable donor-tooth replica. Nothing leaves your device.'),
+    ('cbct.html', 'cbct/index.html', True, {'NOTILE': {'fonts': False, 'family': FONT, 'home': '../', 'homeTitle': 'Scan Card'}},
+     'CBCT Card, part of Scan Card: open a CBCT in the browser (slices, 3D, a panoramic with cross-sections, measurements), plan Straumann implants with sleeves and a surgical guide, and make a printable donor-tooth replica. Nothing leaves your device.'),
 ]
 wasm_js = 'window.MANIFOLD_WASM_B64="' + base64.b64encode((deps / 'node_modules/manifold-3d/manifold.wasm').read_bytes()).decode() + '";\n'
 

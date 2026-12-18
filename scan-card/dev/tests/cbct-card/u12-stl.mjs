@@ -1,7 +1,8 @@
 // u12-stl.mjs — the STL files the CBCT tool writes, read back and checked as a printer's software reads them (shared/core.js
 //   stlCheck, meshFileCheck, stlReady, isoMesh) (node):
 //   stlCheck finds what it should on made-up meshes — a closed box; one with a triangle taken out (open edges), one turned over
-//   (winding), one with two corners at one point, one with three corners in a line (no area), and a file cut short;
+//   (winding), one with two corners at one point, one with three corners in a line (no area), and a file cut short; stlReady
+//   mends triangles with no area in a closed surface (a corner on an edge: the edge is turned over; a hair-short edge: collapsed);
 //   isoMesh on a field that is exactly at the level on whole rows of samples (an integer field and an integer level) gives a
 //   closed file with no repeated corners and no triangles without area;
 //   the demo CBCT's 3D surface at 440 and at the bone level, on the coarse (0.8 mm) and the standard (0.5 mm) grid, as the
@@ -22,6 +23,16 @@ const box = () => ({ positions: new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 
   m.positions = P; m.indices = Uint32Array.from([...m.indices, 0, 2, 8]); const c = N.meshFileCheck(m); ok(!c.closed && c.repeated === 1, `a triangle with two corners at one point: found (${c.repeated}), and the file is not called closed`);
   const r = N.stlReady(m); ok(r.indices.length === m.indices.length - 3 && r.positions.length === 24, 'stlReady joins the two points and drops that triangle'); }
 { const m = { positions: new Float32Array([0, 0, 0, 1, 0, 0, 2, 0, 0]), indices: new Uint32Array([0, 1, 2]) }; const c = N.stlCheck(N.stlBinary(m)); ok(c.zeroArea === 1 && !c.closed, 'three corners in a line: a triangle without area'); }
+// a closed tetrahedron with a corner (E) on the edge BC and a triangle E,B,C with no area: stlReady flips BC
+{ const A = [0, 0, 0], B = [10, 0, 0], C = [0, 10, 0], Dp = [0, 0, 10], E = [5, 5, 0];
+  const m = { positions: new Float32Array([...A, ...B, ...C, ...Dp, ...E]), indices: new Uint32Array([0, 1, 4, 0, 4, 2, 4, 1, 2, 2, 1, 3, 0, 3, 1, 0, 2, 3]) };
+  const c0 = N.meshFileCheck(m), r = N.stlReady(m), c = N.meshFileCheck(r);
+  ok(c0.zeroArea === 1 && !c0.open && c.closed && Math.abs(N.meshVolume(r) - N.meshVolume(m)) < 1e-6, `a corner on an edge, its flat triangle closing the surface: stlReady turns the edge over, closed (${say(c)})`); }
+// … and one with a corner (E) on the edge AD a hair from A (two triangles with no area once written): AE is collapsed
+{ const A = [0, 0, 0], B = [10, 0, 0], C = [0, 10, 0], Dp = [0, 0, 10], E = [0, 0, 1e-13];
+  const m = { positions: new Float32Array([...A, ...B, ...C, ...Dp, ...E]), indices: new Uint32Array([0, 2, 1, 0, 1, 4, 4, 1, 3, 0, 4, 2, 4, 3, 2, 1, 2, 3]) };
+  const c0 = N.meshFileCheck(m), r = N.stlReady(m), c = N.meshFileCheck(r);
+  ok(c0.zeroArea === 2 && !c0.open && c.closed && r.indices.length === 12, `two corners a hair apart: the short edge collapsed, a closed tetrahedron left (${say(c)})`); }
 { const b = N.stlBinary(box()), c = N.stlCheck(b.slice(0, b.byteLength - 50)); ok(!c.sizeOk && !c.closed, 'a file shorter than its triangle count: found'); }
 { const m = box(), P = new Float32Array(m.positions.length + 3); P.set(m.positions); m.positions = P; const c = N.meshFileCheck(m); ok(c.unused === 1 && c.closed, 'a point no triangle uses: counted (the file itself is still closed)'); }
 

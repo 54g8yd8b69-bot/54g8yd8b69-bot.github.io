@@ -173,6 +173,66 @@ export function fieldSolid(top, bottom, o = {}) {
   return any ? { positions: Float32Array.from(P), indices: Uint32Array.from(F), colors: null } : null;
 }
 
+// ───────────────────────────── surgical guides ─────────────────────────────
+/** a closed cylinder from a to b (patient mm), radius r, as MeshData */
+function rod(a, b, r, sides = 48) {
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...u), t = u.map((x) => x / L), ref = Math.abs(t[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  let e1 = [t[1] * ref[2] - t[2] * ref[1], t[2] * ref[0] - t[0] * ref[2], t[0] * ref[1] - t[1] * ref[0]]; const l1 = Math.hypot(...e1); e1 = e1.map((x) => x / l1); const e2 = [t[1] * e1[2] - t[2] * e1[1], t[2] * e1[0] - t[0] * e1[2], t[0] * e1[1] - t[1] * e1[0]];
+  const P = new Float32Array((2 * sides + 2) * 3), I = [];
+  for (let e = 0; e < 2; e++) { const c = e ? b : a; for (let k = 0; k < sides; k++) { const th = (2 * Math.PI * k) / sides, q = 3 * (e * sides + k); for (let i = 0; i < 3; i++) P[q + i] = c[i] + r * (Math.cos(th) * e1[i] + Math.sin(th) * e2[i]); } }
+  const ca = 2 * sides, cb = ca + 1; P.set(a, 3 * ca); P.set(b, 3 * cb);
+  for (let k = 0; k < sides; k++) { const k1 = (k + 1) % sides, A = k, B = k1, C = sides + k1, D = sides + k; I.push(A, B, C, A, C, D, ca, B, A, cb, D, C); }
+  return { positions: P, indices: Uint32Array.from(I), colors: null };
+}
+/**
+ * surgicalGuide(o) → { mesh, info } — a tooth-supported guide for guided implant surgery, made on a lined-up intraoral scan.
+ * The guide is the scan seen from the way it goes on (o.up: +1 from above, for a lower arch; −1 from below, for an upper one):
+ * undercuts are filled, its fitting surface stands o.gap off the scan and it is o.thick thick, reaching o.cover mm down the
+ * teeth from the highest point within 3 mm (so on to the gum over a gap). On each sleeve: a housing (the sleeve's rim + o.wall),
+ * the sleeve's seat, a channel for the drill below it and room above it for the drill handle (o.handle across). Nothing is let
+ * into the teeth or the gum. Windows (Ø 3 mm) go through it over the highest point near each o.windows [x, y], to see it seated.
+ *   o.scan     MeshData in the planning frame (patient mm)      o.keep(x, y)  where the guide may reach (default: everywhere)
+ *   o.box      { min: [x, y], max: [x, y] }: the part of the scan worked on (default: all of it)
+ *   o.sleeves  [{ bottom: [x, y, z], axis: unit, from the sleeve's bottom towards its top, height (5), body (4.5: below the rim),
+ *                rim (7), hole (5.8: the seat's width), drill (5: the channel's width) }]
+ *   o.thick 2.5   o.gap 0.1   o.cover 4   o.wall 1.5   o.handle 9   o.cell 0.25
+ * → info { volume, pieces (closed pieces before the largest was kept), windows (made), droppedWindows }
+ */
+export function surgicalGuide(o) {
+  const w = need(), up = o.up < 0 ? -1 : 1, cell = o.cell || 0.25, thick = o.thick ?? 2.5, gap = o.gap ?? 0.1, cover = o.cover ?? 4, wall = o.wall ?? 1.5, handle = o.handle ?? 9;
+  const F = up < 0 ? new THREE.Matrix4().makeScale(1, 1, -1) : null, frame = (m) => (F ? N.transformMesh(m, F) : m);   // (z mirrored for an upper arch: the guide always goes on from +z here)
+  const scan = frame(o.scan), sb = N.meshBounds(scan), bx = o.box ? { min: [o.box.min[0], o.box.min[1], sb.min[2]], max: [o.box.max[0], o.box.max[1], sb.max[2]] } : sb;
+  const hf0 = N.rasterHeightfield(scan, { cell, mode: 'max', pad: thick + gap + 3, bounds: bx }), hf = N.morphField(hf0, cell, { op: 'dilate', shape: 'flat' });   // (each node the highest the scan comes within a cell of it: the scan between the nodes stays out of the guide)
+  const inner = N.morphField(hf, gap, { op: 'dilate', shape: 'sphere' }), outer = N.morphField(hf, gap + thick, { op: 'dilate', shape: 'sphere' }), ref = N.morphField(hf, 3, { op: 'dilate', shape: 'flat' });
+  const { nx, ny, x0, y0 } = hf, n = nx * ny, bot = new Float32Array(n), mask = new Uint8Array(n); let zLo = Infinity;
+  for (let k = 0; k < n; k++) { const i = k % nx, j = (k - i) / nx, fl = ref.z[k] - cover, b = Math.max(inner.z[k], fl); bot[k] = b; if (Number.isFinite(hf.z[k]) && hf.z[k] < zLo) zLo = hf.z[k];
+    mask[k] = Number.isFinite(hf0.z[k]) && Number.isFinite(outer.z[k]) && Number.isFinite(b) && (!o.keep || o.keep(x0 + i * cell, y0 + j * cell)) ? 1 : 0; }   // (only over the scan: nothing hangs past its edge, over what was not scanned)
+  const shell = fieldSolid(outer, { ...hf, z: bot }, { mask, min: 0.4 }); if (!shell) throw new Error('There is no part of the scan for the guide to sit on there.');
+  const under = fieldSolid(inner, zLo - 30, { min: 0.01 });
+  const made = []; const keep = (m) => { made.push(m); return m; };
+  try {
+    let body = keep(toManifold(frame(shell)));
+    const cuts = [], U = (o.sleeves || []).length ? keep(toManifold(frame(under))) : null;
+    for (const s of o.sleeves || []) {   // (each housing stops where it meets the teeth and the gum, with the gap: the arch under the guide is taken out of it)
+      const at = (d) => [0, 1, 2].map((i) => s.bottom[i] + d * s.axis[i]), H = s.height ?? 5, B = s.body ?? 4.5, rim = s.rim ?? 7;
+      const house = keep(toManifold(rod(at(-14), at(B), rim / 2 + wall))), fitted = keep(house.subtract(U)), joined = keep(body.add(fitted)); body = joined;
+      cuts.push(rod(at(-0.05), at(H + 1), (s.hole ?? 5.8) / 2), rod(at(-30), at(0.1), (s.drill ?? 5) / 2), rod(at(B), at(B + 30), handle / 2));
+    }
+    // the windows: over the highest point of the scan within 2.5 mm of each, kept clear of the housings
+    let wins = 0, dropped = 0;
+    for (const [x, y] of o.windows || []) {
+      let best = -Infinity, bxy = null; const r = Math.ceil(2.5 / cell), ic = Math.round((x - x0) / cell), jc = Math.round((y - y0) / cell);
+      for (let j = Math.max(0, jc - r); j <= Math.min(ny - 1, jc + r); j++) for (let i = Math.max(0, ic - r); i <= Math.min(nx - 1, ic + r); i++) { if ((i - ic) ** 2 + (j - jc) ** 2 > r * r) continue; const z = hf.z[j * nx + i]; if (z > best && mask[j * nx + i]) { best = z; bxy = [x0 + i * cell, y0 + j * cell]; } }
+      if (!bxy || (o.sleeves || []).some((s) => Math.hypot(s.bottom[0] - bxy[0], s.bottom[1] - bxy[1]) < (s.rim ?? 7) / 2 + wall + 2.5)) { dropped++; continue; }
+      const zz = [sb.min[2] - 20, sb.max[2] + 20], A = [bxy[0], bxy[1], zz[0]], Bp = [bxy[0], bxy[1], zz[1]]; cuts.push(F ? N.transformMesh(rod(A, Bp, 1.5, 32), F) : rod(A, Bp, 1.5, 32)); wins++;
+    }
+    for (const c of cuts) { const m = keep(toManifold(c)), cut = keep(body.subtract(m)); body = cut; }
+    const parts = body.decompose(); let big = parts[0]; for (const q of parts) if (q.volume() > big.volume()) big = q;
+    const sm = keep(big.simplify(1e-3)), mesh = N.stlReady(fromManifold(sm)), info = { volume: big.volume(), pieces: parts.length, windows: wins, droppedWindows: dropped }; free(...parts);
+    return { mesh, info };
+  } finally { free(...made); }
+}
+
 // ───────────────────────────── hollowing ─────────────────────────────
 function edt1d(f, n, d, v, z) {
   let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;

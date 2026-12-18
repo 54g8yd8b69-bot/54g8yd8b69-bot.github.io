@@ -810,6 +810,7 @@ export function phantomTeeth(o = {}) {
       // an orthonormal frame about the tilted axis
       const ud = u[0] * w[0] + u[1] * w[1] + u[2] * w[2], u2 = [u[0] - ud * w[0], u[1] - ud * w[1], u[2] - ud * w[2]], ul = Math.hypot(...u2), uu = u2.map((c) => c / ul), vv = cross(w, uu);
       const t = { name, side, s: mid + side * sc, base: [at.p[0], at.p[1], PHANTOM.crest], u: uu, v: vv, w, md, bl, root, crown, two: !!two };
+      if (o.missing && o.missing.includes(name)) return;            // (a tooth that is missing: its space is left, healed over)
       if (o.twin && o.twin.includes(name) && !two) t.twin = true;
       if (o.ribbon && o.ribbon.includes(name) && !two) t.ribbon = true;
       if (o.clinical) t.clin = clinicalShape(t, d, uu[0] * at.t[0] + uu[1] * at.t[1] > 0 ? side : -side);   // (the arch line runs right to left: distal is along it on the left side, against it on the right)
@@ -868,13 +869,14 @@ function vnoise(x, y, z) {
  * spongy bone with a texture of trabeculae and marrow, the scanner's blur and its smooth noise, air clipped at −1000.
  * blur, blurZ, noise override the measured values.
  * { idc: true }: the jaw is 30 mm deep instead of 17 and holds the two inferior dental canals (phantomCanals): truth.idc.
+ * { missing: [FDI, …] }: those teeth are left out, their space healed over: the bone and the gum run on across it (an implant site).
  * { clinical: true, ribbon: [FDI, …] }: those single-rooted teeth have a ribbon-shaped canal: a band about 1.6 by 0.4 mm across the
  *   root from cheek to tongue for its first two thirds, round towards the apex.
  * { clinical: true, twin: [FDI, …] }: those single-rooted teeth have two canals side by side, towards the cheek and the tongue,
  *   about a millimetre apart, that join two thirds of the way down (as a lower incisor often has them).
  */
 export function makePhantom(o = {}) {
-  const clin = !!o.clinical, h = o.voxel || (clin ? 0.25 : 0.3), sub = o.sub || 3, L = archLine(), teeth = phantomTeeth({ clinical: clin, twin: clin ? o.twin : null, ribbon: clin ? o.ribbon : null }), V = o.idc ? { ...(clin ? CLINICAL : PHANTOM), boneBottom: IDC_PHANTOM.boneBottom } : (clin ? CLINICAL : PHANTOM);
+  const clin = !!o.clinical, h = o.voxel || (clin ? 0.25 : 0.3), sub = o.sub || 3, L = archLine(), teeth = phantomTeeth({ clinical: clin, twin: clin ? o.twin : null, ribbon: clin ? o.ribbon : null, missing: o.missing }), V = o.idc ? { ...(clin ? CLINICAL : PHANTOM), boneBottom: IDC_PHANTOM.boneBottom } : (clin ? CLINICAL : PHANTOM);
   const lo = [-36.2, -40.4, o.idc ? IDC_PHANTOM.boneBottom - 3.6 : -20.6], hi = [36.2, 21.4, 12.4], nx = Math.round((hi[0] - lo[0]) / h) + 1, ny = Math.round((hi[1] - lo[1]) / h) + 1, nz = Math.round((hi[2] - lo[2]) / h) + 1;
   const data = clin ? new Float32Array(nx * ny * nz) : new Int16Array(nx * ny * nz);
   // distance to the arch line in the axial plane, on a fine map (the bone and the soft tissue depend only on it and on z)
@@ -3064,7 +3066,7 @@ export function meshCut(mesh, e, p0, nn) {
  * o.h: the grid (0.3 mm).
  */
 export function phantomScanField(o = {}) {
-  const clin = !!o.clinical, V = clin ? CLINICAL : PHANTOM, h = o.h || 0.3, L = archLine(), teeth = phantomTeeth({ clinical: clin }), lo = [-36, -40, o.bottom ?? -5], hi = [36, 21, 12.6];
+  const clin = !!o.clinical, V = clin ? CLINICAL : PHANTOM, h = o.h || 0.3, L = archLine(), teeth = phantomTeeth({ clinical: clin, missing: o.missing }), lo = [-36, -40, o.bottom ?? -5], hi = [36, 21, 12.6];
   const n = [0, 1, 2].map((a) => Math.round((hi[a] - lo[a]) / h) + 1), F = new Float32Array(n[0] * n[1] * n[2]), sl = n[0] * n[1], P = L.pts, zc = (V.crest + V.boneBottom) / 2, zh = (V.crest - V.boneBottom) / 2;
   const softD = (d, z) => { const qx = d - (V.boneHalf + 1.2), qy = Math.abs(z - (zc - 0.2)) - (zh - 1.2), px = qx > 0 ? qx : 0, py = qy > 0 ? qy : 0; return Math.sqrt(px * px + py * py) + Math.min(Math.max(qx, qy), 0) - 3.2; };   // (as makePhantom's soft tissue)
   for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) { const x = lo[0] + i * h, y = lo[1] + j * h; let best = Infinity; for (let q = 0; q < P.length; q += 2) { const dd = (P[q][0] - x) ** 2 + (P[q][1] - y) ** 2; if (dd < best) best = dd; } const d = Math.sqrt(best); for (let k = 0; k < n[2]; k++) F[i + n[0] * j + sl * k] = softD(d, lo[2] + k * h); }
@@ -3561,3 +3563,190 @@ export function toothFromMask(vol, cube, mask, o = {}) {
     for (let a = 0; a < 3; a++) top[a] = nT ? top[a] / nT : c[a]; }
   return { lab, box, count, volume: count * sx * sy * sz, lo, hi, touch: 0, near: 0, T, dI, ref, seedOk: true, axis: ax, centre: c, crown, length: tmax - tmin, ends: [tmin, tmax], top, vol, levels, model: true };
 }
+
+// ───────────────────────────── implant planning ─────────────────────────────
+// Straumann implants placed in the CBCT, planned as coDiagnostiX plans them. Each is a solid of revolution about its axis, from
+// its shoulder (the top of the implant: the platform of a Bone Level implant, the top of the polished neck of a Tissue Level one)
+// to its apex. The sizes are the catalogue's (ImplantRef's Straumann catalogue). The outline is drawn from the published
+// diameter and length in the shape of each line — parallel, tapered towards the apex, or tapered all along — close to the real
+// implant, not the manufacturer's CAD. Positions are patient millimetres (LPS), as everywhere in this file.
+// An implant as kept: { id, fdi, line, d, L, platform, neck ('S' | 'SP' | ''), P: shoulder centre, a: unit axis shoulder → apex, H }.
+const L6_18 = [6, 8, 10, 12, 14, 16, 18], L6_16 = [6, 8, 10, 12, 14, 16], L6_14 = [6, 8, 10, 12, 14], L6_12 = [6, 8, 10, 12], L8_14 = [8, 10, 12, 14], L8_18 = [8, 10, 12, 14, 16, 18], L4_14 = [4, 6, 8, 10, 12, 14];
+export const IMPLANT_LINES = [
+  { id: 'BLX', name: 'BLX', level: 'bone', body: 'tapered', sizes: [
+    { d: 3.5, platform: 'RB', L: L8_18 }, { d: 3.75, platform: 'RB', L: L6_18 }, { d: 4.0, platform: 'RB', L: L6_18 }, { d: 4.5, platform: 'RB', L: L6_18 },
+    { d: 5.0, platform: 'WB', L: L6_18 }, { d: 5.5, platform: 'WB', L: L6_16 }, { d: 6.5, platform: 'WB', L: L6_16 }] },
+  { id: 'BLT', name: 'Bone Level Tapered', level: 'bone', body: 'apical', sizes: [
+    { d: 2.9, platform: 'SC', L: [10, 12, 14] }, { d: 3.3, platform: 'NC', L: L8_18 }, { d: 4.1, platform: 'RC', L: L8_18 }, { d: 4.8, platform: 'RC', L: L8_18 }] },
+  { id: 'BL', name: 'Bone Level', level: 'bone', body: 'parallel', sizes: [
+    { d: 3.3, platform: 'NC', L: L8_14 }, { d: 4.1, platform: 'RC', L: L8_14 }, { d: 4.8, platform: 'RC', L: L8_14 }] },
+  { id: 'TLX', name: 'TLX', level: 'tissue', body: 'tapered', sizes: [
+    { d: 3.75, platform: 'NT', shoulder: 3.5, necks: ['S', 'SP'], L: L6_18 }, { d: 4.5, platform: 'NT', shoulder: 3.5, necks: ['S', 'SP'], L: L6_18 },
+    { d: 3.75, platform: 'RT', shoulder: 4.8, necks: ['S', 'SP'], L: L6_18 }, { d: 4.5, platform: 'RT', shoulder: 4.8, necks: ['S', 'SP'], L: L6_18 },
+    { d: 5.5, platform: 'WT', shoulder: 6.5, necks: ['S', 'SP'], L: L6_12 }, { d: 6.5, platform: 'WT', shoulder: 6.5, necks: ['S', 'SP'], L: L6_12 }] },
+  { id: 'TL', name: 'Tissue Level', level: 'tissue', body: 'parallel', sizes: [
+    { d: 3.3, platform: 'RN', shoulder: 4.8, necks: ['S'], L: [8, 10, 12, 14, 16] }, { d: 4.1, platform: 'RN', shoulder: 4.8, necks: ['S'], L: L6_16 }, { d: 4.8, platform: 'RN', shoulder: 4.8, necks: ['S'], L: L6_14 }, { d: 4.8, platform: 'WN', shoulder: 6.5, necks: ['S'], L: L6_12 },
+    { d: 3.3, platform: 'NNC', shoulder: 3.5, necks: ['SP'], L: L8_14 }, { d: 3.3, platform: 'RN', shoulder: 4.8, necks: ['SP'], L: L8_14 }, { d: 4.1, platform: 'RN', shoulder: 4.8, necks: ['SP'], L: L4_14 }, { d: 4.8, platform: 'RN', shoulder: 4.8, necks: ['SP'], L: L4_14 }, { d: 4.8, platform: 'WN', shoulder: 6.5, necks: ['SP'], L: [4, 6, 8, 10, 12] }] },
+];
+/** the height of a Tissue Level implant's polished neck: Standard and Standard Plus */
+export const NECKS = { S: 2.8, SP: 1.8 };
+/** a line's sizes that come with a neck ('' for Bone Level) */
+export const implantSizes = (lineId, neck = '') => { const ln = IMPLANT_LINES.find((l) => l.id === lineId); return ln ? ln.sizes.filter((z) => (ln.level === 'bone' ? !neck : (z.necks || []).includes(neck))) : []; };
+/** an implant's size from the library: { line, size } — or null when there is no such implant */
+export function implantSize(imp) {
+  const ln = IMPLANT_LINES.find((l) => l.id === imp.line); if (!ln) return null;
+  const z = implantSizes(ln.id, ln.level === 'bone' ? '' : imp.neck).find((s) => Math.abs(s.d - imp.d) < 1e-6 && s.platform === imp.platform && s.L.includes(imp.L));
+  return z ? { line: ln, size: z } : null;
+}
+/** an implant's name as written in notes: "BLX Ø4.0 × 10 mm RB", "TLX SP Ø4.5 × 10 mm RT" */
+export function implantName(imp) {
+  const k = implantSize(imp), d = Math.abs(imp.d * 10 - Math.round(imp.d * 10)) < 1e-6 ? imp.d.toFixed(1) : String(+imp.d.toFixed(2)); return `${imp.line}${k && k.line.level === 'tissue' ? ' ' + imp.neck : ''} Ø${d} × ${imp.L} mm ${imp.platform}`;
+}
+const nrm3 = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const crs3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dt3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/**
+ * the outline of an implant along its axis, as [t, r] from the middle of its shoulder (t = 0, r = 0) to its apex (t = its length,
+ * r = 0): t mm down the axis, r mm from it. A Tissue Level implant's neck runs from its shoulder's width to its body's.
+ * The body: Bone Level parallel; BLT parallel to just over half way, then narrowing to ¾ of its width; BLX and TLX narrowing
+ * from 2½ mm below the top (or a quarter of the way) to a little over half their width; each with a rounded apex 1 mm high.
+ */
+export function implantProfile(sp) {
+  const r = sp.d / 2, n = sp.neckH || 0, L = sp.L, out = [[0, 0]];
+  if (n > 0) out.push([0, (sp.shoulder || sp.d) / 2], [n, r]); else out.push([0, r]);
+  const cap = Math.min(1, L * 0.12), tip = sp.body === 'parallel' ? r : sp.body === 'apical' ? 0.75 * r : 0.55 * r;
+  if (sp.body === 'apical') out.push([n + 0.55 * L, r]); else if (sp.body === 'tapered') out.push([n + Math.min(0.25 * L, 2.5), r]);
+  out.push([n + L - cap, tip]);
+  for (let i = 1; i <= 6; i++) { const th = (i / 6) * Math.PI / 2; out.push([n + L - cap + cap * Math.sin(th), i === 6 ? 0 : tip * Math.cos(th)]); }
+  return out;
+}
+/** the distance from (t, ρ) to an outline (mm): negative inside */
+function profileDistance(prof, t, rho) {
+  let best = Infinity;
+  for (let i = 0; i + 1 < prof.length; i++) { const [t0, r0] = prof[i], [t1, r1] = prof[i + 1], ut = t1 - t0, ur = r1 - r0, l2 = ut * ut + ur * ur; const u = l2 > 0 ? Math.max(0, Math.min(1, ((t - t0) * ut + (rho - r0) * ur) / l2)) : 0, dd = Math.hypot(t - t0 - u * ut, rho - r0 - u * ur); if (dd < best) best = dd; }
+  const total = prof[prof.length - 1][0]; return t >= 0 && t <= total && rho < profileRadius(prof, t) ? -best : best;
+}
+/** the outline's radius at t (the widest where it steps out at the top) */
+function profileRadius(prof, t) {
+  let r = 0; for (let i = 0; i + 1 < prof.length; i++) { const [t0, r0] = prof[i], [t1, r1] = prof[i + 1]; if (t < t0 - 1e-9 || t > t1 + 1e-9) continue; r = Math.max(r, t1 - t0 > 1e-9 ? r0 + (r1 - r0) * (t - t0) / (t1 - t0) : Math.max(r0, r1)); }
+  return r;
+}
+/**
+ * implantModel(imp) → everything worked out from a kept implant, or { error }: { imp, line, size, level ('bone'|'tissue'),
+ * neckH, total (shoulder to apex), prof, P, a, e1, e2 (square to a and each other), apex, ref (where the bone should start: the
+ * shoulder of a Bone Level implant, the foot of a Tissue Level one's neck), rAt(t), dist(q) (signed: negative inside), at(t, r, θ) }
+ */
+export function implantModel(imp) {
+  const k = implantSize(imp); if (!k) return { error: `There is no ${imp.line} implant Ø${imp.d} × ${imp.L} mm ${imp.platform}${imp.neck ? ' ' + imp.neck : ''} in the library.` };
+  const P = imp.P.slice(), a = nrm3(imp.a), r0 = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], e1 = nrm3(crs3(a, r0)), e2 = crs3(a, e1);
+  const neckH = k.line.level === 'tissue' ? NECKS[imp.neck] || 0 : 0, sp = { d: imp.d, L: imp.L, neckH, shoulder: k.size.shoulder, body: k.line.body }, prof = implantProfile(sp), total = prof[prof.length - 1][0];
+  const at = (t, r = 0, th = 0) => [0, 1, 2].map((i) => P[i] + t * a[i] + r * (Math.cos(th) * e1[i] + Math.sin(th) * e2[i]));
+  const dist = (q) => { const d = [q[0] - P[0], q[1] - P[1], q[2] - P[2]], t = dt3(d, a), rho = Math.hypot(d[0] - t * a[0], d[1] - t * a[1], d[2] - t * a[2]); return profileDistance(prof, t, rho); };
+  return { imp, line: k.line, size: k.size, level: k.line.level, neckH, total, prof, P, a, e1, e2, apex: at(total), ref: at(neckH), rAt: (t) => profileRadius(prof, t), dist, at };
+}
+/** an implant as a closed surface (patient mm), to draw and to cut the slices with */
+export function implantMesh(M, sides = 32) {
+  const ring = M.prof.slice(1, -1), n = ring.length, pos = new Float32Array((n * sides + 2) * 3), idx = []; let q = 0;
+  for (const [t, r] of ring) for (let k = 0; k < sides; k++) { const p = M.at(t, r, (2 * Math.PI * k) / sides); pos[q++] = p[0]; pos[q++] = p[1]; pos[q++] = p[2]; }
+  const top = n * sides, tip = top + 1; pos.set(M.P, 3 * top); pos.set(M.apex, 3 * tip);
+  for (let k = 0; k < sides; k++) { const k1 = (k + 1) % sides; idx.push(top, k1, k); }
+  for (let i = 0; i + 1 < n; i++) for (let k = 0; k < sides; k++) { const k1 = (k + 1) % sides, A = i * sides + k, B = i * sides + k1, C = (i + 1) * sides + k1, D = (i + 1) * sides + k; idx.push(A, B, C, A, C, D); }
+  for (let k = 0; k < sides; k++) { const k1 = (k + 1) % sides; idx.push((n - 1) * sides + k, (n - 1) * sides + k1, tip); }
+  return { positions: pos, indices: Uint32Array.from(idx) };
+}
+/** points over an implant's surface, about `step` mm apart down it and `around` round it */
+export function implantSurfacePoints(M, step = 0.3, around = 24) {
+  const out = [], P = M.prof;
+  for (let i = 0; i + 1 < P.length; i++) { const [t0, r0] = P[i], [t1, r1] = P[i + 1], m = Math.max(1, Math.ceil(Math.hypot(t1 - t0, r1 - r0) / step)); for (let j = i ? 1 : 0; j <= m; j++) { const t = t0 + (t1 - t0) * j / m, r = r0 + (r1 - r0) * j / m; if (r < 1e-6) { out.push(M.at(t)); continue; } for (let k = 0; k < around; k++) out.push(M.at(t, r, (2 * Math.PI * k) / around)); } }
+  return out;
+}
+/** how near an implant comes to a tube along a line of points (the ID canal): { d (mm, surface to the tube's wall; < 0: they
+ *  overlap), at (the line's point), from (the implant's nearest surface point, roughly) } */
+export function implantToLine(M, points, radius) {
+  let best = { d: Infinity, at: null, from: null }; const reach = M.total + 25;
+  for (let i = 0; i + 1 < points.length; i++) { const A = points[i], B = points[i + 1], l = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]), m = Math.max(1, Math.ceil(l / 0.25));
+    if (Math.hypot(A[0] - M.P[0], A[1] - M.P[1], A[2] - M.P[2]) > reach + l) continue;
+    for (let j = 0; j <= m; j++) { const q = [0, 1, 2].map((c) => A[c] + (B[c] - A[c]) * j / m), d = M.dist(q) - radius; if (d < best.d) best = { d, at: q }; } }
+  if (best.at) { const d = [0, 1, 2].map((c) => best.at[c] - M.P[c]), t = N3.clamp(dt3(d, M.a), 0, M.total), rad = [0, 1, 2].map((c) => d[c] - t * M.a[c]), rl = Math.hypot(...rad); best.from = rl > 1e-6 ? M.at(t, M.rAt(t), Math.atan2(dt3(rad, M.e2), dt3(rad, M.e1))) : M.at(t); }
+  return best;
+}
+const N3 = { clamp: (v, a, b) => (v < a ? a : v > b ? b : v) };
+/** the gap between two implants' surfaces (mm; < 0: they overlap) → { d, p (on A), q (on B) } */
+export function implantGap(A, B) {
+  let best = { d: Infinity, p: null, q: null };
+  for (const q of implantSurfacePoints(B, 0.3, 24)) { const d = A.dist(q); if (d < best.d) best = { d, p: null, q }; }
+  for (const p of implantSurfacePoints(A, 0.3, 24)) { const d = B.dist(p); if (d < best.d) best = { d, p, q: null }; }
+  return best;
+}
+/** walk out from `from` along unit `dir`, `step` mm at a time, up to `reach`: how far until `test` holds for at least `run` mm
+ *  (null if it never does). The first sample is at `step`/2. */
+function walkUntil(vol, from, dir, test, reach, run = 0.3, step = 0.1) {
+  let start = -1;
+  for (let s = step / 2; s <= reach; s += step) { const v = sampleAt(vol, from[0] + s * dir[0], from[1] + s * dir[1], from[2] + s * dir[2]); if (test(v)) { if (start < 0) start = s; if (s - start >= run - 1e-9) return Math.max(0, start - step / 2); } else start = -1; }
+  return null;
+}
+/**
+ * the bone round an implant, from the scan's grey values (bone: at or over T): at each level (mm below where its bone should
+ * start, M.ref), how thick the bone is outside its surface towards the cheek (buccal, along `buccal` made square to its axis)
+ * and the tongue or palate (lingual) — 0 where the implant would lie outside the bone there.
+ * o: { T, buccal: [x, y, z], levels (default ½, 1, 1½, 2 mm, then every mm to 1 mm short of the apex), reach (10 mm) }
+ * → { levels: [{ lv, buccal, lingual }], top: { buccal, lingual } (the least over the top 2 mm), exposed: [{ side, lv }],
+ *     crest (mm the bone runs above M.ref along the axis; negative: the bone starts that far below it), beyond (bone past the apex,
+ *     mm, and what comes after it: 'air' | 'soft' | null when it runs on past `reach`) }
+ */
+export function implantBone(vol, M, o = {}) {
+  const T = o.T, reach = o.reach || 10, b = o.buccal || [0, -1, 0], bd = dt3(b, M.a), bb = nrm3([b[0] - bd * M.a[0], b[1] - bd * M.a[1], b[2] - bd * M.a[2]]), lb = bb.map((x) => -x);
+  const L = M.total - M.neckH, levels = o.levels || [0.5, 1, 1.5, 2, ...Array.from({ length: Math.max(0, Math.floor(L - 1) - 2) }, (_, i) => i + 3)].filter((x) => x <= L - 1 + 1e-9);
+  const out = { levels: [], top: { buccal: Infinity, lingual: Infinity }, exposed: [] }, below = (v) => v < T;
+  for (const lv of levels) {
+    const t = M.neckH + lv, r = M.rAt(t), c = M.at(t), row = { lv };
+    for (const [side, dir] of [['buccal', bb], ['lingual', lb]]) { const from = [0, 1, 2].map((i) => c[i] + (r + 0.02) * dir[i]), d = walkUntil(vol, from, dir, below, reach); row[side] = d == null ? reach : d;
+      if (row[side] < 0.05) out.exposed.push({ side, lv }); if (lv <= 2 + 1e-9) out.top[side] = Math.min(out.top[side], row[side]); }
+    out.levels.push(row);
+  }
+  // where the crest is along the axis, from where the bone should start
+  const R = M.ref, up = M.a.map((x) => -x);
+  if (sampleAt(vol, ...R) >= T) { const d = walkUntil(vol, R, up, below, 12); out.crest = d == null ? 12 : d; }
+  else { const d = walkUntil(vol, R, M.a, (v) => v >= T, 12); out.crest = d == null ? -12 : -d; }
+  // past the apex
+  const beyond = walkUntil(vol, M.apex, M.a, below, reach, 0.5);
+  if (beyond == null) out.beyond = { d: reach, then: null };
+  else { const p = [0, 1, 2].map((i) => M.apex[i] + (beyond + 0.8) * M.a[i]), v = sampleAt(vol, ...p); out.beyond = { d: beyond, then: v < (o.air ?? -500) ? 'air' : 'soft' }; }
+  return out;
+}
+/**
+ * bright structures beside an implant, along the arch (mesiodistal; `md` made square to its axis) and up to 30° either side of it:
+ * the roots of the neighbouring teeth as the grey values show them (at or over T), from `from` mm below M.ref to 1 mm short of the
+ * apex, out to `reach` mm from its surface → { plus: { d, at } | null, minus: … } along +md and −md.
+ * Cortical bone can read as bright as dentine on a CBCT: a guide, to be checked in the slices.
+ */
+export function implantRoots(vol, M, o = {}) {
+  const T = o.T, reach = o.reach || 6, md = o.md || [1, 0, 0], d0 = dt3(md, M.a), m = nrm3([md[0] - d0 * M.a[0], md[1] - d0 * M.a[1], md[2] - d0 * M.a[2]]), w = crs3(M.a, m), out = { plus: null, minus: null };
+  const L = M.total - M.neckH;
+  for (let lv = o.from ?? 1.5; lv <= L - 1 + 1e-9; lv += 1) {
+    const t = M.neckH + lv, r = M.rAt(t), c = M.at(t);
+    for (const sg of [1, -1]) for (const deg of [-30, -15, 0, 15, 30]) { const th = (deg * Math.PI) / 180, dir = [0, 1, 2].map((i) => sg * (Math.cos(th) * m[i]) + Math.sin(th) * w[i]), from = [0, 1, 2].map((i) => c[i] + (r + 0.02) * dir[i]), d = walkUntil(vol, from, dir, (v) => v >= T, reach, 0.4);
+      if (d == null) continue; const key = sg > 0 ? 'plus' : 'minus'; if (!out[key] || d < out[key].d) out[key] = { d, at: [0, 1, 2].map((i) => from[i] + d * dir[i]), lv }; }
+  }
+  return out;
+}
+// ── guided surgery: Straumann's Ø 5 mm T-sleeve, its three heights and the drills ──
+/** Straumann's Ø 5 mm T-sleeve (034.053V4): inside 5 mm; body 5.7 mm (6.3 mm at its widest); rim 7.0 mm; 5 mm tall (4.5 mm below the rim) */
+export const T_SLEEVE = { d: 5, dMin: 5.7, dMax: 6.3, rim: 7.0, height: 5, body: 4.5 };
+/** Straumann's guided drills: their guided lengths (short, medium, long) */
+export const GUIDED_DRILLS = [16, 20, 24];
+/**
+ * the guided protocol for a Bone Level implant L mm long with the sleeve at H (2, 4 or 6 mm above its shoulder): the drill whose
+ * guided length is the depth from the drill handle's cylinder (+1 or +3 mm on the sleeve) to the implant's apex —
+ * L + H + the sleeve's 5 mm + the cylinder — as Straumann's sleeve-position / implant-length matrix gives it.
+ * → { ok, drill ('short'|'medium'|'long'), length, handle (1 | 3), notes: [strings] }
+ */
+export function guidedProtocol(L, H) {
+  const base = L + H + T_SLEEVE.height, notes = []; let hit = null;
+  for (const c of [1, 3]) { const i = GUIDED_DRILLS.indexOf(base + c); if (i >= 0) hit = { drill: ['short', 'medium', 'long'][i], length: base + c, handle: c }; }
+  if (L >= 18) notes.push('An 18 mm implant cannot be placed guided (Straumann).');
+  if (H === 2 && L <= 8) notes.push('Straumann advises against 6 and 8 mm implants at H2.');
+  if (!hit && L < 18) notes.push(`No drill reaches ${L} mm with the sleeve at H${H}: ${base + 1} or ${base + 3} mm would be needed (drills are 16, 20 and 24 mm).`);
+  return hit && L < 18 ? { ok: true, ...hit, notes } : { ok: false, notes };
+}
+/** where the T-sleeve of an implant sits: its bottom H mm above the shoulder along the axis, its top 5 mm above that → { bottom, top, up } */
+export function sleeveOf(M, H) { const up = M.a.map((x) => -x); return { bottom: M.at(-H), top: M.at(-H - T_SLEEVE.height), up }; }
