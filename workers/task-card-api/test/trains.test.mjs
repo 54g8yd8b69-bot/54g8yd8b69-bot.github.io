@@ -44,7 +44,7 @@ await t('board serves only the two fixed routes and sends the key as x-apikey', 
   let seen;
   const ok = await board({ RDM_KEY: 'k' }, 'back', async (u, o) => { seen = { u, o }; return new Response(JSON.stringify(RAW)); });
   assert.equal(ok.status, 200); assert.equal(ok.body.dir, 'back');
-  assert.match(seen.u, /GetDepBoardWithDetails\/GLQ\?numRows=8&filterCrs=HYM&filterType=to/);
+  assert.match(seen.u, /GetDepBoardWithDetails\/GLQ\?numRows=10&filterCrs=HYM&filterType=to/);
   assert.equal(seen.o.headers['x-apikey'], 'k');
   assert.ok(!JSON.stringify(ok.body).includes('"k"'), 'the key never comes back');
 });

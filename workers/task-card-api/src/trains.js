@@ -39,7 +39,7 @@ export async function board(env, dir, fetchImpl = fetch) {
   if (!env.RDM_KEY) return { status: 503, body: { error: 'No National Rail key yet (Worker secret RDM_KEY)' } };
   const [from, to] = ROUTES[dir];
   let r;
-  try { r = await fetchImpl(BASE + from + '?numRows=8&filterCrs=' + to + '&filterType=to&timeWindow=120', { headers: { 'x-apikey': env.RDM_KEY } }); }
+  try { r = await fetchImpl(BASE + from + '?numRows=10&filterCrs=' + to + '&filterType=to&timeWindow=120', { headers: { 'x-apikey': env.RDM_KEY } }); }
   catch (e) { return { status: 502, body: { error: 'Could not reach National Rail' } }; }
   if (r.status === 401 || r.status === 403) return { status: 502, body: { error: 'National Rail refused the key' } };
   if (!r.ok) return { status: 502, body: { error: 'National Rail HTTP ' + r.status } };
