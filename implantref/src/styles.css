@@ -1618,3 +1618,6 @@ html.no-scan [data-scan-start] {
 .pic-links .btn { text-decoration: none; }
 .pic-block .footnote { margin-top: 8px; }
 .pic-block.none { background: transparent; }
+
+/* a value from a catalogue or brochure: shown, never confirmable */
+.pill.brochure { margin-left: 6px; vertical-align: middle; }

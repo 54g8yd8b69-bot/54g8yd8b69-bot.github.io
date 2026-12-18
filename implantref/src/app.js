@@ -5,7 +5,7 @@
  */
 (() => {
   "use strict";
-  const APP_VERSION = "4.2.0"; // internal: backups and the service-worker cache; not shown in the app
+  const APP_VERSION = "4.2.1"; // internal: backups and the service-worker cache; not shown in the app
   const ROOT = document.querySelector(".app");
   if (!ROOT || ROOT.dataset.ready) return;
   ROOT.dataset.ready = "1";
@@ -748,7 +748,7 @@ ${recent.length ? `<div class="panel"><div class="panel-head"><h2>Recently viewe
     const hasTorque = torque.all.length > 0;
     const statesSystem = /^compatible with\b/i.test(x.sizeText || ""); // the registrant's own wording, never ours
     const supDisagree = C.pendingDisagreements(torque);
-    const claimRow = (g, cls) => `<div class="claim torque ${cls}"><div class="claim-head"><div><div class="torque-val">${torqueHtml(g.claim)}</div><b>${esc(g.claim.application)}</b>${g.claim.instrument ? `<div class="secondary">Instrument: ${esc(g.claim.instrument)}</div>` : ""}</div>${standingChip(g)}</div>${crossCheckHtml(g.claim)}${claimSourceHtml(g)}${bindingNote(g.claim)}${g.claim.conflictGroup ? '<div class="secondary"><b>Part of a declared conflict:</b> the manufacturer\'s documents give a different value for this elsewhere. Both are shown; neither is preferred.</div>' : ""}${claimActions(g)}</div>`;
+    const claimRow = (g, cls) => `<div class="claim torque ${cls}"><div class="claim-head"><div><div class="torque-val">${torqueHtml(g.claim)}</div><b>${esc(g.claim.application)}</b>${brochurePill(g.source?.sourceType)}${g.claim.instrument ? `<div class="secondary">Instrument: ${esc(g.claim.instrument)}</div>` : ""}</div>${standingChip(g)}</div>${crossCheckHtml(g.claim, g.source?.sourceType)}${claimSourceHtml(g)}${bindingNote(g.claim)}${g.claim.conflictGroup ? '<div class="secondary"><b>Part of a declared conflict:</b> the manufacturer\'s documents give a different value for this elsewhere. Both are shown; neither is preferred.</div>' : ""}${claimActions(g)}</div>`;
     const torqueBlock = !hasTorque
       ? ""
       : `<div class="section evidence-block sup-torque"><div class="panel-head"><h3>Torque documentation</h3>${torque.verified.length ? '<span class="pill ok">Verified value recorded</span>' : '<span class="pill neutral">Awaiting clinician review</span>'}</div>
@@ -810,11 +810,14 @@ ${(x.otherDescriptions || []).length ? `<div class="muted-box"><b>Other FDA reco
     contradicted: ["Contradicted", "danger"],
   };
   /** Automated cross-check label. Never a verification: only a named clinician verifies. */
-  const crossCheckHtml = (c) => {
+  /** A catalogue or brochure can state a value but never confirm it (core: non-authoritative source type). */
+  const isBrochure = (st) => st === "manufacturer-catalogue";
+  const brochurePill = (st) => (isBrochure(st) ? `<span class="pill flag brochure">Catalogue or brochure — not an IFU</span>` : "");
+  const crossCheckHtml = (c, st = "") => {
     const x = c.crossCheck;
     if (!x || c.verificationStatus === "verified") return "";
     if (x.status === "agreed")
-      return `<div class="xcheck ok"><span class="pill xc">Cross-checked against IFU · automated</span> <span class="secondary">An independent re-reading of ${esc(x.independentPage || "the cited page")} found the same instruction (${esc(x.checkedAt)}). <b>Not clinician-verified</b>: confirm against the IFU before use.${x.note ? `<br><b>Note:</b> ${esc(x.note)}` : ""}</span></div>`;
+      return `<div class="xcheck ok"><span class="pill xc">${isBrochure(st) ? "Cross-checked against the cited brochure" : "Cross-checked against IFU"} · automated</span> <span class="secondary">An independent re-reading of ${esc(x.independentPage || "the cited page")} found the same instruction (${esc(x.checkedAt)}). <b>Not clinician-verified</b>: confirm against the IFU before use.${x.note ? `<br><b>Note:</b> ${esc(x.note)}` : ""}</span></div>`;
     return `<div class="warning xcheck"><b>Automated cross-check disagreed.</b> ${esc(x.note || "An independent re-reading of the document did not find this instruction as stated.")} Do not use this value until it is checked against the IFU.</div>`;
   };
   const xcRank = (c) => (c.crossCheck?.status === "disagreed" ? 0 : c.crossCheck?.status === "agreed" ? 1 : 2);
@@ -844,7 +847,7 @@ ${(x.otherDescriptions || []).length ? `<div class="muted-box"><b>Other FDA reco
     const printed = c.refPrintedInDocument ? `REF ${ref} is printed in the cited document (${esc(c.refPrintedInDocument)}). ` : "";
     const b = c.bindingCheck;
     if (b?.status === "printed")
-      return `<div class="secondary binding ok"><b>REF ${ref} is printed in the cited document</b> with this instruction (${esc(String(c.refPrintedInDocument || c.pageOrSection))}). FDA listing: “${esc(b.description)}”.</div>`;
+      return `<div class="secondary binding ok"><b>REF ${ref} is printed in the cited document</b> with this instruction (${esc(String(c.refPrintedInDocument || c.pageOrSection))}).${b.description ? ` FDA listing: “${esc(b.description)}”.` : ""}</div>`;
     if (b?.status === "described")
       return `<div class="secondary binding sib"><b>Bound by the manufacturer's FDA description:</b> REF ${ref} is registered as “${esc(b.description)}”, the product this statement names. REF ${ref} itself is not printed in the cited document. Confirm the document covers this exact part.</div>`;
     if (b?.status === "sibling")
@@ -891,7 +894,7 @@ ${
 <div class="sub">For this catalogue context (${esc(r.implantSystem)} · ${esc(r.platform)}): ${statusChip(ctxComp)}</div>
 ${
   comp.claims.length
-    ? comp.claims.slice().sort((a, b) => xcRank(a.claim) - xcRank(b.claim)).map((g) => `<div class="claim"><div class="claim-head"><b>${g.claim.assertion === "contraindicated" ? "Contraindicated" : "Compatible"} ${targetText(g.claim)}</b>${standingChip(g)}</div>${g.claim.caution ? `<div class="warning"><b>Manufacturer restriction:</b> ${esc(g.claim.caution)}</div>` : ""}${crossCheckHtml(g.claim)}${claimSourceHtml(g)}${g.claim.excerpt ? `<div class="excerpt">“${esc(g.claim.excerpt)}”</div>` : ""}${bindingNote(g.claim)}${claimActions(g)}</div>`).join("")
+    ? comp.claims.slice().sort((a, b) => xcRank(a.claim) - xcRank(b.claim)).map((g) => `<div class="claim"><div class="claim-head"><b>${g.claim.assertion === "contraindicated" ? "Contraindicated" : "Compatible"} ${targetText(g.claim)}</b>${standingChip(g)}</div>${g.claim.caution ? `<div class="warning"><b>Manufacturer restriction:</b> ${esc(g.claim.caution)}</div>` : ""}${crossCheckHtml(g.claim, g.source?.sourceType)}${claimSourceHtml(g)}${g.claim.excerpt ? `<div class="excerpt">“${esc(g.claim.excerpt)}”</div>` : ""}${bindingNote(g.claim)}${claimActions(g)}</div>`).join("")
     : `<div class="empty small"><b>Not established.</b> No product-specific manufacturer source is linked to REF ${esc(r.articleNumber)}. The catalogue platform label is not evidence of compatibility.</div>`
 }
 </div>
@@ -907,8 +910,8 @@ ${
 }
 ${
   awaiting.length
-    ? `<div class="awaiting">${disagree.length ? `<div class="warning"><b>Sources disagree</b> for: ${disagree.map(esc).join("; ")}. Check the IFU for this exact REF; verify only the instruction that matches it and mark the other “Doesn't match IFU”.</div>` : ""}<div class="awaiting-head"><b>Sourced from the manufacturer IFU — awaiting clinician review</b><span class="secondary">Not yet confirmed by a clinician. Values marked “cross-checked” were found again by an independent automated re-reading of the document; it catches extraction errors but is not a clinical check. Open the cited page before relying on any value here.</span></div>${awaiting
-        .map((g) => `<div class="claim torque pending-val"><div class="claim-head"><div><div class="torque-val">${torqueHtml(g.claim)}</div><b>${esc(g.claim.application)}</b>${g.claim.instrument ? `<div class="secondary">Instrument: ${esc(g.claim.instrument)}</div>` : ""}</div>${standingChip(g)}</div>${crossCheckHtml(g.claim)}${claimSourceHtml(g)}${bindingNote(g.claim)}${g.claim.conflictGroup ? '<div class="secondary"><b>Part of a declared conflict:</b> the same source gives a different instruction elsewhere.</div>' : ""}${g.claim.origin === "local" ? '<div class="secondary">Your own entry.</div>' : ""}${claimActions(g)}</div>`)
+    ? `<div class="awaiting">${disagree.length ? `<div class="warning"><b>Sources disagree</b> for: ${disagree.map(esc).join("; ")}. Check the IFU for this exact REF; verify only the instruction that matches it and mark the other “Doesn't match IFU”.</div>` : ""}<div class="awaiting-head"><b>Sourced from ${awaiting.every((g) => isBrochure(g.source?.sourceType)) ? "a manufacturer catalogue or brochure" : awaiting.some((g) => isBrochure(g.source?.sourceType)) ? "the manufacturer IFU and other manufacturer documents" : "the manufacturer IFU"} — awaiting clinician review</b><span class="secondary">Not yet confirmed by a clinician. Values marked “cross-checked” were found again by an independent automated re-reading of the document; it catches extraction errors but is not a clinical check. Open the cited page before relying on any value here.</span></div>${awaiting
+        .map((g) => `<div class="claim torque pending-val"><div class="claim-head"><div><div class="torque-val">${torqueHtml(g.claim)}</div><b>${esc(g.claim.application)}</b>${brochurePill(g.source?.sourceType)}${g.claim.instrument ? `<div class="secondary">Instrument: ${esc(g.claim.instrument)}</div>` : ""}</div>${standingChip(g)}</div>${crossCheckHtml(g.claim, g.source?.sourceType)}${claimSourceHtml(g)}${bindingNote(g.claim)}${g.claim.conflictGroup ? '<div class="secondary"><b>Part of a declared conflict:</b> the same source gives a different instruction elsewhere.</div>' : ""}${g.claim.origin === "local" ? '<div class="secondary">Your own entry.</div>' : ""}${claimActions(g)}</div>`)
         .join("")}</div>`
     : ""
 }
