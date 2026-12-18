@@ -2216,7 +2216,7 @@ function impSleeve(im) {
   const c = impModel(im), M = c.M; if (M.error) return null; if (M.level !== 'bone') return { none: true };
   const jaw = impJaw(im), sc = S.io[jaw] && S.io[jaw].matrix ? S.io[jaw] : null, key = [c.key, im.H, sc ? `${sc.ver}|${sc.matrix.elements.map((x) => x.toFixed(5)).join(',')}` : '-'].join('|');
   if (c.sleeve && c.sleeve.key === key) return c.sleeve;
-  const opts = [2, 4, 6].map((H) => ({ H, proto: D.guidedProtocol(im.L, H), clear: sc ? sleeveClear(M, H, sc) : null }));
+  const opts = [2, 4, 6].map((H) => ({ H, proto: D.guidedProtocol(im.L, H, im.d), clear: sc ? sleeveClear(M, H, sc) : null }));
   const auto = opts.find((o) => o.proto.ok && (o.clear == null || o.clear >= 0)) || opts.find((o) => o.proto.ok) || null, pick = im.H === 'auto' ? auto : opts.find((o) => o.H === im.H) || null;
   c.sleeve = { key, opts, scan: !!sc, auto: auto ? auto.H : null, H: pick ? pick.H : null, proto: pick ? pick.proto : { ok: false, notes: [...new Set(opts.flatMap((o) => o.proto.notes))] }, clear: pick ? pick.clear : null, mesh: null };
   if (pick) { const s = D.sleeveOf(M, pick.H), T5 = D.T_SLEEVE, top = s.top, rimLo = [0, 1, 2].map((i) => top[i] - 0.5 * s.up[i]); c.sleeve.mesh = N.mergeMeshes([D.tubeMesh([s.bottom, rimLo], T5.dMax / 2, { sides: 32 }), D.tubeMesh([rimLo, top], T5.rim / 2, { sides: 32 })]); c.sleeve.at = s; }

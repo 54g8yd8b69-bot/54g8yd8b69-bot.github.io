@@ -3894,8 +3894,11 @@ export const GUIDED_DRILLS = [16, 20, 24];
  * L + H + the sleeve's 5 mm + the cylinder — as Straumann's sleeve-position / implant-length matrix gives it.
  * → { ok, drill ('short'|'medium'|'long'), length, handle (1 | 3), notes: [strings] }
  */
-export function guidedProtocol(L, H) {
+export function guidedProtocol(L, H, d) {
   const base = L + H + T_SLEEVE.height, notes = []; let hit = null;
+  // Straumann's Ø 5 mm T-sleeve takes implants Ø 3.3–4.8 mm (Guided Surgery System Instruments, 702526); its widest guided drill is Ø 4.2 mm
+  if (d > 4.8) notes.push(`A Ø ${d} mm implant is wider than the Ø 5 mm T-sleeve takes (Straumann: Ø 3.3–4.8 mm): it cannot be placed through the sleeve, and drills over Ø 4.2 mm are not guided.`);
+  else if (d > 0 && d < 3.3) notes.push(`Straumann lists Ø 3.3–4.8 mm implants for the Ø 5 mm T-sleeve: check the guided instruments for a Ø ${d} mm one.`);
   for (const c of [1, 3]) { const i = GUIDED_DRILLS.indexOf(base + c); if (i >= 0) hit = { drill: ['short', 'medium', 'long'][i], length: base + c, handle: c }; }
   if (L >= 18) notes.push('An 18 mm implant cannot be placed guided (Straumann).');
   if (H === 2 && L <= 8) notes.push('Straumann advises against 6 and 8 mm implants at H2.');

@@ -52,6 +52,7 @@ const BL = D.implantModel({ line: 'BL', d: 4.1, L: 10, platform: 'RC', P: [5, -3
 { let all = true; const want = { 6: ['short+3', 'short+1', 'medium+3'], 8: ['short+1', 'medium+3', 'medium+1'], 10: ['medium+3', 'medium+1', 'long+3'], 12: ['medium+1', 'long+3', 'long+1'], 14: ['long+3', 'long+1', '—'], 16: ['long+1', '—', '—'], 18: ['—', '—', '—'] };
   for (const L of Object.keys(want)) [2, 4, 6].forEach((H, i) => { const p = D.guidedProtocol(+L, H), got = p.ok ? `${p.drill}+${p.handle}` : '—'; if (got !== want[L][i] || (p.ok && +L + H + 5 + p.handle !== p.length)) { all = false; console.log('    ', L, H, got); } });
   ok(all, 'every length at H2, H4 and H6: the drill and handle whose sum is the depth (none for 14 mm at H6, 16 mm at H4 and H6, or 18 mm)');
+  ok(D.guidedProtocol(10, 4, 5.5).notes.some((t) => /wider than the Ø 5 mm T-sleeve takes/.test(t)) && D.guidedProtocol(10, 4, 2.9).notes.some((t) => /Ø 3\.3–4\.8 mm/.test(t)) && !D.guidedProtocol(10, 4, 4.1).notes.length, 'Straumann’s Ø 5 mm T-sleeve takes Ø 3.3–4.8 mm implants: a wider or narrower one says so');
   ok(D.guidedProtocol(8, 2).notes.some((t) => /H2/.test(t)) && D.guidedProtocol(18, 2).notes.some((t) => /18 mm/.test(t)), 'the notes: 6 and 8 mm not advised at H2; 18 mm cannot be placed guided');
   const s = D.sleeveOf(BL, 4); ok(near(s.bottom[2], 2 + 4, 1e-9) && near(s.top[2], 2 + 9, 1e-9), 'the sleeve at H4: its bottom 4 mm above the shoulder, its top 5 mm above that'); }
 
