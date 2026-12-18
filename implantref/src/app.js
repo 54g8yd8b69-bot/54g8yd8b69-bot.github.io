@@ -5,7 +5,7 @@
  */
 (() => {
   "use strict";
-  const APP_VERSION = "4.1.0";
+  const APP_VERSION = "4.2.0"; // internal: backups and the service-worker cache; not shown in the app
   const ROOT = document.querySelector(".app");
   if (!ROOT || ROOT.dataset.ready) return;
   ROOT.dataset.ready = "1";
@@ -1780,7 +1780,6 @@ ${queueHtml}
   window.addEventListener("hashchange", route);
 
   /* =================================================================== boot */
-  $("#appVersion").textContent = APP_VERSION;
   $("#footCounts").textContent = `${fmtN(records.length)} workbook records · ${fmtN(supItems.length)} FDA-listed parts.`;
   for (const id of ["brandNav", "brandMenu"])
     $("#" + id).innerHTML = BRANDS.map((b) => `<button class="nav brand-nav" data-brand-go="${b.id}"${id === "brandMenu" ? ' role="menuitem"' : ""}><span class="ico" aria-hidden="true">◆</span>${esc(b.label)}<span class="nav-count">${fmtN(wbCount[b.manufacturer] + fdaCount[b.manufacturer])}</span></button>`).join("");
