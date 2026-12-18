@@ -27,9 +27,9 @@ async function backupOldDevice(){
 async function backupSave(pg){const dl=pg.waitForEvent('download');await pg.click('#saveBtn');const d=await dl;await pg.waitForSelector('#saveMsg.ok');return {name:d.suggestedFilename(),path:await d.path()}}
 async function backupRestore(pg,file,pass){await pg.setInputFiles('#fileIn',file);await pg.waitForSelector('#restBox:not([hidden])');if(pass!==undefined)await pg.fill('#rp',pass)}
 run({name:'Landing page',fn:async()=>{
-  await test('shows all seventeen apps and a sign-out link',async()=>{const pg=await page('/');
-    const hrefs=await pg.$$eval('a.app',a=>a.map(x=>x.getAttribute('href')));for(const h of ['/notile/','/dictate/','/snip-card/','/notile/chart/','/letter-card/','/trauma-card/','/set-app/','/chrome-card/','/ortho-card/','/scan-card/','/dentmat/','/dentalaudit/','/smile-card/','/visual-consent/','/story-card/','/implantref/','/guide-card/'])expect(hrefs.includes(h),'missing '+h);
-    expect(hrefs.length===17&&!hrefs.includes('/wax-card/')&&!hrefs.includes('/tray-card/'),'Wax Card and Tray Card are opened from inside Scan Card now, not from tiles of their own');
+  await test('shows all eighteen apps and a sign-out link',async()=>{const pg=await page('/');
+    const hrefs=await pg.$$eval('a.app',a=>a.map(x=>x.getAttribute('href')));for(const h of ['/notile/','/dictate/','/snip-card/','/notile/chart/','/letter-card/','/trauma-card/','/hypodontia-card/','/set-app/','/chrome-card/','/ortho-card/','/scan-card/','/dentmat/','/dentalaudit/','/smile-card/','/visual-consent/','/story-card/','/implantref/','/guide-card/'])expect(hrefs.includes(h),'missing '+h);
+    expect(hrefs.length===18&&!hrefs.includes('/wax-card/')&&!hrefs.includes('/tray-card/'),'Wax Card and Tray Card are opened from inside Scan Card now, not from tiles of their own');
     expect(await pg.locator('a[href="/cdn-cgi/access/logout"]').count(),'sign-out link missing');await noErrors(pg)});
   await test('manifest is valid and icons exist',async()=>{const pg=await page('/');
     const m=await (await pg.request.get(BASE+'/manifest.webmanifest')).json();expect(m.start_url==='/'&&m.icons.length>=2,'bad manifest');
@@ -628,6 +628,37 @@ run({name:'Landing page',fn:async()=>{
   await test('DentalAudit: a #/create?template= link starts an audit from that template',async()=>{const pg=await page('/dentalaudit/#/create?template=bpe');
     await pg.waitForFunction(()=>document.querySelector('input[data-bind="title"]'),null,{timeout:15000});await pg.waitForTimeout(300);
     expect(await pg.inputValue('input[data-bind="title"]')==='BPE recording at new patient examination','template not applied');await noErrors(pg)});
+  await test('Hypodontia Card: chart, grading, IOTN wording and the note',async()=>{const pg=await page('/hypodontia-card/');
+    expect((await pg.request.get(BASE+'/hypodontia-card/manifest.webmanifest')).ok(),'Hypodontia Card manifest missing');
+    await pg.click('[data-act=tool][data-v=primary]');await pg.click('[data-c=UR6]');expect(/Only incisors, canines and premolars/.test(await pg.textContent('#toast')),'a primary molar in a molar place should be refused');
+    await pg.click('[data-act=tool][data-v=absent]');for(const c of ['UR2','UL2','UL8'])await pg.click(`[data-c=${c}]`);
+    let n=await pg.inputValue('#out');expect(/Developmentally absent \(third molars excluded\): UR2, UL2 — 2 in all, mild hypodontia\./.test(n)&&/Third molars absent: UL8/.test(n)&&/IOTN: 4h/.test(n),'note: '+n);
+    for(const c of ['LR5','LR4'])await pg.click(`[data-c=${c}]`);await pg.click('[data-act=tool][data-v=primary]');await pg.click('[data-c=LL5]');
+    n=await pg.inputValue('#out');expect(/5 in all, moderate hypodontia/.test(n)&&/IOTN: 5h/.test(n)&&/LLE \(LL5 absent\)/.test(n),'5h with two absent in LR: '+n);
+    await pg.click('[data-act=tool][data-v=infra]');await pg.click('[data-c=LL5]');expect(/LLE \(LL5 absent, infraoccluded\)/.test(await pg.inputValue('#out')),'infraoccluded');
+    await pg.click('section[aria-label=UR2] [data-k="site.UR2.plan"][data-v="Implant-retained crown"]');
+    expect(/usually placed once growth has finished/.test(await pg.textContent('section[aria-label=UR2]')),'implant timing flag when growth is not complete');
+    await pg.click('[data-k=growth][data-v=complete]');expect(!/usually placed once growth/.test(await pg.textContent('section[aria-label=UR2]')),'no flag once growth is complete');
+    await pg.fill('[data-man="UR2.now"]','5.2');await pg.fill('[data-man="UR2.target"]','6.5');await pg.dispatchEvent('[data-man="UR2.target"]','change');
+    expect(/1\.3 mm short of the target width/.test(await pg.textContent('section[aria-label=UR2]')),'space short flag');
+    n=await pg.inputValue('#out');expect(/UR2: space 5\.2 mm, target 6\.5 mm — short by 1\.3 mm/.test(n)&&/Definitive: UR2: implant-retained crown/.test(n),'typed space and sequence: '+n);
+    await pg.reload();await pg.waitForTimeout(400);expect(/UR2: space 5\.2 mm/.test(await pg.inputValue('#out')),'kept in the tab across a reload');
+    await pg.click('[data-act=reset]');await pg.click('[data-act=reset]');expect(!/Developmentally/.test(await pg.inputValue('#out')),'New patient clears');
+    await pg.click('[data-act=example]');expect(/HYPODONTIA MDT ASSESSMENT/.test(await pg.inputValue('#out'))&&/Sequence:/.test(await pg.inputValue('#out')),'example');
+    const boxes=await pg.$$eval('input,textarea',a=>a.map(x=>x.type||x.tagName).filter(t=>!['number','textarea'].includes(t)));expect(!boxes.length,'free-text boxes: '+boxes);await noErrors(pg)});
+  await test('Hypodontia Card: chart to the 3D space analysis and figures back',async()=>{const pg=await page('/hypodontia-card/');
+    await pg.click('[data-act=tool][data-v=absent]');await pg.click('[data-c=UR2]');await pg.click('[data-act=tool][data-v=small]');await pg.click('[data-c=UL2]');await pg.waitForTimeout(400);
+    await pg.click('#spaceLink');await pg.waitForFunction(()=>window.APP&&APP.HYPO,null,{timeout:60000});
+    await pg.evaluate(()=>APP.shell.goto('load'));await pg.click('[data-ss=demo][data-i="0"]');await pg.waitForFunction(()=>APP.scans.upper&&APP.scans.lower&&!document.querySelector('#busy.show'),null,{timeout:120000});
+    await pg.evaluate(()=>APP.shell.goto('widths'));await pg.click('#wFind');await pg.waitForFunction(()=>!document.querySelector('#busy.show')&&APP.state.teeth[11],null,{timeout:120000});
+    await pg.waitForFunction(()=>!document.querySelector('#wChart').disabled,null,{timeout:5000});await pg.click('#wChart');
+    expect(await pg.evaluate(()=>APP.state.teeth[12].st==='m'&&APP.state.teeth[22].sm),'planner chart applied on the 3D page');
+    await pg.evaluate(()=>APP.shell.goto('hypo'));await pg.waitForTimeout(300);
+    const sites=await pg.evaluate(()=>APP.calc.hypo.map(r=>r.kind+':'+r.teeth.join()));expect(sites.join()==='space:12,small:22','sites: '+sites);
+    await Promise.all([pg.waitForNavigation(),pg.click('#hSend')]);await pg.waitForFunction(()=>window.HC&&HC.S.space,null,{timeout:10000});
+    const t=await pg.textContent('table.sp');expect(/UR2/.test(t)&&/UL2 small/.test(t),'figures table: '+t);
+    const n=await pg.inputValue('#out');expect(/Space \(3D space analysis on intraoral scans, contact level\):/.test(n)&&/- UR2 \(UR3–UR1\): space [\d.]+ mm, target [\d.]+ mm/.test(n)&&/Records: .*3D space analysis/.test(n),'note: '+n);
+    expect(/Space [\d.]+ mm, target [\d.]+ mm/.test(await pg.textContent('section[aria-label=UR2]')),'site card shows the scan figures');await noErrors(pg)});
   await test('Trauma Card opens under the site CSP and builds a note, splint plan and IADT review schedule',async()=>{const pg=await page('/trauma-card/');
     expect((await pg.request.get(BASE+'/trauma-card/manifest.webmanifest')).ok(),'Trauma Card manifest missing');
     await pg.click('[data-act=example]');const n=await pg.inputValue('#out');

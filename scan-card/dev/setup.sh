@@ -12,6 +12,7 @@ cp "$SRC/articulator.html" "$W/articulator-card/index.html"; cp "$SRC/obturator.
 for t in model analysis splint compare prep survey shell articulator obturator cbct; do ln -sfn "../$t-card/index.html" "$W/scan-card/$t.html"; done      # the hub's default addresses, served from the tool folders
 for d in tray-card wax-card fonts icons; do ln -sfn "$SITE/$d" "$W/$d"; done                          # the site's pages for the Trays and Wax-up tabs
 ln -sfn "$SITE/scan-card/cbct/toothseg" "$W/cbct-card/toothseg"                                   # the CBCT tab's tooth-model pack (engine, weights, built worker), beside the page as on the site
+mkdir -p "$W/hypo-space"; node -e "const fs=require('fs');fs.writeFileSync('$W/hypo-space/index.html',fs.readFileSync('$SRC/analysis.html','utf8').replace('<script type=\"importmap\">','<script>window.ANALYSIS={\"profile\":\"hypodontia\",\"planner\":\"#planner\"}</script>\n<script type=\"importmap\">').replace('<title>Analysis Card — model analysis</title>','<title>Hypodontia Card — 3D space analysis</title>'))"   # Hypodontia Card's 3D page (tests/hypodontia)
 cp "$HERE/pw.cjs" "$W/dev/"; cp -r "$HERE/tests" "$HERE/coretest" "$HERE/stlview" "$W/dev/"
 cd "$W"
 [ -f package.json ] || npm init -y >/dev/null

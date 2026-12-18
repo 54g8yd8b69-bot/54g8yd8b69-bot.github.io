@@ -18,9 +18,9 @@ const L = require('./lib.cjs');
   // 2. guided clicking details
   await page.evaluate(() => APP.shell.goto('widths')); await page.waitForTimeout(150);
   const prompt = () => page.evaluate(() => document.querySelector('#wPrompt b').textContent);
-  ok((await prompt()) === '16 — distal contact', 'first prompt: ' + (await prompt()));
-  await L.clickWorld(page, by[16].distalPick); ok((await prompt()) === '16 — mesial contact', 'after one click: ' + (await prompt()));
-  await page.click('#wUndo'); ok((await prompt()) === '16 — distal contact' && !(await page.evaluate(() => APP.state.teeth[16] && APP.state.teeth[16].d)), 'Undo takes the click back: ' + (await prompt()));
+  ok((await prompt()) === 'UR6 — distal contact', 'first prompt: ' + (await prompt()));
+  await L.clickWorld(page, by[16].distalPick); ok((await prompt()) === 'UR6 — mesial contact', 'after one click: ' + (await prompt()));
+  await page.click('#wUndo'); ok((await prompt()) === 'UR6 — distal contact' && !(await page.evaluate(() => APP.state.teeth[16] && APP.state.teeth[16].d)), 'Undo takes the click back: ' + (await prompt()));
   await page.click('#wNot [data-v=palmer]'); ok((await prompt()) === 'UR6 — distal contact', 'Palmer: ' + (await prompt()) + ' | chart cell: ' + (await page.evaluate(() => document.querySelector('#chart [data-f="16"] b').textContent)));
   await page.click('#wNot [data-v=fdi]');
   await page.check('#w7'); ok((await prompt()) === '17 — distal contact', 'with second molars: ' + (await prompt())); await page.uncheck('#w7');
