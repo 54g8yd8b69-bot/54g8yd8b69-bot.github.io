@@ -22,13 +22,26 @@ const near = (a, b, t) => Math.abs(a - b) <= t;
 
 // ── shape and distances ──
 const BL = D.implantModel({ line: 'BL', d: 4.1, L: 10, platform: 'RC', P: [5, -3, 2], a: [0, 0, -1] });
-{ const m = D.implantMesh(BL, 64), c = N.meshFileCheck(m), cap = 1, rv = 2.05, V = Math.PI * rv * rv * (10 - cap) + Math.PI * rv * rv * cap * 2 / 3;   // (a half-ellipsoid apex 1 mm high)
-  ok(c.closed && near(N.meshVolume(m), V, V * 0.01), `a Bone Level Ø4.1 × 10 mm is a closed surface of ${N.meshVolume(m).toFixed(1)} mm³ (its outline: ${V.toFixed(1)} mm³)`);
-  ok(near(BL.dist([5 + 3, -3, -3]), 3 - 2.05, 1e-9) && near(BL.dist([5, -3, -3]), -2.05, 1e-9) && near(BL.dist([5, -3, -10]), 2, 1e-9) && near(BL.dist([5, -3, 4]), 2, 1e-9), 'the distance from its surface: beside it, at its axis (inside), past its apex and above its shoulder');
+{ const m = D.implantMesh(BL, 64), c = N.meshFileCheck(m), pl = D.implantMesh(BL, { plain: true }), vm = N.meshVolume(m), vp = N.meshVolume(pl), G = BL.geo, core = Math.PI * 1.75 ** 2 * 9;
+  ok(c.closed && !c.zeroArea && vm > 0.45 * vp && vm < vp && vm > 0.6 * core && vm < 1.05 * core + 0.5 * (vp - core), `a Bone Level Ø4.1 × 10 mm is a closed, threaded surface of ${vm.toFixed(1)} mm³: inside its crests' outline (${vp.toFixed(1)} mm³), about its core and thread less the connection`);
+  // the thread: crests along one side 0.8 mm apart (a single thread), 0.3 mm deep, wound right-handed
+  const crests = (Mx, th = 0, a = 1, b = 8) => { const out = []; let p2 = 0, p1 = 0; for (let t = a; t <= b; t += 0.005) { const r = Mx.geo.radius(t, th); if (p1 >= p2 && p1 > r && p1 > Mx.geo.core(t) + 0.5 * (Mx.geo.major(t) - Mx.geo.core(t))) out.push(t - 0.005); p2 = p1; p1 = r; } return out.filter((t, i, A) => !i || t - A[i - 1] > 0.1); };
+  const c0 = crests(BL), gaps = c0.slice(1).map((t, i) => t - c0[i]), mean = gaps.reduce((x, y) => x + y, 0) / gaps.length;
+  const c90 = crests(BL, Math.PI / 2), shift = ((c90[0] - c0[0]) % 0.8 + 0.8) % 0.8;
+  ok(near(mean, 0.8, 0.02) && near(G.thread.depth, 0.3, 0.03) && near(shift, 0.2, 0.02), `its thread: crests ${mean.toFixed(2)} mm apart (Straumann: 0.8), ${G.thread.depth.toFixed(2)} mm deep (0.3); a quarter turn on, ${shift.toFixed(2)} mm further down (right-handed: 0.2)`);
+  ok(near(BL.dist([5 + 3, -3, -3]), 3 - 2.05, 1e-9) && near(BL.dist([5, -3, -3]), -2.05, 0.01) && near(BL.dist([5, -3, -10]), 2, 0.05) && near(BL.dist([5, -3, 4]), 2, 1e-9), 'the distance from its surface (the thread’s crests): beside it, at its axis (inside), past its apex and above its shoulder');
   const TL = D.implantModel({ line: 'TL', d: 4.1, L: 10, platform: 'RN', neck: 'SP', P: [0, 0, 0], a: [0, 0, -1] });
-  ok(TL.total === 11.8 && near(TL.ref[2], -1.8, 1e-9) && near(TL.rAt(0), 2.4, 1e-9) && near(TL.rAt(1.8), 2.05, 1e-9) && N.meshFileCheck(D.implantMesh(TL)).closed, 'a Tissue Level SP: its 1.8 mm neck from the Ø4.8 shoulder down to the body, its bone where the neck ends');
+  ok(TL.total === 11.8 && near(TL.ref[2], -1.8, 1e-9) && near(TL.rAt(0.25), 2.4, 1e-9) && near(TL.rAt(1.8), 2.05, 0.02) && near(TL.geo.thread.lead, 1.25, 1e-9) && N.meshFileCheck(D.implantMesh(TL)).closed, 'a Tissue Level SP: its 1.8 mm neck from the Ø4.8 shoulder down to the body, its bone where the neck ends; its thread 1.25 mm');
   const X = D.implantModel({ line: 'BLX', d: 4.5, L: 12, platform: 'RB', P: [0, 0, 0], a: [0, 0, -1] }), BT = D.implantModel({ line: 'BLT', d: 4.1, L: 12, platform: 'RC', P: [0, 0, 0], a: [0, 0, -1] });
-  ok(X.rAt(1) === 2.25 && X.rAt(11) < 1.4 && BT.rAt(6) === 2.05 && near(BT.rAt(11), 0.75 * 2.05, 1e-9), 'BLX narrows from 2½ mm down; BLT is parallel to just over half way, then narrows to ¾'); }
+  const cx = crests(X, 0, 3, 9), gx = cx.slice(1).map((t, i) => t - cx[i]), mx = gx.reduce((x, y) => x + y, 0) / gx.length;
+  ok(near(X.rAt(1), 1.75, 0.06) && near(X.rAt(5), 2.25, 0.02) && near(X.rAt(11.4), 1.8, 0.05) && X.geo.thread.starts === 2 && near(mx, 2.5 / 2, 0.04) && X.geo.core(11.6) < X.geo.core(3) - 0.4, `BLX Ø4.5: its reduced neck (Ø3.5), the thread at Ø4.5 below it, narrowing to Ø3.5 at the apex; a double thread (crests ${mx.toFixed(2)} mm apart, 2.5 mm a turn); its core tapered all along`);
+  ok(near(BT.rAt(6), 2.05, 1e-9) && near(BT.rAt(11.4), 1.42, 0.05) && near(BT.geo.core(11.6), 0.95, 0.1), 'BLT Ø4.1: parallel, then over its last 5.8 mm narrowing to its apical thread (Ø2.7) and core (Ø1.8)');
+  let all = true; for (const ln of D.IMPLANT_LINES) for (const z of ln.sizes) for (const neck of z.necks || ['']) for (const L of z.L) { const Mx = D.implantModel({ line: ln.id, d: z.d, L, platform: z.platform, neck, P: [0, 0, 0], a: [0, 0, -1] }), cc = N.meshFileCheck(D.implantMesh(Mx, 48)); if (!cc.closed || cc.zeroArea) { all = false; console.log('    ', D.implantName({ line: ln.id, d: z.d, L, platform: z.platform, neck })); } }
+  ok(all, 'every size in the library makes a closed threaded surface');
+  const C = D.crownField('46'), h = 0.3, bb = C.box, nx = Math.ceil((bb.max[0] - bb.min[0]) / h) + 1, ny = Math.ceil((bb.max[1] - bb.min[1]) / h) + 1, nz = Math.ceil((bb.max[2] - bb.min[2]) / h) + 1, F = new Float32Array(nx * ny * nz);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) F[i + nx * (j + ny * k)] = C.f(bb.min[0] + i * h, bb.min[1] + j * h, bb.min[2] + k * h);
+  const cm = N.isoMesh(F, nx, ny, nz, bb.min, h), cb = N.meshBounds(cm);
+  ok(N.meshFileCheck(cm).closed && near(cb.size[0], 11, 0.6) && near(cb.size[1], 10.5, 0.6) && near(cb.size[2], 7.5, 0.5) && C.f(0, 0, C.h - 2.5) < 0 && C.f(0, 0, C.h - 1.5) > 0 && C.f(0.25 * C.md, 0.25 * C.bl, C.h - 0.6) < 0, `a virtual LR6 crown: closed, ${cb.size.map((x) => x.toFixed(1)).join(' × ')} mm, its fossa 2 mm below its cusp tips`); }
 { const t = [0, 0, -1], P = [10, 20, 0], A = D.implantModel({ line: 'BL', d: 4.1, L: 10, platform: 'RC', P, a: t }), B = D.implantModel({ line: 'BL', d: 4.1, L: 10, platform: 'RC', P: [17, 20, 0], a: t });
   const g = D.implantGap(A, B); ok(near(g.d, 7 - 4.1, 0.02), `two parallel implants 7 mm apart: ${g.d.toFixed(2)} mm between their surfaces (2.9)`);
   const canal = []; for (let y = 0; y <= 40; y += 0.5) canal.push([10 + 4, y, -6]);
@@ -81,4 +94,25 @@ const t0 = Date.now(), G = SOL.surgicalGuide({ scan, up: 1, sleeves: [sleeve], k
   const Gu = SOL.surgicalGuide({ scan: up, up: -1, sleeves: [{ bottom: su.bottom, axis: su.up }], keep, windows: [t45.base.slice(0, 2), t47.base.slice(0, 2)], cell: 0.25 });
   ok(N.meshFileCheck(Gu.mesh).closed && near(Gu.info.volume, G.info.volume, G.info.volume * 0.01), `an upper arch (all turned upside down): closed, ${(Gu.info.volume / 1000).toFixed(2)} cm³ as the lower (${(G.info.volume / 1000).toFixed(2)})`);
   const b0 = N.meshBounds(G.mesh), b1 = N.meshBounds(Gu.mesh); ok(near(b0.max[2], -b1.min[2], 0.05) && near(b0.min[2], -b1.max[2], 0.05), 'and the mirror image of it'); }
+{ // coDiagnostiX's way: a path of insertion 12° off upright; contact bubbles on LR5 and LR7, round the sleeve, and on LR3 (apart:
+  // joined by a connector); a window over LR7; a label on the buccal side by LR7; a groove on the housing towards the cheek
+  const a12 = 12 * Math.PI / 180, dir = [0, Math.sin(a12), Math.cos(a12)], P = scan.positions;
+  const topAt = (x, y) => { let z = -Infinity; for (let i = 0; i < P.length; i += 3) if ((P[i] - x) ** 2 + (P[i + 1] - y) ** 2 < 1) z = Math.max(z, P[i + 2]); return z; };
+  const t43 = teeth.find((t) => t.name === 43), bub = [t45, t47, t43].map((t) => ({ c: [t.base[0], t.base[1], topAt(t.base[0], t.base[1]) - 2], r: 5.5 })).concat([{ c: [t46.base[0], t46.base[1], topAt(t46.base[0], t46.base[1]) - 1], r: 5.5 }]);
+  const keep3 = (x, y, z) => bub.some((b) => Math.hypot(x - b.c[0], y - b.c[1], z - b.c[2]) < b.r), up3 = (b) => b.c.map((x, i) => x + (2 + 0.2 + 1.5) * dir[i]);
+  const buccal = (t) => { const o = [t.base[0], t.base[1] - 4], l = Math.hypot(...o); return [o[0] / l, o[1] / l, 0]; }, bm = buccal(t46);
+  const w45 = [t47.base[0], t47.base[1], topAt(t47.base[0], t47.base[1])];   // (the window: over LR7)
+  const opts = { scan, dir, sleeves: [{ ...sleeve, mark: bm }], keep: keep3, connectors: [{ a: up3(bub[2]), b: up3(bub[0]), r: 2 }], windows: [{ p: w45, d: 5, h: 10 }], label: { text: 'LR6 A', height: 3.5, at: [t47.base[0], t47.base[1], topAt(t47.base[0], t47.base[1]) - 1], out: buccal(t47) }, cell: 0.25 };
+  const t1 = Date.now(), Gd = SOL.surgicalGuide(opts), c = N.meshFileCheck(Gd.mesh), sec = (Date.now() - t1) / 1000;
+  ok(c.closed && Gd.info.pieces === 1 && Gd.info.connectors === 1 && Gd.info.windows === 1 && Gd.info.label === 4 && Gd.info.labelOf === 4, `bubbles, a 12° path of insertion, a connector to LR3, a window and a label (${Gd.info.label} of ${Gd.info.labelOf} letters): closed, one piece (${Gd.info.pieces}), ${c.tris.toLocaleString('en-GB')} triangles, in ${sec.toFixed(1)} s`);
+  let into = 0, n = 0; for (let i = 0; i < P.length; i += 3 * 37) { const q = [P[i], P[i + 1], P[i + 2]]; if (!keep3(...q)) continue; n++; if (inside(Gd.mesh, q)) into++; }
+  ok(into === 0 && n > 200, `none of the scan's surface under the bubbles lies inside it (${n} points checked)`);
+  const over = w45.map((x, i) => x + (0.2 + 1.5) * dir[i]), lr5 = [t45.base[0], t45.base[1], topAt(t45.base[0], t45.base[1])].map((x, i) => x + (0.2 + 1.5) * dir[i]);
+  ok(!inside(Gd.mesh, over) && inside(Gd.mesh, lr5), 'the window opens the guide over LR7 (it still covers LR5)');
+  const sa = (d, r, sg) => [0, 1, 2].map((i) => sl.bottom[i] + d * sl.up[i] + sg * r * bm[i]);
+  ok(!inside(Gd.mesh, sa(4.25, 4.3, 1)) && inside(Gd.mesh, sa(4.25, 4.3, -1)), 'a groove across the housing’s top on the buccal side, none on the lingual');
+  const plain = SOL.surgicalGuide({ ...opts, label: null }); ok(Gd.info.volume > plain.info.volume + 8, `the label stands out of it (${(Gd.info.volume - plain.info.volume).toFixed(0)} mm³ of letters)`);
+  const twice = SOL.surgicalGuide({ ...opts, label: null, connectors: [{ chain: [{ a: up3(bub[0]), b: up3(bub[1]), r: 2 }], apart: true }, { chain: [{ a: up3(bub[2]), b: up3(bub[0]), r: 2 }], apart: true }] });
+  ok(twice.info.connectors === 1 && twice.info.pieces === 1, `a connector only where it is needed: LR5–LR7 (joined by the sleeve’s mount) left out, LR3–LR5 added (${twice.info.connectors} added, ${twice.info.pieces} piece)`);
+  const straight = SOL.surgicalGuide({ ...opts, dir: [0, 0, 1], label: null, windows: [], connectors: [], sleeves: [sleeve] }); ok(N.meshFileCheck(straight.mesh).closed && straight.info.pieces > 1, `without the connector, LR3’s bubble is a piece of its own (${straight.info.pieces} pieces: the largest kept)`); }
 console.log(fails ? `${fails} failed` : 'all passed');

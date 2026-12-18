@@ -185,50 +185,136 @@ function rod(a, b, r, sides = 48) {
   return { positions: P, indices: Uint32Array.from(I), colors: null };
 }
 /**
- * surgicalGuide(o) → { mesh, info } — a tooth-supported guide for guided implant surgery, made on a lined-up intraoral scan.
- * The guide is the scan seen from the way it goes on (o.up: +1 from above, for a lower arch; −1 from below, for an upper one):
- * undercuts are filled, its fitting surface stands o.gap off the scan and it is o.thick thick, reaching o.cover mm down the
- * teeth from the highest point within 3 mm (so on to the gum over a gap). On each sleeve: a housing (the sleeve's rim + o.wall),
- * the sleeve's seat, a channel for the drill below it and room above it for the drill handle (o.handle across). Nothing is let
- * into the teeth or the gum. Windows (Ø 3 mm) go through it over the highest point near each o.windows [x, y], to see it seated.
- *   o.scan     MeshData in the planning frame (patient mm)      o.keep(x, y)  where the guide may reach (default: everywhere)
- *   o.box      { min: [x, y], max: [x, y] }: the part of the scan worked on (default: all of it)
- *   o.sleeves  [{ bottom: [x, y, z], axis: unit, from the sleeve's bottom towards its top, height (5), body (4.5: below the rim),
- *                rim (7), hole (5.8: the seat's width), drill (5: the channel's width) }]
- *   o.thick 2.5   o.gap 0.1   o.cover 4   o.wall 1.5   o.handle 9   o.cell 0.25
- * → info { volume, pieces (closed pieces before the largest was kept), windows (made), droppedWindows }
+ * surgicalGuide(o) → { mesh, info } — a tooth-supported guide for guided implant surgery, made on a lined-up intraoral scan,
+ * as coDiagnostiX designs one. It goes on along o.dir (unit, patient mm: the way from the teeth towards where the guide comes
+ * from — up for a lower arch); undercuts seen that way are filled. Its fitting surface stands o.gap off the scan and it is
+ * o.thick thick wherever o.keep allows (the contact "bubbles"). On each sleeve: a housing (the sleeve's rim + o.wall), the
+ * sleeve's seat, a channel for the drill below it and room above it for the drill handle (o.handle across); optionally a groove
+ * on the housing's top towards s.mark (to see the sleeve's turn). Connectors join parts that would otherwise be apart; nothing
+ * is let into the teeth or the gum. Inspection windows are cut through it; a label stands out on its outside.
+ *   o.scan     MeshData in the planning frame (patient mm)
+ *   o.dir      [x, y, z] the way it goes on (default: o.up ±1 → straight up or down)
+ *   o.keep(x, y, z)  whether the scan's surface point (patient mm) is to be covered (default: all of it)
+ *   o.box      { min: [x, y], max: [x, y] }: the part of the scan worked on, in patient x and y (default: all of it)
+ *   o.sleeves  [{ bottom, axis (unit, from the sleeve's bottom towards its top), height (5), body (4.5: below the rim), rim (7),
+ *                hole (5.8: the seat's width), drill (5: the channel's width), mark: [x, y, z] (optional) }]
+ *   o.connectors  [{ a, b, r }]: bars from a to b (patient mm), radius r; or [{ chain: [{ a, b, r }, …], apart: true }]: a run of
+ *              bars added only when its ends are on parts of the guide that would otherwise be apart
+ *   o.windows  [{ p, d, h }]: cylinders d across and h long along o.dir, centred on p, cut out (the housings are kept); an
+ *              [x, y] pair (older callers) is a 3 mm hole over the highest point near it
+ *   o.label    { text, height, at (a point on the scan), out (unit: outwards, towards the cheek), raise (0.6) }
+ *   o.thick 3   o.gap 0.2   o.cover (how far down the teeth from their tops; default: as far as o.keep allows)   o.wall 1.5
+ *   o.handle 9   o.cell 0.25
+ * → info { volume, pieces (closed pieces before the largest was kept), windows (made), droppedWindows, label (made), connectors }
  */
 export function surgicalGuide(o) {
-  const w = need(), up = o.up < 0 ? -1 : 1, cell = o.cell || 0.25, thick = o.thick ?? 2.5, gap = o.gap ?? 0.1, cover = o.cover ?? 4, wall = o.wall ?? 1.5, handle = o.handle ?? 9;
-  const F = up < 0 ? new THREE.Matrix4().makeScale(1, 1, -1) : null, frame = (m) => (F ? N.transformMesh(m, F) : m);   // (z mirrored for an upper arch: the guide always goes on from +z here)
-  const scan = frame(o.scan), sb = N.meshBounds(scan), bx = o.box ? { min: [o.box.min[0], o.box.min[1], sb.min[2]], max: [o.box.max[0], o.box.max[1], sb.max[2]] } : sb;
+  const w = need(), cell = o.cell || 0.25, thick = o.thick ?? 3, gap = o.gap ?? 0.2, cover = o.cover ?? 1e3, wall = o.wall ?? 1.5, handle = o.handle ?? 9;
+  const dir0 = o.dir || [0, 0, o.up < 0 ? -1 : 1], dl = Math.hypot(...dir0), dir = dir0.map((x) => x / dl);
+  // the frame the guide is made in: o.dir turned to +z (a turn, so nothing is mirrored)
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...dir), new THREE.Vector3(0, 0, 1)), Rm = new THREE.Matrix4().makeRotationFromQuaternion(q), Ri = Rm.clone().invert();
+  const turned = Math.abs(dir[2] - 1) > 1e-9, frame = (m) => (turned ? N.transformMesh(m, Rm) : m), back = (m) => (turned ? N.transformMesh(m, Ri) : m);
+  const fp = (p) => (turned ? new THREE.Vector3(...p).applyMatrix4(Rm).toArray() : p.slice()), fv = (v) => (turned ? new THREE.Vector3(...v).applyQuaternion(q).toArray() : v.slice()), wp = (p) => (turned ? new THREE.Vector3(...p).applyMatrix4(Ri).toArray() : p);
+  const scan = frame(o.scan), sb = N.meshBounds(scan);
+  let bx = sb;
+  if (o.box) {   // (a box in patient x and y: in the frame, the box round its corners at the scan's heights)
+    const sw = N.meshBounds(o.scan), c = []; for (const x of [o.box.min[0], o.box.max[0]]) for (const y of [o.box.min[1], o.box.max[1]]) for (const z of [sw.min[2], sw.max[2]]) c.push(fp([x, y, z]));
+    bx = { min: [Math.max(Math.min(...c.map((p) => p[0])), sb.min[0]), Math.max(Math.min(...c.map((p) => p[1])), sb.min[1]), sb.min[2]], max: [Math.min(Math.max(...c.map((p) => p[0])), sb.max[0]), Math.min(Math.max(...c.map((p) => p[1])), sb.max[1]), sb.max[2]] }; }
   const hf0 = N.rasterHeightfield(scan, { cell, mode: 'max', pad: thick + gap + 3, bounds: bx }), hf = N.morphField(hf0, cell, { op: 'dilate', shape: 'flat' });   // (each node the highest the scan comes within a cell of it: the scan between the nodes stays out of the guide)
   const inner = N.morphField(hf, gap, { op: 'dilate', shape: 'sphere' }), outer = N.morphField(hf, gap + thick, { op: 'dilate', shape: 'sphere' }), ref = N.morphField(hf, 3, { op: 'dilate', shape: 'flat' });
+  // (whether a node is covered is asked at the scan's height there with the gaps between the teeth closed over — 0.75 mm either
+  // side — as the guide bridges them: a narrow gap would otherwise part two neighbouring contact areas)
+  const shut = o.keep ? N.morphField(hf0, 0.75, { op: 'dilate', shape: 'flat' }) : null;
   const { nx, ny, x0, y0 } = hf, n = nx * ny, bot = new Float32Array(n), mask = new Uint8Array(n); let zLo = Infinity;
   for (let k = 0; k < n; k++) { const i = k % nx, j = (k - i) / nx, fl = ref.z[k] - cover, b = Math.max(inner.z[k], fl); bot[k] = b; if (Number.isFinite(hf.z[k]) && hf.z[k] < zLo) zLo = hf.z[k];
-    mask[k] = Number.isFinite(hf0.z[k]) && Number.isFinite(outer.z[k]) && Number.isFinite(b) && (!o.keep || o.keep(x0 + i * cell, y0 + j * cell)) ? 1 : 0; }   // (only over the scan: nothing hangs past its edge, over what was not scanned)
+    const x = x0 + i * cell, y = y0 + j * cell;
+    mask[k] = Number.isFinite(hf0.z[k]) && Number.isFinite(outer.z[k]) && Number.isFinite(b) && (!o.keep || o.keep(...wp([x, y, Number.isFinite(shut.z[k]) ? shut.z[k] : hf0.z[k]]))) ? 1 : 0; }   // (only over the scan: nothing hangs past its edge, over what was not scanned)
   const shell = fieldSolid(outer, { ...hf, z: bot }, { mask, min: 0.4 }); if (!shell) throw new Error('There is no part of the scan for the guide to sit on there.');
   const under = fieldSolid(inner, zLo - 30, { min: 0.01 });
   const made = []; const keep = (m) => { made.push(m); return m; };
   try {
-    let body = keep(toManifold(frame(shell)));
-    const cuts = [], U = (o.sleeves || []).length ? keep(toManifold(frame(under))) : null;
-    for (const s of o.sleeves || []) {   // (each housing stops where it meets the teeth and the gum, with the gap: the arch under the guide is taken out of it)
+    let body = keep(toManifold(shell));
+    const sl = (o.sleeves || []).map((s) => ({ ...s, bottom: fp(s.bottom), axis: fv(s.axis), mark: s.mark ? fv(s.mark) : null }));
+    const U = sl.length || (o.connectors || []).length || o.label ? keep(toManifold(under)) : null, fit = (m) => { const a = keep(toManifold(m)), b = keep(a.subtract(U)); return b; };
+    const cuts = [], housings = [];
+    for (const s of sl) {   // (each housing stops where it meets the teeth and the gum, with the gap: the arch under the guide is taken out of it)
       const at = (d) => [0, 1, 2].map((i) => s.bottom[i] + d * s.axis[i]), H = s.height ?? 5, B = s.body ?? 4.5, rim = s.rim ?? 7;
-      const house = keep(toManifold(rod(at(-14), at(B), rim / 2 + wall))), fitted = keep(house.subtract(U)), joined = keep(body.add(fitted)); body = joined;
+      const house = rod(at(-14), at(B), rim / 2 + wall); housings.push(rod(at(-14), at(B + 0.5), rim / 2 + wall + 0.6)); const fitted = fit(house), joined = keep(body.add(fitted)); body = joined;
       cuts.push(rod(at(-0.05), at(H + 1), (s.hole ?? 5.8) / 2), rod(at(-30), at(0.1), (s.drill ?? 5) / 2), rod(at(B), at(B + 30), handle / 2));
+      if (s.mark) {   // a groove across the housing's top, from the seat out towards the mark: 0.6 mm wide, 0.5 mm deep
+        const m0 = s.mark, md = m0[0] * s.axis[0] + m0[1] * s.axis[1] + m0[2] * s.axis[2], mm = [m0[0] - md * s.axis[0], m0[1] - md * s.axis[1], m0[2] - md * s.axis[2]], ml = Math.hypot(...mm) || 1, u = mm.map((x) => x / ml);
+        const top = at(B), A = [0, 1, 2].map((i) => top[i] + ((s.hole ?? 5.8) / 2 - 0.2) * u[i] - 0.5 * s.axis[i]), Bp = [0, 1, 2].map((i) => top[i] + (rim / 2 + wall + 0.5) * u[i] - 0.5 * s.axis[i]);
+        cuts.push(rod(A, Bp, 0.3, 12));
+      }
     }
-    // the windows: over the highest point of the scan within 2.5 mm of each, kept clear of the housings
+    // the windows
     let wins = 0, dropped = 0;
-    for (const [x, y] of o.windows || []) {
-      let best = -Infinity, bxy = null; const r = Math.ceil(2.5 / cell), ic = Math.round((x - x0) / cell), jc = Math.round((y - y0) / cell);
-      for (let j = Math.max(0, jc - r); j <= Math.min(ny - 1, jc + r); j++) for (let i = Math.max(0, ic - r); i <= Math.min(nx - 1, ic + r); i++) { if ((i - ic) ** 2 + (j - jc) ** 2 > r * r) continue; const z = hf.z[j * nx + i]; if (z > best && mask[j * nx + i]) { best = z; bxy = [x0 + i * cell, y0 + j * cell]; } }
-      if (!bxy || (o.sleeves || []).some((s) => Math.hypot(s.bottom[0] - bxy[0], s.bottom[1] - bxy[1]) < (s.rim ?? 7) / 2 + wall + 2.5)) { dropped++; continue; }
-      const zz = [sb.min[2] - 20, sb.max[2] + 20], A = [bxy[0], bxy[1], zz[0]], Bp = [bxy[0], bxy[1], zz[1]]; cuts.push(F ? N.transformMesh(rod(A, Bp, 1.5, 32), F) : rod(A, Bp, 1.5, 32)); wins++;
+    const H = housings.length ? keep(toManifold(N.mergeMeshes(housings))) : null;
+    for (const wd of o.windows || []) {
+      if (Array.isArray(wd)) {   // (older callers: a 3 mm hole over the highest point of the scan within 2.5 mm of [x, y])
+        const [x, y] = fp([wd[0], wd[1], 0]); let best = -Infinity, bxy = null; const r = Math.ceil(2.5 / cell), ic = Math.round((x - x0) / cell), jc = Math.round((y - y0) / cell);
+        for (let j = Math.max(0, jc - r); j <= Math.min(ny - 1, jc + r); j++) for (let i = Math.max(0, ic - r); i <= Math.min(nx - 1, ic + r); i++) { if ((i - ic) ** 2 + (j - jc) ** 2 > r * r) continue; const z = hf.z[j * nx + i]; if (z > best && mask[j * nx + i]) { best = z; bxy = [x0 + i * cell, y0 + j * cell]; } }
+        if (!bxy || sl.some((s) => Math.hypot(s.bottom[0] - bxy[0], s.bottom[1] - bxy[1]) < (s.rim ?? 7) / 2 + wall + 2.5)) { dropped++; continue; }
+        cuts.push(rod([bxy[0], bxy[1], sb.min[2] - 20], [bxy[0], bxy[1], sb.max[2] + 20], 1.5, 32)); wins++; continue;
+      }
+      const P = fp(wd.p), h = wd.h || 10, r = (wd.d || 5) / 2; let cyl = keep(toManifold(rod([P[0], P[1], P[2] - h / 2], [P[0], P[1], P[2] + h / 2], r, 48)));
+      if (H) { const c2 = keep(cyl.subtract(H)); cyl = c2; }
+      if (cyl.isEmpty()) { dropped++; continue; } const cut = keep(body.subtract(cyl)); body = cut; wins++;
     }
-    for (const c of cuts) { const m = keep(toManifold(c)), cut = keep(body.subtract(m)); body = cut; }
-    const parts = body.decompose(); let big = parts[0]; for (const q of parts) if (q.volume() > big.volume()) big = q;
-    const sm = keep(big.simplify(1e-3)), mesh = N.stlReady(fromManifold(sm)), info = { volume: big.volume(), pieces: parts.length, windows: wins, droppedWindows: dropped }; free(...parts);
+    const sleeveCuts = cuts.map((c) => keep(toManifold(c)));
+    for (const m of sleeveCuts) { const cut = keep(body.subtract(m)); body = cut; }
+    // the connectors: bars between parts that would otherwise be apart, kept off the teeth and the gum. A connector given as a
+    // chain [{ a, b, r }, …] with apart: true is added only when its two ends lie on parts of the guide not yet joined (each end
+    // goes with the part nearest it, within 3 mm). The sleeves' seats, channels and handle room are cut again after them.
+    let nConn = 0;
+    if ((o.connectors || []).length) {
+      const parts0 = body.decompose(), pv = parts0.map((q) => { const m = fromManifold(q); return { P: m.positions, I: m.indices, bb: q.boundingBox() }; }); free(...parts0);
+      const par = pv.map((_, i) => i), find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+      // (which part a point is in: the one whose surface it lies inside — a ray along +x crossing it an odd number of times — or,
+      // for a point in the open, the part nearest it within 3 mm)
+      const inside = (q, p) => { const P = q.P, I = q.I; let c = 0; for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], d = 3 * I[t + 2], ya = P[a + 1], yb = P[b + 1], yc = P[d + 1], za = P[a + 2], zb = P[b + 2], zc = P[d + 2];
+          if ((ya > p[1] && yb > p[1] && yc > p[1]) || (ya < p[1] && yb < p[1] && yc < p[1]) || (za > p[2] && zb > p[2] && zc > p[2]) || (za < p[2] && zb < p[2] && zc < p[2])) continue;
+          const den = (yb - ya) * (zc - za) - (yc - ya) * (zb - za); if (Math.abs(den) < 1e-12) continue; const u = ((p[1] - ya) * (zc - za) - (yc - ya) * (p[2] - za)) / den, v = ((yb - ya) * (p[2] - za) - (p[1] - ya) * (zb - za)) / den; if (u < 0 || v < 0 || u + v > 1) continue;
+          if (P[a] + u * (P[b] - P[a]) + v * (P[d] - P[a]) > p[0]) c++; } return c % 2 === 1; };
+      const nearPart = (p) => { for (let i = 0; i < pv.length; i++) { const bb = pv[i].bb; if (p[0] >= bb.min[0] && p[0] <= bb.max[0] && p[1] >= bb.min[1] && p[1] <= bb.max[1] && p[2] >= bb.min[2] && p[2] <= bb.max[2] && inside(pv[i], p)) return i; }
+        let best = -1, bd = 9; pv.forEach((q, i) => { const bb = q.bb, dx = Math.max(bb.min[0] - p[0], 0, p[0] - bb.max[0]), dy = Math.max(bb.min[1] - p[1], 0, p[1] - bb.max[1]), dz = Math.max(bb.min[2] - p[2], 0, p[2] - bb.max[2]); if (dx * dx + dy * dy + dz * dz >= bd) return; const P = q.P; for (let k = 0; k < P.length; k += 3) { const d = (P[k] - p[0]) ** 2 + (P[k + 1] - p[1]) ** 2 + (P[k + 2] - p[2]) ** 2; if (d < bd) { bd = d; best = i; } } }); return best; };
+      for (const c of o.connectors) {
+        const chain = Array.isArray(c.chain) ? c.chain : [c]; if (!chain.length) continue;
+        if (c.apart) { const pa = nearPart(fp(chain[0].a)), pb = nearPart(fp(chain[chain.length - 1].b)); if (pa >= 0 && pb >= 0 && find(pa) === find(pb)) continue; if (pa >= 0 && pb >= 0) par[find(pa)] = find(pb); }
+        for (const sg of chain) { const A = fp(sg.a), B = fp(sg.b); if (Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]) < 0.5) continue; const bar = fit(rod(A, B, sg.r || 2, 24)); const j = keep(body.add(bar)); body = j; }
+        nConn++;
+      }
+      if (nConn) for (const m of sleeveCuts) { const cut = keep(body.subtract(m)); body = cut; }
+    }
+    // the label: raised on the outside, letter by letter along it (so it follows the guide round the arch), each found by coming
+    // in towards the arch from the cheek at the height of `at`
+    let labelMade = 0, labelOf = 0;
+    const L = o.label;
+    if (L && L.text && String(L.text).trim()) {
+      const A = fp(L.at), out0 = fv(L.out || [0, -1, 0]), oh = Math.hypot(out0[0], out0[1]) || 1, o0 = [out0[0] / oh, out0[1] / oh], hgt = L.height || 3.5, raise = L.raise ?? 0.6, sink = Math.max(1, thick - 0.8);
+      const zAt = (x, y) => { const i = Math.round((x - x0) / cell), j = Math.round((y - y0) / cell); if (i < 0 || j < 0 || i >= nx || j >= ny) return -Infinity; const k = j * nx + i; return mask[k] && Number.isFinite(outer.z[k]) ? outer.z[k] : -Infinity; };
+      const zc = A[2] - hgt * 0.5 - 0.6;   // (a little under the guide's top there, so the letters sit on its side)
+      /** where the guide's outside is, coming in along −out from far out at (x, y) moved `along` mm sideways → [x, y] or null */
+      const hitFrom = (px, py, ox, oy) => { for (let d = 18; d >= -8; d -= cell / 2) { const x = px + d * ox, y = py + d * oy; if (zAt(x, y) >= zc + hgt / 2) return [x, y]; } return null; };
+      const chars = String(L.text).toUpperCase().split('').filter((ch) => LABEL_CHARS.includes(ch)), gl = chars.map((ch) => (ch === ' ' ? null : textSolid(ch, { height: hgt, depth: sink + raise })));
+      for (const g of gl) if (g) keep(g); labelOf = gl.filter(Boolean).length;
+      const wid = gl.map((g) => { if (!g) return hgt * 0.45; const bb = g.boundingBox(); return bb.max[0] - bb.min[0]; }), gapW = hgt * 0.12, total = wid.reduce((x, y) => x + y, 0) + gapW * (wid.length - 1);
+      const right0 = [o0[1], -o0[0]];   // (read from outside: looking in along −out with up up, right is up × out)
+      const mids = []; { let s1 = -total / 2; for (let k = 0; k < chars.length; k++) { mids.push(s1 + wid[k] / 2); s1 += wid[k] + gapW; } }
+      // slid along (up to 15 mm) to where every letter has the guide behind it, if it can be
+      let shift = 0, most = -1; for (const sh of [0, ...Array.from({ length: 30 }, (_, i) => (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2))]) { let c = 0; for (let k = 0; k < chars.length; k++) if (gl[k] && hitFrom(A[0] + (mids[k] + sh) * right0[0], A[1] + (mids[k] + sh) * right0[1], o0[0], o0[1])) c++; if (c > most) { most = c; shift = sh; } if (c === gl.filter(Boolean).length) break; }
+      for (let k = 0; k < chars.length; k++) {
+        const mid = mids[k] + shift, g = gl[k]; if (!g) continue;
+        const cx = A[0] + mid * right0[0], cy = A[1] + mid * right0[1], h0 = hitFrom(cx, cy, o0[0], o0[1]); if (!h0) continue;
+        // the outside's run here: from the hits a millimetre either side, square to it outwards
+        const hA = hitFrom(cx - right0[0], cy - right0[1], o0[0], o0[1]) || h0, hB = hitFrom(cx + right0[0], cy + right0[1], o0[0], o0[1]) || h0;
+        let tx = hB[0] - hA[0], ty = hB[1] - hA[1]; const tl = Math.hypot(tx, ty); if (tl < 1e-6) { tx = right0[0]; ty = right0[1]; } else { tx /= tl; ty /= tl; }
+        let ox = ty, oy = -tx; if (ox * o0[0] + oy * o0[1] < 0) { ox = -ox; oy = -oy; }
+        const M4 = new THREE.Matrix4().makeBasis(new THREE.Vector3(oy, -ox, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(ox, oy, 0)).setPosition(h0[0] - sink * ox, h0[1] - sink * oy, zc);
+        const placed = keep(g.transform(mat4(M4))), clear = keep(placed.subtract(U)), j = keep(body.add(clear)); body = j; labelMade++;
+      }
+    }
+    const parts = body.decompose(); let big = parts[0]; for (const p2 of parts) if (p2.volume() > big.volume()) big = p2;
+    const sm = keep(big.simplify(1e-3)), mesh = N.stlReady(back(fromManifold(sm))), info = { volume: big.volume(), pieces: parts.length, loose: +parts.filter((q) => q !== big).reduce((v, q) => v + q.volume(), 0).toFixed(1), windows: wins, droppedWindows: dropped, label: labelMade, labelOf, connectors: nConn }; free(...parts);
     return { mesh, info };
   } finally { free(...made); }
 }

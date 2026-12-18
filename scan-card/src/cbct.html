@@ -167,8 +167,9 @@ const S = {
   canal: { T: null, faint: 3, seg: null, mesh: null, meshP: null, show: 'glass', pres: 'show', ver: 0, meas: null, mver: 0, refMode: 'auto', ref: null, refFor: [], apex: [], tapFor: null, short: 1, pick: -1 },
   io: { jaw: 'upper', upper: null, lower: null, ref: null, refLoads: -1, pick: null, saved: null },   // the intraoral scans: each { mesh, key, src, matrix (scan → CBCT), how, ok, fit, show, obj, ver, error }
   idc: { ctx: null, right: null, left: null, taps: { right: [], left: [] }, ends: { right: { front: null, back: null }, left: { front: null, back: null } }, order: [], follow: true, width: null, show: true, ver: 0, mesh: { right: null, left: null }, obj: { right: null, left: null }, tried: false },   // the ID canals: each side { points, radius, … } (idcSolve's answer) or { error }
-  imp: { list: [], sel: null, jaw: 'lower', views: 'implant', show: true, ver: 0, viewOf: null, neckUI: 'SP', boneT: null, rootT: null, lim: { canal: 2, tooth: 1.5, implant: 3, buccal: 2, lingual: 1 }, next: { line: 'BLX', d: 4.0, L: 10, platform: 'RB', neck: '' } },   // the planned implants (see the implants section)
-  guide: { thick: 2.5, gap: 0.1, cover: 4, span: 20, wall: 1.5, hole: 5.8, windows: true, cell: 0.25, mesh: null, info: null, key: '', ver: 0, err: '' },   // the surgical guide and its settings
+  imp: { list: [], sel: null, jaw: 'lower', views: 'implant', show: true, ver: 0, viewOf: null, turn: 0, zone: true, neckUI: 'SP', boneT: null, rootT: null, lim: { canal: 2, tooth: 1.5, implant: 3, buccal: 2, lingual: 1 }, next: { line: 'BLX', d: 4.0, L: 10, platform: 'RB', neck: '' } },   // the planned implants (see the implants section)
+  crown: { list: [], sel: null, ver: 0 },                       // virtual teeth (crowns) to plan the implants under
+  guide: { thick: 3, gap: 0.2, wall: 1.5, hole: 5.8, cell: 0.25, dir: 'sleeves', viewDir: null, teeth: null, bub: 11, mount: 11, big: true, wins: null, label: { text: '', size: 3.5, at: null }, marks: true, mesh: null, info: null, key: '', ver: 0, err: '' },   // the surgical guide and its settings
   pending: null, demo: null, busy: false, loads: 0, caseGen: 0,   // caseGen: counts case changes (Scan Card opening another case): work finished after one is dropped
 };
 
@@ -177,7 +178,7 @@ const S = {
 const palmer = (f) => (/^[1-4][1-8]$/.test(f || '') ? ['UR', 'UL', 'LL', 'LR'][+f[0] - 1] + f[1] : '');
 const fdiOpts = ['<option value="">—</option>'].concat([1, 2, 3, 4].flatMap((q) => [1, 2, 3, 4, 5, 6, 7, 8].map((t) => `<option value="${q}${t}">${palmer(`${q}${t}`)}</option>`))).join('');
 const shell = N.createShell({
-  name: 'CBCT Card', tagline: 'CBCT viewer, bone models, donor-tooth replicas and root canals', title: document.title, emptyHtml: EMPTY,
+  name: 'CBCT Card', tagline: 'CBCT viewer, implant planning and surgical guides, bone models, replicas and root canals', title: document.title, emptyHtml: EMPTY,
   steps: [
     { id: 'load', title: 'Open the scan', html: `
       <p class="lead">Open the CBCT’s DICOM files: the folder they are in, a .zip, or the files themselves. An NRRD file opens too (.nrrd, or a .nhdr with its data file).</p>
@@ -306,6 +307,21 @@ const shell = N.createShell({
       <div class="btns"><button class="btn pri" id="iPlace" type="button" title="Then tap where the implant’s shoulder goes: in a slice, a cross-section or the panoramic">Place implant</button><button class="btn" id="iDemo" type="button" title="A made-up lower jaw with LR6 and LL6 missing, its ID canals found and its intraoral scan lined up, with an implant planned at LR6">Try the implant demo</button></div>
       <div class="row"><label>Jaw</label><div class="seg" id="iJaw"><button data-v="upper" type="button" title="Implants in the upper jaw: they point up">Upper</button><button data-v="lower" type="button" title="Implants in the lower jaw: they point down">Lower</button></div></div>
       <div class="row"><label>Slices</label><div class="seg" id="iViews"><button data-v="implant" type="button" title="The slices turned along the chosen implant: across it, and mesial–distal and buccal–lingual through its axis">Along the implant</button><button data-v="pano" type="button" title="The panoramic and its cross-sections (draw the arch on the Panoramic step)">Panoramic</button></div></div>
+      <div class="row"><label>Turn them</label><input type="range" id="iTurn" min="-90" max="90" step="5" title="Turn the slices along the implant about its axis, to look at it from every side (coDiagnostiX’s tangential view)"><span class="val"></span></div>
+      <label class="check"><input type="checkbox" id="iZone" checked> Safety zone round each implant</label>
+      <div class="h4">Virtual teeth</div>
+      <div class="row"><label>Tooth</label><select id="cPos" title="The tooth to add: it stands where that tooth goes along the arch, its neck on the gum of the lined-up scan"></select><button class="btn" id="cAdd" type="button" title="Add a virtual tooth (a crown) there, to plan the implant from the restoration">Add</button></div>
+      <div id="cList"></div>
+      <div id="cEdit" hidden>
+        <div class="h4" id="cHead">Virtual tooth</div>
+        <div class="row"><label>Mesial–distal</label><input type="range" id="cMd" min="4" max="14" step="0.1" title="Its width along the arch"><span class="val"></span></div>
+        <div class="row"><label>Buccal–lingual</label><input type="range" id="cBl" min="4" max="14" step="0.1" title="Its width across the arch"><span class="val"></span></div>
+        <div class="row"><label>Height</label><input type="range" id="cH" min="5" max="13" step="0.1" title="From its neck to its cusp tips or edge"><span class="val"></span></div>
+        <div class="row"><label>Turn</label><input type="range" id="cTurn" min="-45" max="45" step="1" title="Turned about its long axis"><span class="val"></span></div>
+        <div class="row"><label>Tip mesial–distal</label><input type="range" id="cTiltM" min="-30" max="30" step="1" title="Its long axis tipped along the arch"><span class="val"></span></div>
+        <div class="row"><label>Tip buccal–lingual</label><input type="range" id="cTiltB" min="-30" max="30" step="1" title="Its long axis tipped across the arch"><span class="val"></span></div>
+        <div class="btns"><button class="btn pri" id="cImp" type="button" title="Put an implant (the system and size set below) under this tooth, along its long axis">Implant under it</button><button class="btn" id="cDel" type="button">Remove the tooth</button></div>
+      </div>
       <div class="h4" id="iHead">Next implant</div>
       <div class="row"><label>System</label><select id="iLine">${D.IMPLANT_LINES.map((l) => `<option value="${l.id}">Straumann ${l.name}</option>`).join('')}</select></div>
       <div class="row" id="iNeckRow" hidden><label>Neck</label><div class="seg" id="iNeck"><button data-v="SP" type="button" title="Standard Plus: a 1.8 mm polished neck">SP 1.8 mm</button><button data-v="S" type="button" title="Standard: a 2.8 mm polished neck">S 2.8 mm</button></div></div>
@@ -322,24 +338,42 @@ const shell = N.createShell({
       <div class="row"><label>Bone from</label><input type="range" id="iBoneT" step="1" title="The grey value taken as bone"><span class="val"></span></div>
       <div class="row"><label>Root from</label><input type="range" id="iRootT" step="1" title="The grey value taken as a root (dentine)"><span class="val"></span></div>
       <div class="btns"><button class="btn" id="iCopy" type="button" title="Copy the plan as text, to paste into notes">Copy the plan</button></div><div id="iCopyWrap"></div>
-      <p class="tip">Placing: with “Place implant” in the bar above the slices, tap where its shoulder goes — the platform of a Bone Level implant, the foot of a Tissue Level one’s polished neck — and it stands upright there, the size set above. With “Implant”, drag it to move it and drag its round ends to tilt it (the other end stays put); tap another to choose it. The slices turn to run along the chosen implant: across it, mesial–distal and buccal–lingual through its axis, as in coDiagnostiX; the dashed line is its axis carried on 8 mm above it, the way the crown will sit. The intraoral scan, lined up, shows as an outline: plan from where the tooth will be.</p>
+      <p class="tip">Placing: with “Place implant” in the bar above the slices, tap where its shoulder goes — the platform of a Bone Level implant, the foot of a Tissue Level one’s polished neck — and it stands upright there, the size set above. With “Implant”, drag it to move it and drag its round ends to tilt it (the other end stays put); tap another to choose it. The slices turn to run along the chosen implant: across it, mesial–distal and buccal–lingual through its axis, as in coDiagnostiX, and “Turn them” turns them about it to see it from every side. The yellow bar is its screw channel carried 14 mm on above it; the dashed outline round it is its safety zone (the roots’ limit round it, the canal’s past its apex), green while it is clear. The intraoral scan, lined up, shows as an outline.</p>
+      <p class="tip">Plan from the restoration, as coDiagnostiX does: add a virtual tooth where the tooth will be (it stands on the gum of the lined-up scan), drag it into place with the Implant tool and size and tip it, then put an implant under it — along its long axis, a Bone Level implant’s shoulder half a millimetre below the crest. Each implant’s summary says where its screw channel comes out through the tooth: through the middle of the biting surface suits a screw-retained crown.</p>
       <p class="tip">Checks: the ID canal’s wall (as drawn on the ID canal step), the other implants’ surfaces, a root beside it along the arch, and the bone outside it towards the cheek and the tongue or palate over its top 2 mm, against the limits; and where the bone ends round it and past its apex. Bone and roots are read from the grey values: dentine and cortical bone can read alike on a CBCT, so the root distance is a guide — measure it in the slices along the implant. The sizes are Straumann’s catalogue (as in ImplantRef); the outline is drawn from the published diameter and length in the shape of the line, not from the manufacturer’s design. This is a planning aid, not certified medical-device software: check every implant against the scan.</p>` },
     { id: 'guide', title: 'Surgical guide', optional: true, html: `
       <p class="lead" id="gLead"></p>
       <div id="gSleeves"></div>
+      <div class="h4">Path of insertion</div>
+      <div class="row"><label>Goes on</label><div class="seg" id="gDir"><button data-v="sleeves" type="button" title="Along the sleeves (their mean axis), as coDiagnostiX suggests: the guide goes on the way the drills go in">Along the sleeves</button><button data-v="jaw" type="button" title="Straight onto the jaw: up for a lower guide, down for an upper one">Straight</button><button data-v="view" type="button" title="As the 3D view looks now: turn the 3D view until you look straight down the way it should go on, then choose this (again to take the view again)">As the 3D view</button></div></div>
+      <p class="note" id="gDirNote"></p>
+      <div class="h4">Resting on</div>
+      <p class="note">The teeth it rests on: each gets a contact “bubble”, as in coDiagnostiX; each sleeve gets its own (its mount). Tap a tooth to add or take it away.</p>
+      <div class="row"><label id="gTeethR">Right</label><div class="seg" id="gTeeth1"></div></div>
+      <div class="row"><label id="gTeethL">Left</label><div class="seg" id="gTeeth2"></div></div>
+      <div class="btns"><button class="btn" id="gTeethAuto" type="button" title="The two teeth either side of each implant">The usual teeth</button></div>
+      <div class="row"><label>Contact size</label><input type="range" id="gBub" min="7" max="16" step="0.5" title="The bubbles’ size on the teeth: how far over each tooth and on to the gum the guide reaches"><span class="val"></span></div>
+      <div class="row"><label>Sleeve mount</label><input type="range" id="gMount" min="8" max="16" step="0.5" title="The bubble round each sleeve"><span class="val"></span></div>
       <div class="h4">The guide</div>
-      <div class="row"><label>Thickness</label><input type="range" id="gThick" min="2" max="4" step="0.25"><span class="val"></span></div>
-      <div class="row"><label>Fit</label><input type="range" id="gGap" min="0" max="0.3" step="0.02" title="How far the guide’s fitting surface stands off the teeth and the gum"><span class="val"></span></div>
-      <div class="row"><label>Down the teeth</label><input type="range" id="gCover" min="2" max="7" step="0.5" title="How far down the teeth it reaches, from their tops"><span class="val"></span></div>
-      <div class="row"><label>Past the implants</label><input type="range" id="gSpan" min="10" max="40" step="1" title="How far along the arch it reaches beyond the first and the last implant"><span class="val"></span></div>
+      <div class="row"><label>Offset</label><input type="range" id="gGap" min="0" max="0.4" step="0.01" title="The clearance between the guide and the scan: it sets the fit (coDiagnostiX’s offset; 0.15–0.2 mm is usual)"><span class="val"></span></div>
+      <div class="row"><label>Wall thickness</label><input type="range" id="gThick" min="2" max="5" step="0.25" title="How thick the guide is: 3 mm is a sensible least for strength"><span class="val"></span></div>
+      <label class="check"><input type="checkbox" id="gBig" checked> Large connectors (Ø 4 mm bars between parts that would be apart)</label>
       <div class="row"><label>Housing wall</label><input type="range" id="gWall" min="1" max="3" step="0.25" title="The wall round each sleeve’s rim"><span class="val"></span></div>
       <div class="row"><label>Sleeve seat</label><input type="range" id="gHole" min="5.6" max="6.4" step="0.05" title="The width of the hole the sleeve goes in (its body is 5.7 mm, 6.3 mm at its widest): set it for your printer and how the sleeve is to be fixed"><span class="val"></span></div>
-      <label class="check"><input type="checkbox" id="gWin" checked> Windows to see it is seated</label>
       <div class="row"><label>Detail</label><div class="seg" id="gCell"><button data-v="0.3" type="button" title="0.3 mm grid: quick">Coarse</button><button data-v="0.25" type="button" title="0.25 mm grid">Normal</button><button data-v="0.2" type="button" title="0.2 mm grid: slower, a closer fit">Fine</button></div></div>
-      <div class="btns"><button class="btn pri" id="gMake" type="button" title="Make the guide on the lined-up intraoral scan">Make the guide</button><button class="btn" id="gStl" type="button" title="Download the guide as an STL file, in the scan’s coordinates">Download STL</button><button class="btn" id="gCopy" type="button" title="Copy the plan, the sleeves and drills, and the guide, as text">Copy the report</button></div>
+      <div class="h4">Inspection windows</div>
+      <div id="gWins"></div>
+      <div class="btns"><button class="btn" id="gWinAdd" type="button" title="Then tap the scan in 3D where it should be: over a tooth, to see the guide is seated">Add a window</button><button class="btn" id="gWinAuto" type="button" title="One over the tooth either side of each implant">The usual windows</button></div>
+      <div class="h4">Label</div>
+      <div class="row"><label>Text</label><input type="text" id="gLabel" maxlength="16" autocomplete="off" spellcheck="false" placeholder="A case code (not a name)" title="Raised letters on its outside, to tell guides apart: capitals, numbers and - . / # +"></div>
+      <div class="row"><label>Letter height</label><input type="range" id="gLabelH" min="2.5" max="6" step="0.5"><span class="val"></span></div>
+      <div class="btns"><button class="btn" id="gLabelAt" type="button" title="Then tap the scan in 3D on the cheek side of a tooth: the label goes on the guide’s outside there">Place the label</button></div>
+      <label class="check"><input type="checkbox" id="gMarks" checked> A groove on each sleeve’s housing, towards the cheek</label>
+      <div class="btns"><button class="btn pri" id="gMake" type="button" title="Make the guide on the lined-up intraoral scan">Make the guide</button><button class="btn" id="gStl" type="button" title="Download the guide as an STL file, in the scan’s coordinates">Download STL</button><button class="btn" id="gCopy" type="button" title="Copy the plan, the sleeves and drills, and the guide, as text">Copy the report</button><button class="btn" id="gReport" type="button" title="Download the surgical report — each implant, its sleeve and drill, the checks, the guide and the views — as a page to print for theatre">Surgical report</button></div>
       <div id="gCopyWrap"></div><div id="gOut"></div>
-      <p class="tip">Sleeves: Straumann’s Ø 5 mm T-sleeve, its bottom 2, 4 or 6 mm above the implant’s shoulder (H2, H4, H6). The drill is the one whose guided length — 16, 20 or 24 mm — is the implant’s length + H + the sleeve’s 5 mm + the drill handle’s cylinder (1 or 3 mm), as Straumann’s sleeve-position matrix gives it: check it against the matrix or coDiagnostiX’s protocol. Straumann asks for the lowest position that keeps the sleeve off the tissue; “Auto” takes it from the lined-up scan. An 18 mm implant cannot be placed guided, 6 and 8 mm ones are not advised at H2, and implants wider than 4.5 mm are finished freehand after Ø 4.2 mm.</p>
-      <p class="tip">The guide: the scan seen from the way it goes on (undercuts filled), standing off it by the fit and as thick as set, reaching down the teeth from their tops (and on to the gum over a gap); a housing for each sleeve with its seat, a channel below for the drill and room above for the drill handle; windows over the neighbouring teeth to see it seated. It is in the scan’s coordinates. It is made from a scan and a plan that are only as good as their line-up: check the guide on the model and in the mouth before surgery. This is a planning aid, not certified medical-device software; a guide printed for a patient is a custom-made device, to be made and used under your organisation’s rules for those.</p>` },
+      <p class="tip">Sleeves: Straumann’s Ø 5 mm T-sleeve (034.053V4, 5 mm long), its bottom 2, 4 or 6 mm above the implant’s shoulder (H2, H4, H6). The drill is the one whose guided length — 16, 20 or 24 mm — is the implant’s length + H + the sleeve’s 5 mm + the drill handle’s cylinder (1 or 3 mm), as Straumann’s sleeve-position matrix gives it: check it against the matrix or coDiagnostiX’s protocol. Straumann asks for the sleeve not to touch the tissue: the lowest H that stays off the gum is chosen unless you choose.</p>
+      <p class="tip">The guide, as coDiagnostiX designs one: it goes on along the path of insertion (undercuts seen that way are filled), rests on the teeth chosen (a bubble on each) and round each sleeve, stands off the scan by the offset and is as thick as set; bars join parts that would be apart. Each sleeve has a housing with its seat, a channel below for the drill and room above for the drill handle. Windows over the teeth show it is seated; the label is raised on its outside. It is in the scan’s coordinates. It is made from the scan as lined up: check the line-up first, and the guide on the scan, in 3D and in the slices, before printing. A planning aid: a printed guide is a custom-made device — follow your trust’s process for one.</p>`,
+    },
   ],
 });
 if (N.EMBED) $('empty').innerHTML = EMPTY;
@@ -849,7 +883,8 @@ function hookView(v) {
     else if (mode === 'arch' && v.kind === 'ax') drag.arch = archDown(v, a, b);
     else if (mode === 'erase' && ['ax', 'co', 'sa'].includes(v.kind)) eraseAt(v, a, b, true);
     else if (mode === 'bcut' && SLICE.has(v.kind)) boneCutAt(v, a, b, true);
-    else if (mode === 'imove' && (SLICE.has(v.kind) || v.kind === 'xs' || v.kind === 'pan')) { const h = impHit(v, p[0], p[1], e.pointerType === 'mouse' ? 10 : 18), W = h && impWorld(v, a, b); if (h && W) { drag.imp = { im: h.im, part: h.part, W0: W, M0: impModel(h.im).M }; if (S.imp.sel !== h.im.id) impSelect(h.im.id); cv.style.cursor = 'grabbing'; } }
+    else if (mode === 'imove' && (SLICE.has(v.kind) || v.kind === 'xs' || v.kind === 'pan')) { const h = impHit(v, p[0], p[1], e.pointerType === 'mouse' ? 10 : 18), W = h && impWorld(v, a, b); if (h && W) { drag.imp = { im: h.im, part: h.part, W0: W, M0: impModel(h.im).M }; if (S.imp.sel !== h.im.id) impSelect(h.im.id); cv.style.cursor = 'grabbing'; }
+      else { const hc = crownHit(v, p[0], p[1]), Wc = hc && impWorld(v, a, b); if (hc && Wc) { drag.cr = { c: hc, W0: Wc, o0: hc.o.slice() }; crownSelect(hc.id); cv.style.cursor = 'grabbing'; } } }
   });
   cv.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse' && S.vol && S.tool === 'browse' && SLICE.has(v.kind)) { const p = pos(e); cv.style.cursor = handleAt(v, p[0], p[1], 11) ? 'grab' : 'crosshair'; } else if (e.pointerType === 'mouse' && S.vol && S.tool === 'imove') { const p = pos(e), h = impHit(v, p[0], p[1]); cv.style.cursor = h ? (h.part === 'body' ? 'move' : 'grab') : 'crosshair'; } return; }
@@ -869,6 +904,7 @@ function hookView(v) {
     else if (drag.mode === 'erase' && ['ax', 'co', 'sa'].includes(v.kind)) eraseAt(v, a, b, false);
     else if (drag.mode === 'bcut' && SLICE.has(v.kind)) boneCutAt(v, a, b, false);
     else if (drag.imp && drag.moved) { const W = impWorld(v, a, b); if (W) impDragTo(drag.imp, W); }
+    else if (drag.cr && drag.moved) { const W = impWorld(v, a, b); if (W) { drag.cr.c.o = drag.cr.o0.map((x, i) => x + W[i] - drag.cr.W0[i]); crownChanged(drag.cr.c, true); } }
   });
   const up = (e) => {
     if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId); if (pts.size < 2) pinch = null;
@@ -885,6 +921,7 @@ function hookView(v) {
     else if (d0.mode === 'match') { if (!d0.moved && SLICE.has(v.kind)) ioSliceTap(v, a, b); }
     else if (d0.mode === 'idc' || d0.mode === 'idcEnd') { if (!d0.moved && (SLICE.has(v.kind) || v.kind === 'xs')) idcTap(v, a, b, d0.mode === 'idcEnd'); else if (!d0.moved && v.kind === 'pan') setCursorFrom(v, a, b); }
     else if (d0.mode === 'pan' && !d0.moved && (v.kind === 'pan')) setCursorFrom(v, a, b);
+    else if ((d0.mode === 'imove' || d0.mode === 'iplace') && d0.cr) { cv.style.cursor = 'crosshair'; if (d0.moved) crownChanged(d0.cr.c); }
     else if (d0.mode === 'imove' || d0.mode === 'iplace') { if (d0.imp) { cv.style.cursor = 'crosshair'; if (d0.moved) impChanged(d0.imp.im); } else if (!d0.moved) { if (d0.mode === 'iplace' && (SLICE.has(v.kind) || v.kind === 'xs' || v.kind === 'pan')) placeImplant(v, a, b); else setCursorFrom(v, a, b); } }
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -914,9 +951,9 @@ function setCursorFrom(v, a, b) {
 // ───────────── the tool bar ─────────────
 const TOOLS = { browse: ['Point', 'Tap to move the cross-hair; drag a round handle on its lines to turn them'], pan: ['Move', 'Drag to pan the view'], window: ['Window', 'Drag across for width, up and down for level'], dist: ['Distance', 'Tap two points'], angle: ['Angle', 'Tap three points: the angle is at the middle one'], cref: ['Reference', 'Tap a cusp tip or the incisal edge to measure from: for the canal chosen in the list (tap its box first), or for every canal when none is chosen'], capex: ['Root end', 'Tap where a root ends, near the end of its canal, to measure that canal to there'],
   arch: ['Arch', 'Tap along the arch on the axial slice; drag a point to move it'], tooth: ['Pick tooth', 'Tap the tooth'], bkeep: ['Keep', 'Tap the bone to keep'], bdrop: ['Leave out', 'Tap bone that came with it, to leave it out'], bcut: ['Cut', 'Drag across a bridge of bone to cut it'], add: ['Tooth', 'Tap a part that should be tooth'], not: ['Not tooth', 'Tap where the tooth leaked into bone or a neighbour'], erase: ['Eraser', 'Drag over a bridge to cut it'], match: ['Match point', 'Scroll to the spot that matches the point marked on the scan, and tap it'], idc: ['Canal point', 'Tap on the ID canal in a slice or cross-section: the line is run through your point'], idcEnd: ['Canal end', 'Tap where the canal should end: the mental foramen at the front, or as far back as you want it drawn'],
-  iplace: ['Place implant', 'Tap where the implant’s shoulder goes, in a slice, a cross-section or the panoramic: it stands upright there'], imove: ['Implant', 'Drag an implant to move it; drag its round ends to tilt it; tap one to choose it'] };
+  iplace: ['Place implant', 'Tap where the implant’s shoulder goes, in a slice, a cross-section or the panoramic: it stands upright there'], imove: ['Implant', 'Drag an implant to move it; drag its round ends to tilt it; tap one to choose it. Drag a virtual tooth to move it'] };
 function setTools() {
-  const id = stepId(), extra = id === 'scans' && S.io.pick ? ['match'] : id === 'idc' ? ['idc', 'idcEnd'] : id === 'implant' ? (S.imp.list.length ? ['imove', 'iplace'] : ['iplace']) : id === 'pano' ? ['arch'] : id === 'bone' ? ['bkeep', 'bdrop', 'bcut'] : id === 'canal' ? (S.canal.meas && S.canal.meas.canals.length ? ['cref', 'capex'] : []) : id === 'tooth' ? (S.tooth.seg && !S.tooth.seg.error ? ['add', 'not', 'erase', 'tooth'] : ['tooth']) : [];
+  const id = stepId(), extra = id === 'scans' && S.io.pick ? ['match'] : id === 'idc' ? ['idc', 'idcEnd'] : id === 'implant' ? (S.imp.list.length || S.crown.list.length ? ['imove', 'iplace'] : ['iplace']) : id === 'pano' ? ['arch'] : id === 'bone' ? ['bkeep', 'bdrop', 'bcut'] : id === 'canal' ? (S.canal.meas && S.canal.meas.canals.length ? ['cref', 'capex'] : []) : id === 'tooth' ? (S.tooth.seg && !S.tooth.seg.error ? ['add', 'not', 'erase', 'tooth'] : ['tooth']) : [];
   const list = ['browse', 'pan', 'window', 'dist', 'angle', ...extra]; if (!list.includes(S.tool)) S.tool = 'browse';
   $('cbTool').innerHTML = list.map((t) => `<button type="button" data-v="${t}" title="${TOOLS[t][1]}"${t === S.tool ? ' class="on"' : ''}>${TOOLS[t][0]}</button>`).join('');
   for (const v of Object.values(views)) v.cv.style.cursor = S.tool === 'pan' ? 'grab' : S.tool === 'window' ? 'ns-resize' : 'crosshair';
@@ -942,6 +979,7 @@ function workOnScan() {
   if (SIDES.some((sd) => I[sd] || I.taps[sd].length || I.ends[sd].front || I.ends[sd].back)) out.push('the ID canal');
   if (JAWS.some((j) => S.io[j] && S.io[j].matrix)) out.push('the intraoral scans’ line-up with it');
   if (S.imp.list.length) out.push(`${S.imp.list.length} planned implant${S.imp.list.length === 1 ? '' : 's'}${S.guide.mesh ? ' and the surgical guide' : ''}`);
+  if (S.crown.list.length) out.push(`${S.crown.list.length} virtual ${S.crown.list.length === 1 ? 'tooth' : 'teeth'}`);
   return out;
 }
 let askOpen = false;
@@ -1144,7 +1182,8 @@ function show3D() {
   for (const sd of SIDES) if (S.idc.obj[sd]) S.idc.obj[sd].visible = S.idc.show && !pk && !['tooth', 'replica', 'canal'].includes(id);
   const impOn = !pk && !['tooth', 'replica', 'canal'].includes(id) && (S.imp.show || id === 'implant' || id === 'guide');
   if (r3objs.imp) for (const o of r3objs.imp.values()) o.visible = impOn; if (r3objs.sl) for (const o of r3objs.sl.values()) o.visible = impOn && (id === 'implant' || id === 'guide');
-  if (r3objs.guide) r3objs.guide.visible = id === 'guide';
+  if (r3objs.ax) for (const o of r3objs.ax.values()) o.visible = impOn && id === 'implant'; if (r3objs.cr) for (const [cid, o] of r3objs.cr) { const c = crownById(cid); o.visible = impOn && !(id === 'guide' && r3objs.guide) && !!c && (id !== 'implant' || crownJaw(c) === S.imp.jaw); }
+  if (r3objs.guide) r3objs.guide.visible = id === 'guide'; if (r3objs.bub) r3objs.bub.visible = id === 'guide' && !r3objs.guide;
   planes3D(); viewer.invalidate();
 }
 const isoPreset = (k) => { const P = S.P; return k === 'bone' ? Math.round(P.bone.l - P.bone.w * 0.1) : Math.round(P.teeth.l - P.teeth.w * 0.05); };
@@ -1728,6 +1767,7 @@ function ioOutline(v, g) {
   const sid = stepId(), impOn = S.imp.show || sid === 'implant' || sid === 'guide';
   if (impOn) for (const im of S.imp.list) { const c = impModel(im); if (!c.mesh) continue; const warn = impCheck(im).warn.length > 0, sel = im.id === S.imp.sel; items.push({ id: 'imp' + im.id, mesh: c.mesh, e: IDENT, col: warn ? IC.warn : sel ? IC.sel : IC.ok, ver: c.ver, w: sel ? 2.4 : 1.8 });
     if (sid === 'implant' || sid === 'guide') { const sl = c.M.level === 'bone' ? impSleeve(im) : null; if (sl && sl.mesh) items.push({ id: 'sl' + im.id, mesh: sl.mesh, e: IDENT, col: IC.sleeve, ver: sl.key, w: 1.4 }); } }
+  if (impOn) for (const c of S.crown.list) { const k = crownModel(c); if (k.mesh) items.push({ id: 'cr' + c.id, mesh: k.mesh, e: IDENT, col: IC.crown, ver: k.ver, w: c.id === S.crown.sel ? 2 : 1.4 }); }
   if (S.guide.mesh && sid === 'guide') items.push({ id: 'guide', mesh: S.guide.mesh, e: IDENT, col: IC.guide, ver: S.guide.ver, w: 1.6 });
   const marks = SLICE.has(v.kind) && stepId() === 'idc'; if (!items.length && !pk && !marks) return;
   let P0, du, dv, lim = null;
@@ -1993,7 +2033,7 @@ $('rStl').addEventListener('click', () => { if (!S.rep.mesh) return shell.status
 // checked against the ID canal, the other implants, the roots beside it (from the grey values) and the bone round its shoulder,
 // against limits that can be set. A Bone Level implant gets Straumann's Ø 5 mm T-sleeve at H2, H4 or H6 — the lowest that keeps
 // the sleeve off the gum, unless one is chosen — and its drill and handle; the guide is made on the lined-up intraoral scan.
-const IC = { ok: '#60a5fa', warn: '#f87171', sel: '#bae6fd', sleeve: '#fb923c', guide: '#c4b5fd' };
+const IC = { ok: '#60a5fa', warn: '#f87171', sel: '#bae6fd', sleeve: '#22c55e', guide: '#c4b5fd', crown: '#f1f5f9', axis: '#facc15', zone: '#4ade80', bub: '#38bdf8' };
 const STD_W = { upper: [8.6, 6.6, 7.6, 7.0, 6.7, 10.3, 9.5, 9.0], lower: [5.4, 5.9, 6.9, 7.0, 7.1, 11.0, 10.5, 10.0] };   // usual widths (mm), central incisor to third molar
 let impSeq = 0;
 const impById = (id) => S.imp.list.find((x) => x.id === id) || null, impSel = () => impById(S.imp.sel);
@@ -2104,7 +2144,9 @@ function impChanged(im, live) {
 function alignToImplant(im, keep) {
   const M = impModel(im).M; if (M.error || !S.vol) return;
   const w = M.a[2] < 0 ? M.a.map((x) => -x) : M.a.slice(), md = siteDirs(M.ref).md, ud = dot3(md, w); let u = md.map((x, i) => x - ud * w[i]); const ul = Math.hypot(...u);
-  u = ul > 1e-6 ? u.map((x) => x / ul) : [1, 0, 0]; const vv = cross3(w, u), neg = (x) => x.map((y) => -y);
+  u = ul > 1e-6 ? u.map((x) => x / ul) : [1, 0, 0];
+  if (S.imp.turn) { const th = (S.imp.turn * Math.PI) / 180, wu = cross3(w, u); u = u.map((x, i) => Math.cos(th) * x + Math.sin(th) * wu[i]); }   // (turned about the implant: coDiagnostiX's tangential view)
+  const vv = cross3(w, u), neg = (x) => x.map((y) => -y);
   S.fr = { ax: { u, v: vv, n: w }, co: { u: u.slice(), v: neg(w), n: vv.slice() }, sa: { u: vv.slice(), v: neg(w), n: u.slice() } }; tidyFrames(); S.frVer++;
   S.imp.viewOf = { id: im.id, frVer: S.frVer }; S.cur = w2v(M.at(Math.max(0, M.total / 2 - 2))); clampCur();
   for (const k of SL) { const vw = views[k]; if (vw.w < 20) continue; const [a, b] = fromVox(vw, ...S.cur); if (!keep) vw.z = Math.max(0.05, Math.min(vw.w, vw.h) / (M.total + 18)); vw.cx = a; vw.cy = b; vw.autoFit = false; vw.fitted = true; }
@@ -2113,7 +2155,8 @@ function alignToImplant(im, keep) {
 /** the label of a slice turned along an implant */
 function impViewLabel(k) {
   const o = S.imp.viewOf, im = o && o.frVer === S.frVer ? impById(o.id) : null; if (!im) return null;
-  return { ax: `Across ${impName(im)}`, co: `${impName(im)} · mesial–distal`, sa: `${impName(im)} · buccal–${impJaw(im) === 'upper' ? 'palatal' : 'lingual'}` }[k];
+  const tn = S.imp.turn ? ` (turned ${S.imp.turn > 0 ? '+' : ''}${S.imp.turn}°)` : '';
+  return { ax: `Across ${impName(im)}`, co: `${impName(im)} · mesial–distal${tn}`, sa: `${impName(im)} · buccal–${impJaw(im) === 'upper' ? 'palatal' : 'lingual'}${tn}` }[k];
 }
 /** place an implant where a view was tapped: its shoulder there (a Tissue Level one: the foot of its neck there, at the bone), upright */
 function placeImplant(v, a, b) {
@@ -2150,14 +2193,123 @@ function impFromControls() {
   const M0 = impModel(im).M, ref = M0.error ? im.P : M0.ref; Object.assign(im, spec); const M1 = D.implantModel(im); if (!M1.error) im.P = ref.map((x, i) => x - M1.neckH * im.a[i]);
   S.imp.next = { ...spec }; impControls(); impChanged(im);
 }
+// ───────────── virtual teeth: a crown where the tooth will be, to plan the implant from the restoration (coDiagnostiX's
+// "add tooth"). It stands where that tooth goes along the arch, its neck on the gum of the lined-up scan (or 2.5 mm above the
+// bone); it can be moved by dragging it with the Implant tool, sized, turned and tipped; an implant can be put under it along its
+// long axis, and each implant's summary says where its screw channel comes out through it. ─────────────
+let crownSeq = 0; const crownCache = new Map();
+const crownById = (id) => S.crown.list.find((x) => x.id === id) || null, crownSel = () => crownById(S.crown.sel);
+const crownJaw = (c) => (/^[12]/.test(c.fdi) ? 'upper' : 'lower'), r4 = (x) => Math.round(x * 1e4) / 1e4;
+/** a crown's frame: along the arch towards the midline (a), towards the cheek (b), up to its biting surface (w) — as it was put,
+ *  turned about w, then tipped mesially or distally (about b) and buccally or lingually (about a) */
+function crownFrame(c) {
+  const rot = (v, k, th) => { const c1 = Math.cos(th), s1 = Math.sin(th), kv = cross3(k, v), kd = dot3(k, v); return v.map((x, i) => x * c1 + kv[i] * s1 + k[i] * kd * (1 - c1)); }, R = Math.PI / 180;
+  let a = c.a0.slice(), b = c.b0.slice(), w = c.w0.slice();
+  if (c.turn) { a = rot(a, w, c.turn * R); b = rot(b, w, c.turn * R); }
+  if (c.tiltM) { w = rot(w, b, c.tiltM * R); a = rot(a, b, c.tiltM * R); }
+  if (c.tiltB) { w = rot(w, a, c.tiltB * R); b = rot(b, a, c.tiltB * R); }
+  return { a, b, w };
+}
+const crownKey = (c) => JSON.stringify([c.fdi, c.md, c.bl, c.h, c.o.map(r4), c.a0.map(r4), c.b0.map(r4), c.w0.map(r4), c.turn, c.tiltM, c.tiltB]);
+/** a crown's shape, its frame and its surface (kept until it changes) */
+function crownModel(c) {
+  let k = crownCache.get(c.id); const key = crownKey(c); if (k && k.key === key) return k;
+  const C = D.crownField(c.fdi, { md: c.md, bl: c.bl, h: c.h }), F0 = crownFrame(c), h = 0.3, bb = C.box;
+  const nx = Math.ceil((bb.max[0] - bb.min[0]) / h) + 1, ny = Math.ceil((bb.max[1] - bb.min[1]) / h) + 1, nz = Math.ceil((bb.max[2] - bb.min[2]) / h) + 1, F = new Float32Array(nx * ny * nz);
+  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) F[x + nx * (y + ny * z)] = C.f(bb.min[0] + x * h, bb.min[1] + y * h, bb.min[2] + z * h);
+  let m = N.isoMesh(F, nx, ny, nz, bb.min, h); m = D.taubin(m, 6);
+  const P = m.positions; for (let i = 0; i < P.length; i += 3) { const A = P[i], B = P[i + 1], Z = P[i + 2]; for (let j = 0; j < 3; j++) P[i + j] = c.o[j] + A * F0.a[j] + B * F0.b[j] + Z * F0.w[j]; }
+  if (dot3(cross3(F0.a, F0.b), F0.w) < 0) { const I = m.indices; for (let t = 0; t < I.length; t += 3) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q; } }   // (a mirrored frame: faces kept outwards)
+  k = { key, C, F: F0, mesh: m, ver: ((k && k.ver) || 0) + 1 }; crownCache.set(c.id, k); return k;
+}
+/** the middle of a crown's biting surface */
+const crownTop = (c) => { const F0 = crownModel(c).F; return c.o.map((x, i) => x + (c.h - 1) * F0.w[i]); };
+/** the crown's field at a patient point (< 0 inside it) and the point in its frame */
+function crownAt(c, p) { const k = crownModel(c), F0 = k.F, d = p.map((x, i) => x - c.o[i]), A = dot3(d, F0.a), B = dot3(d, F0.b), Z = dot3(d, F0.w); return { f: k.C.f(A, B, Z), A, B, Z }; }
+/** where a tooth stands along the drawn arch, by the usual widths from the midline → { p, t, n } (the arch's) or null */
+function crownSlot(fdi) {
+  const c = S.arch.curve; if (!c || !/^[1-4][1-8]$/.test(fdi)) return null; const jaw = /^[12]/.test(fdi) ? 'upper' : 'lower', k = +fdi[1] - 1, W = STD_W[jaw]; let acc = 0; for (let i = 0; i < k; i++) acc += W[i];
+  const d = acc + W[k] / 2, s0 = c.length / 2 + (/^[14]/.test(fdi) ? -d : d); return s0 < 0 || s0 > c.length ? null : c.at(s0);
+}
+/** the lined-up scan's surface at (x, y): its top for a lower jaw, its underside for an upper one (patient z) — null with no scan there */
+function gumAt(jaw, x, y, r = 1.2) {
+  const sc = S.io[jaw]; if (!sc || !sc.matrix) return null; const e = sc.matrix.elements, P = sc.mesh.positions, r2 = r * r; let best = null;
+  for (let i = 0; i < P.length; i += 3) { const X = e[0] * P[i] + e[4] * P[i + 1] + e[8] * P[i + 2] + e[12] - x, Y = e[1] * P[i] + e[5] * P[i + 1] + e[9] * P[i + 2] + e[13] - y; if (X * X + Y * Y > r2) continue; const Z = e[2] * P[i] + e[6] * P[i + 1] + e[10] * P[i + 2] + e[14]; if (best == null || (jaw === 'lower' ? Z > best : Z < best)) best = Z; }
+  return best;
+}
+/** the bone's crest under (x, y) along `down` from z (where the cross-hair is): the last bone met going up, or the first going down */
+function crestAt(x, y, down) {
+  const T = boneT(), z0 = v2w(S.cur)[2], at = (d) => D.sampleAt(S.vol, x + d * down[0], y + d * down[1], z0 + d * down[2]);
+  if (at(0) >= T) { for (let d = 0; d >= -25; d -= 0.2) if (at(d) < T) return z0 + (d + 0.2) * down[2]; return null; }
+  let run = 0; for (let d = 0; d <= 25; d += 0.1) { if (at(d) >= T) { run += 0.1; if (run >= 0.5) return z0 + (d - 0.5) * down[2]; } else run = 0; } return null;
+}
+function crownAdd(fdi) {
+  if (!S.vol) return; const at = crownSlot(fdi); if (!at) return shell.status(S.arch.curve ? `${palmer(fdi)} is past the end of the arch that was drawn` : 'Draw the arch first (Panoramic step): the virtual tooth goes where that tooth stands along it', true);
+  const jaw = /^[12]/.test(fdi) ? 'upper' : 'lower', w0 = jaw === 'lower' ? [0, 0, 1] : [0, 0, -1], dirs = siteDirs([at.p[0], at.p[1], 0]), a0 = [dirs.md[0], dirs.md[1], 0], al = Math.hypot(...a0) || 1, a = a0.map((x) => x / al), b = cross3(w0, a), b0 = dot3(b, dirs.buccal) < 0 ? b.map((x) => -x) : b;
+  const gum = gumAt(jaw, at.p[0], at.p[1]), crest = gum == null ? crestAt(at.p[0], at.p[1], w0.map((x) => -x)) : null, z = gum != null ? gum - 0.5 * w0[2] : crest != null ? crest + 2.5 * w0[2] : v2w(S.cur)[2];
+  const k = +fdi[1] - 1, SZ = D.CROWN_SIZES[jaw], c = { id: ++crownSeq, fdi, o: [at.p[0], at.p[1], z], a0: a, b0, w0, md: SZ.md[k], bl: SZ.bl[k], h: SZ.h[k], turn: 0, tiltM: 0, tiltB: 0 };
+  S.crown.list = S.crown.list.filter((x) => x.fdi !== fdi); S.crown.list.push(c); S.crown.sel = c.id; if (jaw !== S.imp.jaw) { S.imp.jaw = jaw; SEG.ijaw(jaw); }
+  S.tool = 'imove'; setTools(); crownChanged(c);
+  shell.status(`Virtual ${palmer(fdi)} added ${gum != null ? 'on the gum of the lined-up scan' : crest != null ? '2.5 mm above the bone (no scan lined up)' : 'at the cross-hair (no scan or bone found)'}: drag it into place with the Implant tool, size and tip it below, then put an implant under it`);
+}
+function crownChanged(c, live) { S.crown.ver++; invalidate(); crown3D(); if (!live) { crownControls(); syncUI(); } }
+function crownSelect(id) { if (S.crown.sel === id) return; S.crown.sel = id; crownControls(); invalidate(); crown3D(); syncUI(); }
+function crownRemove(id) { S.crown.list = S.crown.list.filter((x) => x.id !== id); crownCache.delete(id); if (S.crown.sel === id) S.crown.sel = S.crown.list.length ? S.crown.list[S.crown.list.length - 1].id : null; crownChanged(null); }
+/** the crown under (X, Y) on a view, where the view cuts it */
+function crownHit(v, X, Y) {
+  let best = null; for (const c of S.crown.list) { if (!(v.cut && v.cut['cr' + c.id] && v.cut['cr' + c.id].seg.length)) continue; const F0 = crownModel(c).F, P = viewXY(v, c.o.map((x, i) => x + (c.h / 2) * F0.w[i])); if (!P) continue;
+    const d = Math.hypot(P[0] - X, P[1] - Y); if (d <= (Math.max(c.md, c.bl) / 2) * v.z && (!best || d < best.d)) best = { c, d }; }
+  return best ? best.c : null;
+}
+/** put an implant (the size set for the next one) under a crown, along its long axis: a Bone Level one's shoulder 0.5 mm below
+ *  the crest there, a Tissue Level one's neck ending at the crest (3 mm below the crown's neck if no bone is found) */
+function impUnderCrown(c) {
+  if (!S.vol) return; const F0 = crownModel(c).F, down = F0.w.map((x) => -x), jaw = crownJaw(c); if (jaw !== S.imp.jaw) { S.imp.jaw = jaw; SEG.ijaw(jaw); }
+  const nx = S.imp.next, im = { id: ++impSeq, fdi: c.fdi, line: nx.line, d: nx.d, L: nx.L, platform: nx.platform, neck: nx.neck || '', P: c.o.slice(), a: down, H: 'auto' }, M = D.implantModel(im); if (M.error) return shell.status(M.error, true);
+  const T = boneT(); let crest = null, run = 0; for (let d = 0; d <= 15; d += 0.1) { const q = c.o.map((x, i) => x + d * down[i]); if (D.sampleAt(S.vol, ...q) >= T) { run += 0.1; if (run >= 0.5) { crest = d - 0.5; break; } } else run = 0; }
+  const depth = crest == null ? 3 : crest + (M.level === 'bone' ? 0.5 : -M.neckH); im.P = c.o.map((x, i) => x + depth * down[i]);
+  S.imp.list = S.imp.list.filter((x) => !(x.fdi === c.fdi && impJaw(x) === jaw));   // (one implant per tooth: putting one under it replaces the one planned there)
+  S.imp.list.push(im); S.imp.sel = im.id; S.tool = 'imove'; setTools(); impControls(); if (S.imp.views === 'implant' && S.layout !== 'pano') alignToImplant(im); impChanged(im);
+  shell.status(`${impName(im)}: ${D.implantName(im)} put under the virtual tooth along its long axis${crest == null ? ' (no bone found under it: 3 mm below its neck)' : M.level === 'bone' ? ', its shoulder 0.5 mm below the crest' : ', its polished neck ending at the crest'}`);
+}
+/** where an implant's screw channel comes out through its virtual tooth (the one at its position, or the nearest over it) → { text, angle } or null */
+function screwAccess(im) {
+  const M = impModel(im).M; if (M.error || !S.crown.list.length) return null; const jaw = impJaw(im);
+  let c = S.crown.list.find((x) => x.fdi && x.fdi === im.fdi && crownJaw(x) === jaw);
+  if (!c) { let bd = 5; for (const x of S.crown.list) { if (crownJaw(x) !== jaw) continue; const d = x.o.map((y, i) => y - M.P[i]), t = dot3(d, M.a), r = Math.hypot(...d.map((y, i) => y - t * M.a[i])); if (r < bd) { bd = r; c = x; } } }
+  if (!c) return null; const F0 = crownModel(c).F, angle = Math.acos(N.clamp(-dot3(M.a, F0.w), -1, 1)) * 180 / Math.PI;
+  let inside = false, out = null; for (let t = 0; t >= -30; t -= 0.1) { const r = crownAt(c, M.at(t)); if (r.f < 0) inside = true; else if (inside) { out = r; break; } }
+  const ling = jaw === 'upper' ? 'palatal' : 'lingual';
+  if (!out) return { text: inside ? 'within the tooth all the way up (check its height)' : 'misses the virtual tooth', angle };
+  const top = out.Z >= c.h - 2.8, mid = Math.abs(out.A) <= 0.25 * c.md && Math.abs(out.B) <= 0.25 * c.bl, side = Math.abs(out.B) / c.bl >= Math.abs(out.A) / c.md ? (out.B > 0 ? 'buccal' : ling) : (out.A > 0 ? 'mesial' : 'distal');
+  return { angle, text: top && mid ? 'through the middle of its biting surface: suits a screw-retained crown' : top ? `through its biting surface, ${mm(Math.hypot(out.A, out.B))} from the middle towards the ${side}` : `through its ${side} side: cement-retained, or an angled screw channel` };
+}
+/** the virtual teeth in 3D: white, see-through a little */
+function crown3D() {
+  const R = r3objs.cr || (r3objs.cr = new Map()), live = new Set(S.crown.list.map((c) => c.id));
+  for (const [id, o] of R) if (!live.has(id)) { viewer.remove(o); o.geometry.dispose(); R.delete(id); }
+  for (const c of S.crown.list) { const k = crownModel(c); let o = R.get(c.id); if (!o || o.userData.ver !== k.ver) { if (o) { viewer.remove(o); o.geometry.dispose(); } o = meshObj(k.mesh, new THREE.Color(IC.crown).getHex(), c.id === S.crown.sel ? 0.9 : 0.75); o.userData = { ver: k.ver, noFit: true }; viewer.add(o); R.set(c.id, o); } else { o.material.opacity = c.id === S.crown.sel ? 0.9 : 0.75; } }
+  show3D();
+}
+/** the virtual tooth controls show the chosen one */
+function crownControls() {
+  const c = crownSel(), prev = $('cPos').value; $('cEdit').hidden = !c; $('cPos').innerHTML = (S.imp.jaw === 'upper' ? [1, 2] : [4, 3]).flatMap((q) => (q === 1 || q === 4 ? [8, 7, 6, 5, 4, 3, 2, 1] : [1, 2, 3, 4, 5, 6, 7, 8]).map((t) => `<option value="${q}${t}">${palmer(`${q}${t}`)}</option>`)).join('');
+  const has = (f) => /^[1-4][1-8]$/.test(f || '') && !!$('cPos').querySelector(`option[value="${f}"]`), im = impSel(), free = (f) => !S.crown.list.some((x) => x.fdi === f);
+  // (the tooth chosen before stays chosen; else the chosen implant's, the position set for the next implant, or the first with no virtual tooth yet)
+  $('cPos').value = has(prev) && free(prev) ? prev : im && has(im.fdi) && free(im.fdi) ? im.fdi : has($('iPos').value) && free($('iPos').value) ? $('iPos').value : has(prev) ? prev : ($('cPos').querySelector('option') || {}).value || '';
+  if (!c) return; $('cHead').textContent = `Virtual ${palmer(c.fdi)}`;
+  for (const [id, k] of [['cMd', 'md'], ['cBl', 'bl'], ['cH', 'h'], ['cTurn', 'turn'], ['cTiltM', 'tiltM'], ['cTiltB', 'tiltB']]) RB[id].set(c[k]);
+}
 /** the implants in 3D: blue (red with a warning), the chosen one paler; their sleeves on the Implants and Guide steps */
 function imp3D() {
-  const R = r3objs.imp || (r3objs.imp = new Map()), Rs = r3objs.sl || (r3objs.sl = new Map()), live = new Set(S.imp.list.map((x) => x.id));
+  const R = r3objs.imp || (r3objs.imp = new Map()), Rs = r3objs.sl || (r3objs.sl = new Map()), Ra = r3objs.ax || (r3objs.ax = new Map()), live = new Set(S.imp.list.map((x) => x.id));
   for (const [id, o] of R) if (!live.has(id)) { viewer.remove(o); o.geometry.dispose(); R.delete(id); }
+  for (const [id, o] of Ra) if (!live.has(id)) { viewer.remove(o); o.geometry.dispose(); Ra.delete(id); }
   for (const [id, o] of Rs) if (!live.has(id)) { viewer.remove(o); o.geometry.dispose(); Rs.delete(id); }
   for (const im of S.imp.list) {
     const c = impModel(im); if (!c.mesh) continue; const warn = (impCheckQuiet(im) || { warn: [] }).warn.length > 0, col = new THREE.Color(warn ? IC.warn : im.id === S.imp.sel ? IC.sel : IC.ok).getHex();
     let o = R.get(im.id); if (!o || o.userData.ver !== c.ver) { if (o) { viewer.remove(o); o.geometry.dispose(); } o = meshObj(c.mesh, col); o.userData = { ver: c.ver, noFit: true }; viewer.add(o); R.set(im.id, o); } else o.material.color.setHex(col);
+    let ax = Ra.get(im.id); if (!ax || ax.userData.ver !== c.ver) { if (ax) { viewer.remove(ax); ax.geometry.dispose(); } ax = meshObj(D.tubeMesh([c.M.P, c.M.at(-14)], 0.35, { sides: 12 }), new THREE.Color(IC.axis).getHex()); ax.userData = { ver: c.ver, noFit: true }; viewer.add(ax); Ra.set(im.id, ax); }
     const sl = c.M.level === 'bone' ? impSleeve(im) : null, sk = sl && sl.mesh ? sl.key : ''; let so = Rs.get(im.id);
     if (so && so.userData.key !== sk) { viewer.remove(so); so.geometry.dispose(); Rs.delete(im.id); so = null; }
     if (!so && sl && sl.mesh) { so = meshObj(sl.mesh, new THREE.Color(IC.sleeve).getHex(), 0.85); so.userData = { key: sk, noFit: true }; viewer.add(so); Rs.set(im.id, so); }
@@ -2169,26 +2321,52 @@ const impCheckQuiet = (im) => { try { return impCheck(im); } catch (_) { return 
 /** the implants on the panoramic: each as its outline along the arch, at the height it is */
 function impOnPano(v) {
   if (!S.imp.show || !S.arch.curve) return; const ctx = v.ctx;
+  for (const c of S.crown.list) {
+    const k = crownModel(c); if (!k.cutPan || k.cutPan.key !== k.ver) k.cutPan = { key: k.ver, seg: D.meshCut(k.mesh, IDENT, c.o, k.F.b) }; const sg = k.cutPan.seg; if (!sg.length) continue;
+    ctx.save(); ctx.strokeStyle = IC.crown; ctx.lineWidth = c.id === S.crown.sel ? 1.8 : 1.3; ctx.beginPath();
+    for (let q = 0; q < sg.length; q += 6) { const A = viewXY(v, [sg[q], sg[q + 1], sg[q + 2]]), B = viewXY(v, [sg[q + 3], sg[q + 4], sg[q + 5]]); if (A && B) { ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); } }
+    ctx.stroke(); ctx.restore();
+  }
   for (const im of S.imp.list) {
     const c = impModel(im), M = c.M; if (M.error) continue; const f = archFrameAt(M.ref); if (!f || f.off > 15) continue;
     const md = f.md, d0 = dot3(md, M.a), m = (() => { const x = md.map((y, i) => y - d0 * M.a[i]), l = Math.hypot(...x) || 1; return x.map((y) => y / l); })(), L = [], Rr = [];
     for (const [t, r] of M.prof) { const C = M.at(t), A = viewXY(v, C.map((x, i) => x + r * m[i])), B = viewXY(v, C.map((x, i) => x - r * m[i])); if (A && B) { L.push(A); Rr.push(B); } }
     if (L.length < 2) continue; const warn = impCheck(im).warn.length > 0, col = warn ? IC.warn : IC.ok;
     ctx.save(); ctx.beginPath(); [...L, ...Rr.reverse()].forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fillStyle = warn ? 'rgba(248,113,113,.25)' : 'rgba(96,165,250,.25)'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = im.id === S.imp.sel ? 2.2 : 1.6; ctx.stroke(); ctx.restore();
+    { const th = M.geo.thread; ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = 0.55; ctx.lineWidth = 1; ctx.beginPath(); for (let t = th.from + th.spacing / 2; t < th.to; t += th.spacing) { const r = M.geo.major(t), C = M.at(t), P1 = viewXY(v, C.map((x, i) => x + r * m[i])), P2 = viewXY(v, C.map((x, i) => x - r * m[i])); if (P1 && P2) { ctx.moveTo(P1[0], P1[1]); ctx.lineTo(P2[0], P2[1]); } } ctx.stroke(); ctx.restore(); }   // (the thread, across it)
     const T = viewXY(v, M.P); if (T) tag(ctx, impName(im), [T[0], T[1] - 14], im.id === S.imp.sel ? 'rgba(2,132,199,.92)' : 'rgba(15,42,68,.9)');
   }
 }
-/** on a slice or a cross-section: each implant's name where it crosses, its axis (on to 8 mm above its shoulder: the way the crown
- *  will sit over it) and, on the chosen one with the Implant tool, the round handles at its shoulder and apex */
+/** a view's normal (a unit vector, patient mm): the slices and the panoramic's cross-sections (null for the panoramic) */
+function viewN(v) {
+  if (SLICE.has(v.kind)) { const o = obl(v); return o ? o.f.n : v.kind === 'ax' ? [0, 0, 1] : v.kind === 'co' ? [0, 1, 0] : [1, 0, 0]; }
+  if (v.kind === 'xs') { const X = S.xs[v.m]; return X ? [-X.n[1], X.n[0], 0] : null; } return null;
+}
+/** on a slice or a cross-section: each implant's name where it crosses; where the view runs along it, the screw channel (its axis
+ *  carried 14 mm on above the shoulder, 2.2 mm wide: where the crown's screw comes out — coDiagnostiX's yellow bar) and its safety
+ *  zone (its outline widened by the roots' limit and carried on past the apex by the canal's: green, red with a warning); across
+ *  it, its axis; on the chosen one with the Implant tool, the round handles at its shoulder and apex */
 function impMarks(v) {
-  if (!S.imp.show && !['implant', 'guide'].includes(stepId())) return; const ctx = v.ctx;
+  const sid = stepId(); if (!S.imp.show && !['implant', 'guide'].includes(sid)) return; const ctx = v.ctx, nv = viewN(v);
+  const poly = (pts, col, w, dash, alpha) => { if (pts.some((q) => !q)) return; ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = col; ctx.lineWidth = w; if (dash) ctx.setLineDash(dash); ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.stroke(); ctx.restore(); };
   for (const im of S.imp.list) {
     const c = impModel(im), M = c.M; if (M.error) continue; const sel = im.id === S.imp.sel, cut = v.cut && v.cut['imp' + im.id] && v.cut['imp' + im.id].seg.length;
     const A = viewXY(v, M.at(-8)), B = viewXY(v, M.apex), T = viewXY(v, M.P); if (!A || !B || !T) continue;
-    if (cut || (sel && stepId() === 'implant')) { ctx.save(); ctx.globalAlpha = cut ? 0.9 : 0.4; line(ctx, [A, B], sel ? IC.sel : IC.ok, 1.2, [5, 4]); ctx.restore(); }
+    const along = cut && nv && Math.abs(dot3(nv, M.a)) < 0.5;
+    if (along) {
+      let m = cross3(nv, M.a); const ml = Math.hypot(...m) || 1; m = m.map((x) => x / ml); const off = (p, r) => p.map((x, i) => x + r * m[i]);
+      poly([off(M.at(0), 1.1), off(M.at(-14), 1.1), off(M.at(-14), -1.1), off(M.at(0), -1.1)].map((p) => viewXY(v, p)), IC.axis, sel ? 1.6 : 1.2, null, sel ? 0.95 : 0.65);
+      if (sid === 'implant' && S.imp.zone) {
+        const L = S.imp.lim, dz = L.tooth, warn = impCheck(im).warn.length > 0, R = [], Lf = [];
+        for (const [t, r] of M.prof) { if (t > M.total - 0.4 || r <= 0) continue; R.push(viewXY(v, off(M.at(t), r + dz))); Lf.push(viewXY(v, off(M.at(t), -(r + dz)))); }
+        const rEnd = M.rAt(M.total - 0.5) + dz; R.push(viewXY(v, off(M.at(M.total + L.canal), rEnd))); Lf.push(viewXY(v, off(M.at(M.total + L.canal), -rEnd)));
+        poly([...R, ...Lf.reverse()], warn ? IC.warn : IC.zone, 1.2, [6, 4], 0.85);
+      }
+    } else if (cut || (sel && sid === 'implant')) { ctx.save(); ctx.globalAlpha = cut ? 0.9 : 0.4; line(ctx, [A, B], sel ? IC.sel : IC.ok, 1.2, [5, 4]); ctx.restore(); }
     if (cut) tag(ctx, impName(im), [T[0], T[1] - 16], sel ? 'rgba(2,132,199,.92)' : 'rgba(15,42,68,.9)');
-    if (sel && S.tool === 'imove' && stepId() === 'implant') for (const P of [T, B]) { ctx.save(); ctx.globalAlpha = P[2] <= M.size.d ? 1 : 0.5; dot(ctx, P, IC.sel, 6); ctx.restore(); }
+    if (sel && S.tool === 'imove' && sid === 'implant') for (const P of [T, B]) { ctx.save(); ctx.globalAlpha = P[2] <= M.size.d ? 1 : 0.5; dot(ctx, P, IC.sel, 6); ctx.restore(); }
   }
+  if (sid === 'implant') for (const cr of S.crown.list) { const k = crownModel(cr); if (!k.mesh || !(v.cut && v.cut['cr' + cr.id] && v.cut['cr' + cr.id].seg.length)) continue; const P = viewXY(v, crownTop(cr)); if (P) tag(ctx, `${palmer(cr.fdi) || 'Tooth'} (virtual)`, [P[0], P[1] - 12], cr.id === S.crown.sel ? 'rgba(71,85,105,.95)' : 'rgba(51,65,85,.85)'); }
 }
 /** an implant's summary for the panel and the report */
 function impRows(im) {
@@ -2197,6 +2375,7 @@ function impRows(im) {
   if (d.canal) rows.push(['ID canal', d.canal.d <= 0 ? `into the ${d.canal.sd} canal` : `${mm(d.canal.d)} (${d.canal.sd})`]);
   rows.push(['Root mesially · distally', `${d.mesial ? mm(d.mesial.d) : '> 6 mm'} · ${d.distal ? mm(d.distal.d) : '> 6 mm'}`]);
   if (b) { rows.push([`Bone at the shoulder: buccal · ${ling}`, `${mm(b.top.buccal)} · ${mm(b.top.lingual)}`]); rows.push([M.level === 'bone' ? 'Shoulder to the crest' : 'Foot of the neck to the crest', Math.abs(b.crest) < 0.1 ? 'at the crest' : b.crest > 0 ? `${mm(b.crest)} below it` : `${mm(-b.crest)} above it`]); if (b.beyond) rows.push(['Bone past the apex', b.beyond.then ? `${mm(b.beyond.d)}, then ${b.beyond.then === 'air' ? 'air' : 'soft tissue'}` : `${mm(b.beyond.d)} or more`]); }
+  const sa = screwAccess(im); if (sa) { rows.push(['Screw access (virtual tooth)', sa.text]); if (sa.angle != null) rows.push(['Implant to the tooth’s long axis', `${sa.angle.toFixed(0)}°`]); }
   if (d.implant) rows.push([`Next implant (${impName(d.implant.other)})`, `${d.implant.d <= 0 ? 'touching' : mm(d.implant.d)} · axes ${d.implant.angle.toFixed(0)}° apart`]);
   rows.push(['Tilt from upright', `${up.toFixed(0)}°`]);
   return rows;
@@ -2206,20 +2385,39 @@ function impText(withGuide) {
   if (!S.imp.list.length) return ''; const lines = ['Implant plan on the CBCT (a planning aid: check each position against the scan):'];
   for (const im of S.imp.list) {
     const k = impCheck(im), sl = impSleeve(im); let s = `${impName(im)}: Straumann ${D.implantName(im)}`;
-    if (sl && !sl.none && sl.proto && sl.proto.ok) s += ` — T-sleeve Ø5 at H${sl.H}, ${sl.proto.drill} drill (${sl.proto.length} mm) with the +${sl.proto.handle} mm handle`;
+    if (sl && !sl.none && sl.proto && sl.proto.ok) s += ` — T-sleeve Ø5 (034.053V4) at H${sl.H}, ${sl.proto.drill} drill (${sl.proto.length} mm) with the +${sl.proto.handle} mm handle`;
     else if (sl && sl.none) s += ' — Tissue Level: sleeve and drills not worked out here';
     lines.push(s); lines.push('  ' + impRows(im).map(([a, b]) => `${a}: ${b}`).join('; ') + '.');
     if (k.warn.length) lines.push('  Warnings: ' + k.warn.map((w) => w.t).join('; ') + '.');
   }
   const L = S.imp.lim; lines.push(`Limits: ID canal ${mm(L.canal)}, roots ${mm(L.tooth)}, between implants ${mm(L.implant)}, bone buccal ${mm(L.buccal)} and lingual/palatal ${mm(L.lingual)} at the shoulder.`);
-  if (withGuide && S.guide.mesh && !guideStale()) lines.push(`Surgical guide: tooth-supported on the ${S.guide.info.jaw} scan, ${mm(S.guide.thick, 1)} thick, ${S.guide.gap.toFixed(2)} mm fit, sleeve seat Ø${S.guide.hole.toFixed(2)} mm${S.guide.info.windows ? `, ${S.guide.info.windows} inspection window${S.guide.info.windows === 1 ? '' : 's'}` : ''}.`);
+  if (withGuide && S.guide.mesh && !guideStale()) { const i = S.guide.info; lines.push(`Surgical guide: tooth-supported on the ${i.jaw} scan, resting on ${i.teeth.map(palmer).join(' ') || 'the sleeves’ mounts'}; path of insertion ${i.tilt < 0.5 ? 'square to the jaw' : i.tilt.toFixed(0) + '° over'}; wall ${mm(S.guide.thick, 1)}, offset ${S.guide.gap.toFixed(2)} mm, sleeve seat Ø${S.guide.hole.toFixed(2)} mm${i.connectors ? `, ${i.connectors} connector${i.connectors === 1 ? '' : 's'}` : ''}${i.windows ? `, ${i.windows} inspection window${i.windows === 1 ? '' : 's'}` : ''}${i.text ? `, labelled ${i.text}` : ''}.`); }
   return lines.join('\n');
 }
 async function impCopy(withGuide) { const t = impText(withGuide); if (!t) return shell.status('Place an implant first', true); try { await navigator.clipboard.writeText(t); shell.status('Copied: paste it into the notes'); } catch (_) { const w = $(withGuide ? 'gCopyWrap' : 'iCopyWrap'); w.innerHTML = `<textarea readonly rows="8" style="width:100%;font-size:12px">${N.esc(t)}</textarea>`; w.querySelector('textarea').select(); shell.status('Select and copy the text below', true); } }
+/** the surgical report, as a page to print for theatre: each implant (its system and size, sleeve, drill and handle, the checks),
+ *  the guide's settings and the views as they are on the screen. No patient details: none are kept. */
+async function guideReport() {
+  if (!S.imp.list.length) return shell.status('Place an implant first', true);
+  const esc = N.esc, today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), imgs = [];
+  for (const k of ['ax', 'co', 'sa', 'pan']) { const v = views[k]; if (v && v.w > 40 && v.h > 40) { try { imgs.push([v.lab.textContent || k, v.cv.toDataURL('image/png')]); } catch (_) {} } }
+  try { viewer.invalidate(); imgs.push(['3D', viewer.snapshot()]); } catch (_) {}
+  let rows = '';
+  for (const im of S.imp.list) {
+    const k = impCheck(im), sl = impSleeve(im);
+    const g = sl && !sl.none && sl.proto && sl.proto.ok ? `<tr><td>T-sleeve</td><td>Ø 5 mm, 5 mm long (034.053V4) at H${sl.H}</td></tr><tr><td>Drill</td><td><b>${sl.proto.drill}</b> (${sl.proto.length} mm guided length)</td></tr><tr><td>Drill handle</td><td>+${sl.proto.handle} mm cylinder</td></tr>` : sl && sl.none ? '<tr><td>Guided</td><td>Tissue Level: sleeve and drills not worked out here</td></tr>' : '';
+    rows += `<section><h2>${esc(impName(im))} · Straumann ${esc(D.implantName(im))}</h2><table>${g}${impRows(im).map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>${k.warn.length ? `<p class="warn">${k.warn.map((w) => esc(w.t)).join('<br>')}</p>` : ''}${sl && sl.proto && sl.proto.notes && sl.proto.notes.length ? `<p class="note">${sl.proto.notes.map(esc).join(' ')}</p>` : ''}</section>`;
+  }
+  const G = S.guide, i = G.mesh && !guideStale() ? G.info : null, L = S.imp.lim;
+  const guide = i ? `<section><h2>Surgical guide</h2><table><tr><td>Jaw</td><td>${i.jaw}, tooth-supported on the lined-up intraoral scan</td></tr><tr><td>Resting on</td><td>${esc(i.teeth.map(palmer).join(' ') || 'the sleeves’ mounts')}</td></tr><tr><td>Path of insertion</td><td>${i.tilt < 0.5 ? 'square to the jaw' : i.tilt.toFixed(0) + '° from square'}</td></tr><tr><td>Wall · offset</td><td>${mm(G.thick, 1)} · ${G.gap.toFixed(2)} mm</td></tr><tr><td>Sleeve seat</td><td>Ø ${G.hole.toFixed(2)} mm</td></tr><tr><td>Inspection windows</td><td>${i.windows}</td></tr>${i.connectors ? `<tr><td>Connectors</td><td>${i.connectors}${G.big ? ' (large)' : ''}</td></tr>` : ''}${i.text ? `<tr><td>Label</td><td>${esc(i.text)}</td></tr>` : ''}<tr><td>File</td><td>${i.closed ? 'closed' : 'not closed'}, ${(i.volume / 1000).toFixed(1)} cm³</td></tr></table><p class="note">Check that the guide seats fully through the windows before drilling.</p></section>` : '<section><h2>Surgical guide</h2><p class="note">Not made (or out of date) when this report was made.</p></section>';
+  const html = `<!DOCTYPE html><html lang="en-GB"><head><meta charset="utf-8"><title>Surgical report</title><style>body{font:14px/1.45 system-ui,sans-serif;color:#0f2a44;margin:24px auto;max-width:900px;padding:0 16px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:18px 0 6px;color:#0e7490}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #dbe4ee;padding:4px 6px;vertical-align:top}td:first-child{width:38%;color:#475569}.warn{color:#b91c1c}.note{color:#475569;font-size:12px}.views{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.views figure{margin:0}.views img{width:100%;border:1px solid #cbd5e1;border-radius:6px;background:#000}.views figcaption{font-size:12px;color:#475569}@media print{body{margin:0}section{break-inside:avoid}}</style></head><body><h1>Surgical report — implant plan</h1><p class="note">${esc(today)} · made with Notile CBCT Card (a planning aid). Positions in Palmer notation.</p>${rows}${guide}<section><h2>Limits used</h2><p>ID canal ${mm(L.canal)}, roots ${mm(L.tooth)}, between implants ${mm(L.implant)}, bone at the shoulder: buccal ${mm(L.buccal)}, lingual or palatal ${mm(L.lingual)}.</p></section>${imgs.length ? `<section><h2>Views</h2><div class="views">${imgs.map(([c, u]) => `<figure><img src="${u}" alt="${esc(c)}"><figcaption>${esc(c)}</figcaption></figure>`).join('')}</div></section>` : ''}<p class="note">The drill is the one whose guided length is the implant’s length + H + the sleeve’s 5 mm + the handle’s cylinder, as Straumann’s sleeve-position matrix gives it: check it against the matrix or coDiagnostiX’s protocol. Bone and roots are read from grey values. Not a certified planning system: confirm every position on the scan.</p></body></html>`;
+  const r = await N.saveFile('surgical-report.html', new Blob([html], { type: 'text/html' })); shell.status(r.ok ? r.message + ' — open it and print it for theatre' : r.message, !r.ok && r.code !== 'declined');
+}
 function impRemove(id) { const i = S.imp.list.findIndex((x) => x.id === id); if (i < 0) return; S.imp.list.splice(i, 1); impCache.delete(id); if (S.imp.sel === id) S.imp.sel = S.imp.list.length ? S.imp.list[Math.max(0, i - 1)].id : null; impControls(); impChanged(null); }
 function impReset() {
   S.imp.list = []; S.imp.sel = null; S.imp.viewOf = null; impCache.clear(); S.imp.boneT = null; S.imp.rootT = null;
-  for (const k of ['imp', 'sl']) if (r3objs[k]) { for (const o of r3objs[k].values()) { viewer.remove(o); o.geometry.dispose(); } r3objs[k].clear(); }
+  for (const k of ['imp', 'sl', 'ax', 'cr']) if (r3objs[k]) { for (const o of r3objs[k].values()) { viewer.remove(o); o.geometry.dispose(); } r3objs[k].clear(); }
+  S.crown.list = []; S.crown.sel = null; crownCache.clear(); Object.assign(S.guide, { teeth: null, wins: null, viewDir: null }); S.guide.label.at = null; S.imp.turn = 0; if (RB.iTurn) RB.iTurn.set(0);
   guideDrop(); S.guide.err = '';
 }
 /** the demo: the deeper made-up jaw with its two ID canals, LR6 and LL6 missing, its intraoral scan lined up, the arch, and an
@@ -2229,13 +2427,15 @@ async function impDemo() {
   await loadDemo({ idc: true, missing: [36, 46] }); if (!S.vol) return; const V = S.vol;
   await proposeArch().catch(() => {}); if (S.vol !== V) return; await idcRun({ quiet: true }); if (S.vol !== V) return; await ioDemo().catch(() => {}); if (S.vol !== V) return;
   const t = D.phantomTeeth({}).find((q) => q.name === 46); if (stepId() !== 'implant') shell.goto('implant');
-  if (t) { S.imp.jaw = 'lower'; SEG.ijaw('lower'); S.imp.next = { line: 'BLX', d: 4.0, L: 10, platform: 'RB', neck: '' }; const im = { id: ++impSeq, fdi: '46', line: 'BLX', d: 4.0, L: 10, platform: 'RB', neck: '', P: [t.base[0], t.base[1], 0], a: [0, 0, -1], H: 'auto' }; S.imp.list.push(im); S.imp.sel = im.id; impControls(); S.tool = 'imove'; setTools(); alignToImplant(im); impChanged(im); }
-  shell.status('Implant demo: LR6 is planned; LL6 is missing too — tap it with “Place implant” to plan another');
+  if (t) { S.imp.jaw = 'lower'; SEG.ijaw('lower'); crownAdd('46'); S.imp.next = { line: 'BLX', d: 4.0, L: 10, platform: 'RB', neck: '' }; const im = { id: ++impSeq, fdi: '46', line: 'BLX', d: 4.0, L: 10, platform: 'RB', neck: '', P: [t.base[0], t.base[1], 0], a: [0, 0, -1], H: 'auto' }; S.imp.list.push(im); S.imp.sel = im.id; impControls(); S.tool = 'imove'; setTools(); alignToImplant(im); impChanged(im); }
+  shell.status('Implant demo: LR6 is planned under a virtual LR6; LL6 is missing too — add a virtual LL6 and put an implant under it, or tap it with “Place implant”');
 }
 function impSync() {
   const has = !!S.vol, list = S.imp.list, im = impSel();
   for (const id of ['iPlace', 'iLine', 'iD', 'iL', 'iPos', 'iCopy']) $(id).disabled = !has; for (const b of ['iJaw', 'iViews', 'iNeck']) for (const x of $(b).querySelectorAll('button')) x.disabled = !has;
-  $('iCopy').disabled = !list.length; $('iDemo').hidden = false;
+  $('iCopy').disabled = !list.length; $('iDemo').hidden = false; $('cAdd').disabled = $('cPos').disabled = !has; $('iTurn').disabled = !has;
+  $('cList').innerHTML = S.crown.list.map((c) => { const under = list.find((x) => x.fdi === c.fdi && impJaw(x) === crownJaw(c)); return `<div class="sum imp${c.id === S.crown.sel ? ' on' : ''}" data-cr="${c.id}"><h5>Virtual ${N.esc(palmer(c.fdi))} · ${c.md.toFixed(1)} × ${c.bl.toFixed(1)} × ${c.h.toFixed(1)} mm</h5><div><span>Under it</span><b>${under ? N.esc(D.implantName(under)) : 'no implant yet'}</b></div></div>`; }).join('');
+  if (!$('cEdit').hidden !== !!crownSel()) crownControls();
   $('iLead').textContent = !has ? 'Open the CBCT first: the implants are planned in it. Or try the implant demo.' : !list.length ? `With “Place implant” in the bar above the slices, tap where the implant’s shoulder goes — in a slice, a cross-section or the panoramic: it stands upright there, its size as set below. Then drag it into place and tilt it by its round ends.${!idcAny() ? ' Find the ID canal first (ID canal step) to be warned near it.' : ''}${!S.arch.curve ? ' With the arch drawn (Panoramic step) the tooth position, the buccal side and the panoramic follow.' : ''}` : 'Drag an implant to move it, drag its round ends to tilt it; tap another to choose it. The slices run along the chosen implant: across it, mesial–distal and buccal–lingual. Each is checked against the limits below.';
   let out = '';
   for (const x of list) {
@@ -2246,15 +2446,56 @@ function impSync() {
     if (sel) out += `<div class="btns"><button class="btn" type="button" data-ia="views" title="Turn the slices to run along this implant">Slices along it</button><button class="btn" type="button" data-ia="upright" title="Stand it upright, its shoulder where it is">Upright</button>${list.length > 1 ? '<button class="btn" type="button" data-ia="parallel" title="Turn it parallel to the nearest other implant">Parallel to the next</button>' : ''}<button class="btn" type="button" data-ia="up" title="Half a millimetre shallower">½ mm up</button><button class="btn" type="button" data-ia="down" title="Half a millimetre deeper">½ mm down</button><button class="btn" type="button" data-ia="remove" title="Take this implant out of the plan">Remove</button></div>`;
     out += '</div>';
   }
-  if (list.length) out += '<p class="note">The roots are read from the grey values (bright as dentine), and cortical bone can read as bright: check them, and every distance, in the slices along the implant. The outline is drawn from the published diameter and length in the shape of its line, not from the manufacturer’s design files.</p>';
+  if (list.length) out += '<p class="note">The roots are read from the grey values (bright as dentine), and cortical bone can read as bright: check them, and every distance, in the slices along the implant. Each implant is drawn from Straumann’s published dimensions — its thread’s pitch and depth, its core, neck and apex — not from Straumann’s design files; the connection inside it is drawn to look right, not to measure. Distances are to the thread’s crests.</p>';
   $('iList').innerHTML = out; shell.markDone('implant', list.length > 0);
   if (!list.length) $('iCopyWrap').innerHTML = '';
 }
 
-// ── the surgical guide ──
+// ── the surgical guide, as coDiagnostiX's guide wizard makes one: the path of insertion, the teeth it rests on (a contact
+//    "bubble" on each, and one round each sleeve), its offset and wall, connectors, inspection windows, a label and marks ──
 const guideJaw = () => S.imp.jaw;
 const guideList = () => S.imp.list.filter((im) => impJaw(im) === guideJaw());
-function guideKey() { const sc = S.io[guideJaw()]; return JSON.stringify([guideJaw(), guideList().map((im) => [impKey(im), (impSleeve(im) || {}).H]), sc && sc.matrix ? [sc.key, sc.matrix.elements.map((x) => +x.toFixed(5))] : null, ['thick', 'gap', 'cover', 'span', 'wall', 'hole', 'windows', 'cell'].map((k) => S.guide[k]), S.arch.ver]); }
+/** the teeth of a jaw in the chart's order, right to left as the patient's (UR8…UR1 UL1…UL8; LR8…LR1 LL1…LL8) */
+const guideOrder = (jaw) => (jaw === 'upper' ? [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28] : [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38]).map(String);
+const guideSites = () => guideList().map((im) => im.fdi || guessFdi(impModel(im).M.ref, guideJaw())).filter(Boolean);
+/** the usual teeth: from two before the first implant to two past the last, every tooth between (each implant's own place has
+ *  its sleeve's mount) — one guide over that stretch of the arch, as coDiagnostiX guides are usually drawn */
+function guideTeethAuto() { const order = guideOrder(guideJaw()), sites = guideSites(), idx = sites.map((f) => order.indexOf(f)).filter((i) => i >= 0); if (!idx.length) return []; const lo = Math.max(0, Math.min(...idx) - 2), hi = Math.min(order.length - 1, Math.max(...idx) + 2); return order.slice(lo, hi + 1).filter((f) => !sites.includes(f)); }
+const guideTeeth = () => (S.guide.teeth || guideTeethAuto()).filter((f) => !guideSites().includes(f));
+/** the way the guide goes on (unit, patient mm): from the teeth towards where it comes from */
+function guideDir() {
+  const jaw = guideJaw(), straight = jaw === 'lower' ? [0, 0, 1] : [0, 0, -1], G = S.guide;
+  if (G.dir === 'view' && G.viewDir) return G.viewDir.slice();
+  if (G.dir === 'sleeves') { const s = [0, 0, 0]; for (const im of guideList()) { const M = impModel(im).M; if (M.error) continue; for (let i = 0; i < 3; i++) s[i] -= M.a[i]; } const l = Math.hypot(...s); if (l > 1e-6) return s.map((x) => x / l); }
+  return straight;
+}
+const guideTilt = () => { const d = guideDir(), up = guideJaw() === 'lower' ? 1 : -1; return Math.acos(N.clamp(d[2] * up, -1, 1)) * 180 / Math.PI; };
+/** the scan of the guide's jaw in patient mm (kept until it moves) */
+let scanW = null;
+function guideScanW() { const sc = S.io[guideJaw()]; if (!sc || !sc.matrix) return null; const key = `${sc.key}|${sc.ver}|${sc.matrix.elements.map((x) => x.toFixed(5)).join(',')}`; if (!scanW || scanW.key !== key) scanW = { key, mesh: N.transformMesh(sc.mesh, sc.matrix) }; return scanW.mesh; }
+/** the scan's highest point along `dir` within r mm of a line along `dir` through p (patient mm), or null */
+function scanTop(mesh, p, dir, r) {
+  const P = mesh.positions, r2 = r * r; let best = -Infinity, bp = null;
+  for (let i = 0; i < P.length; i += 3) { const dx = P[i] - p[0], dy = P[i + 1] - p[1], dz = P[i + 2] - p[2], t = dx * dir[0] + dy * dir[1] + dz * dir[2], ex = dx - t * dir[0], ey = dy - t * dir[1], ez = dz - t * dir[2]; if (ex * ex + ey * ey + ez * ez > r2) continue; if (t > best) { best = t; bp = [P[i], P[i + 1], P[i + 2]]; } }
+  return bp;
+}
+/** the contact bubbles: one on each tooth chosen (its middle 2 mm under the scan's top there) and one round each sleeve, along the arch → [{ fdi, c, r, top, s, sleeve }] */
+function guideBubbles() {
+  const mesh = guideScanW(); if (!mesh || !S.arch.curve) return []; const dir = guideDir(), G = S.guide, out = [];
+  for (const f of guideTeeth()) { const at = crownSlot(f); if (!at) continue; const top = scanTop(mesh, [at.p[0], at.p[1], 0], dir, 2.5); if (!top) continue; out.push({ fdi: f, c: top.map((x, i) => x - 2 * dir[i]), r: G.bub / 2, top, s: archFrameAt(top).s }); }
+  for (const im of guideList()) { const M = impModel(im).M; if (M.error) continue; const top = scanTop(mesh, M.P, dir, 2.5); if (!top) continue; out.push({ fdi: im.fdi, c: top.map((x, i) => x - 1 * dir[i]), r: G.mount / 2, top, s: archFrameAt(top).s, sleeve: im.id }); }
+  return out.sort((a, b) => a.s - b.s);
+}
+/** the usual windows: over the tooth either side of each implant, if the guide rests on it (kept until the plan changes) */
+let winsAuto = { key: '', v: [] };
+function guideWinsAuto() {
+  const mesh = guideScanW(); if (!mesh) return []; const order = guideOrder(guideJaw()), teeth = guideTeeth(), dir = guideDir(), out = [];
+  const key = JSON.stringify([scanW && scanW.key, guideSites(), teeth, dir.map((x) => +x.toFixed(4)), S.arch.ver]); if (winsAuto.key === key) return winsAuto.v.map((w) => ({ ...w }));
+  for (const f of guideSites()) { const i = order.indexOf(f); for (const d of [-1, 1]) { const g = order[i + d]; if (!g || !teeth.includes(g) || out.some((w) => w.fdi === g)) continue; const at = crownSlot(g); if (!at) continue; const top = scanTop(mesh, [at.p[0], at.p[1], 0], dir, 2); if (top) out.push({ fdi: g, p: top, d: 5, h: 10 }); } }
+  winsAuto = { key, v: out }; return out.map((w) => ({ ...w }));
+}
+const guideWins = () => S.guide.wins || guideWinsAuto();
+function guideKey() { const sc = S.io[guideJaw()], G = S.guide; return JSON.stringify([guideJaw(), guideList().map((im) => [impKey(im), (impSleeve(im) || {}).H]), sc && sc.matrix ? [sc.key, sc.matrix.elements.map((x) => +x.toFixed(5))] : null, ['thick', 'gap', 'wall', 'hole', 'cell', 'dir', 'bub', 'mount', 'big', 'marks'].map((k) => G[k]), guideDir().map((x) => +x.toFixed(4)), guideTeeth(), G.wins, G.label, S.arch.ver]); }
 const guideStale = () => !!S.guide.mesh && S.guide.key !== guideKey();
 function guideDrop() { const G = S.guide; G.mesh = null; G.info = null; G.key = ''; G.ver++; if (r3objs.guide) { viewer.remove(r3objs.guide); r3objs.guide.geometry.dispose(); r3objs.guide = null; } }
 /** what stands in the way of a guide, in words ('' when it can be made) */
@@ -2262,64 +2503,122 @@ function guideBlocked() {
   const jaw = guideJaw(), list = guideList(), sc = S.io[jaw];
   if (!S.vol) return 'Open the CBCT first.'; if (!list.length) return `Plan an implant in the ${jaw} jaw first (Implants step).`;
   if (!sc || !sc.matrix) return `Line up the ${jaw} intraoral scan with the CBCT first (Intraoral scans step): the guide is made on it.`;
-  for (const im of list) { const sl = impSleeve(im); if (!sl || sl.none) return `${impName(im)} is a Tissue Level implant: guided sleeves are offered for Bone Level implants (BLX, BLT, BL) here. Take it out of the plan, or plan a Bone Level implant.`; if (!sl.proto || !sl.proto.ok) return `${impName(im)}: ${((sl.proto && sl.proto.notes) || []).join(' ') || 'no sleeve height works for it.'}`; }
+  if (!S.arch.curve) return 'Draw the arch first (Panoramic step): the teeth the guide rests on are found along it.';
+  for (const im of list) { const sl = impSleeve(im); if (!sl || sl.none) return `${impName(im)} is a Tissue Level implant: guided sleeves are offered for Bone Level implants (BLX, BLT, BL) here. Take it out of the plan, or plan a Bone Level implant.`; if (!sl.proto || !sl.proto.ok) return `${impName(im)}: ${(sl.proto && sl.proto.notes.join(' ')) || 'no sleeve height works for it.'}`; }
+  if (S.guide.dir === 'view' && !S.guide.viewDir) return 'Turn the 3D view to look the way the guide should go on, then choose “As the 3D view” again.';
   return '';
 }
+/** the guide's buccal mark and the label's place: the cheek side of a point, from the arch */
+const buccalAt = (p) => { const d = siteDirs(p).buccal; return [d[0], d[1], 0]; };
 async function guideMake() {
   const why = guideBlocked(); if (why) { S.guide.err = why; syncUI(); return shell.status(why, true); }
-  if (S.busy) return; S.busy = true; const V = S.vol, gen = S.caseGen, jaw = guideJaw(), list = guideList(), sc = S.io[jaw], G = S.guide, key = guideKey();
+  if (S.busy) return; S.busy = true; const V = S.vol, gen = S.caseGen, jaw = guideJaw(), list = guideList(), G = S.guide, key = guideKey();
   try {
     const r = await shell.busy('Making the guide…', async () => {
       await N.sleep(30); await SOL.ready(); if (S.vol !== V) return null;
-      const scan = N.transformMesh(sc.mesh, sc.matrix), sl = list.map((im) => ({ im, M: impModel(im).M, s: impSleeve(im) })), c = S.arch.curve;
-      const sleeves = sl.map(({ M, s }) => { const at = D.sleeveOf(M, s.H); return { bottom: at.bottom, axis: at.up, height: D.T_SLEEVE.height, body: D.T_SLEEVE.body, rim: D.T_SLEEVE.rim, hole: G.hole, drill: D.T_SLEEVE.d }; });
-      // the part of the arch it covers: along the arch from the first implant to the last and G.span beyond, out to 14 mm either side of the arch line
-      let keep = null, wins = [], box = null; const xy = sl.map(({ M }) => M.ref);
-      if (c) {
-        const ss = sl.map(({ M }) => archFrameAt(M.ref).s), s0 = Math.max(0, Math.min(...ss) - G.span), s1 = Math.min(c.length, Math.max(...ss) + G.span), samp = [];
-        for (let s = s0; s <= s1 + 1e-9; s += 0.5) samp.push(c.at(s).p);
-        keep = (x, y) => { for (const p of samp) if ((p[0] - x) ** 2 + (p[1] - y) ** 2 < 196) return true; return false; };
-        const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (const p of samp) for (let i = 0; i < 2; i++) { lo[i] = Math.min(lo[i], p[i] - 17); hi[i] = Math.max(hi[i], p[i] + 17); } box = { min: lo, max: hi };
-        if (G.windows) for (const s of ss) for (const d of [-8.5, 8.5]) { const q = s + d; if (q >= s0 && q <= s1) wins.push(c.at(q).p); }
-      } else { keep = (x, y) => xy.some((p) => Math.hypot(p[0] - x, p[1] - y) < G.span + 6); box = { min: [Math.min(...xy.map((p) => p[0])) - G.span - 8, Math.min(...xy.map((p) => p[1])) - G.span - 8], max: [Math.max(...xy.map((p) => p[0])) + G.span + 8, Math.max(...xy.map((p) => p[1])) + G.span + 8] }; }
-      const t0 = performance.now(), out = SOL.surgicalGuide({ scan, up: jaw === 'upper' ? -1 : 1, sleeves, keep, box, windows: wins, thick: G.thick, gap: G.gap, cover: G.cover, wall: G.wall, cell: G.cell });
-      return { ...out, check: N.meshFileCheck(out.mesh), seconds: (performance.now() - t0) / 1000 };
+      const scan = guideScanW(), dir = guideDir(), bubbles = guideBubbles();
+      const sleeves = list.map((im) => { const M = impModel(im).M, s = impSleeve(im), at = D.sleeveOf(M, s.H); return { bottom: at.bottom, axis: at.up, height: D.T_SLEEVE.height, body: D.T_SLEEVE.body, rim: D.T_SLEEVE.rim, hole: G.hole, drill: D.T_SLEEVE.d, mark: G.marks ? buccalAt(M.P) : null }; });
+      const keep = (x, y, z) => { for (const b of bubbles) { const dx = x - b.c[0], dy = y - b.c[1], dz = z - b.c[2]; if (dx * dx + dy * dy + dz * dz < b.r * b.r) return true; } return false; };
+      // the connectors: between neighbouring bubbles that do not meet — up from each, over everything between them and down to
+      // the other. One that ends at a sleeve meets its housing's side, half way up its body (the drill handle's room above stays clear)
+      const rr = G.big ? 2 : 1.5, lift = G.gap + G.thick / 2, connectors = [], bySleeve = new Map(list.map((im, k) => [im.id, sleeves[k]]));
+      const winsNow = guideWins();
+      const endOf = (b, toward) => {
+        const sv = b.sleeve != null && bySleeve.get(b.sleeve);
+        if (sv) { const c0 = sv.bottom.map((x, k) => x + 2 * sv.axis[k]), d0 = toward.map((x, k) => x - c0[k]), t = dot3(d0, sv.axis); let u = d0.map((x, k) => x - t * sv.axis[k]); const ul = Math.hypot(...u) || 1; u = u.map((x) => x / ul); return c0.map((x, k) => x + (sv.rim / 2 + G.wall - 0.6) * u[k]); }   // (in the housing's wall, half way up its body)
+        // on the tooth's top, clear of a window over it: moved towards the other end until it is
+        let p = b.top; const w = winsNow.find((x) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1]) < x.d / 2 + 1.5);
+        if (w) { let h = [toward[0] - p[0], toward[1] - p[1], 0]; const hl = Math.hypot(...h) || 1; h = h.map((x) => x / hl); const q = [w.p[0] + (w.d / 2 + 1.8) * h[0], w.p[1] + (w.d / 2 + 1.8) * h[1], p[2]], t = scanTop(scan, q, dir, 1); if (t) p = t; }
+        return p.map((x, k) => x + lift * dir[k]);
+      };
+      for (let i = 0; i + 1 < bubbles.length; i++) {
+        const A = bubbles[i], B = bubbles[i + 1], d = Math.hypot(...A.c.map((x, k) => x - B.c[k]));
+        const A1 = endOf(A, B.top), B1 = endOf(B, A.top); let hi = -Infinity;
+        for (let u = 0; u <= 1.0001; u += 1 / Math.max(2, Math.ceil(d))) { const q = A1.map((x, k) => x + u * (B1[k] - x)), t = scanTop(scan, q, dir, rr + 0.5); if (t) hi = Math.max(hi, dot3(t, dir)); }
+        const ha = dot3(A1, dir), hb = dot3(B1, dir), H = Math.max(hi + G.gap + rr + 0.3, ha, hb), up = (p, h0) => p.map((x, k) => x + (H - h0) * dir[k]), A2 = up(A1, ha), B2 = up(B1, hb);
+        connectors.push({ chain: [{ a: A1, b: A2, r: rr }, { a: A2, b: B2, r: rr }, { a: B2, b: B1, r: rr }], apart: true });   // (only if those two would be apart)
+      }
+      const lo = [Infinity, Infinity], hi2 = [-Infinity, -Infinity]; for (const b of bubbles) for (let i = 0; i < 2; i++) { lo[i] = Math.min(lo[i], b.c[i] - b.r - 6); hi2[i] = Math.max(hi2[i], b.c[i] + b.r + 6); }
+      const box = { min: lo, max: hi2 }, wins = guideWins().map((w) => ({ p: w.p, d: w.d, h: w.h }));
+      let label = null; const txt = (G.label.text || '').toUpperCase().split('').filter((ch) => SOL.LABEL_CHARS.includes(ch)).join('').trim();
+      if (txt) { let at = G.label.at; if (!at) { const far = bubbles.filter((b) => !b.sleeve).sort((a, b) => Math.min(...list.map((im) => Math.abs(archFrameAt(impModel(im).M.P).s - b.s))) - Math.min(...list.map((im) => Math.abs(archFrameAt(impModel(im).M.P).s - a.s))))[0] || bubbles[0]; at = far ? far.top.map((x, i) => x - 1 * dir[i]) : null; } if (at) label = { text: txt, height: G.label.size, at, out: buccalAt(at) }; }
+      const opts = { scan, dir, sleeves, keep, box, connectors, windows: wins, label, thick: G.thick, gap: G.gap, wall: G.wall, cell: G.cell };
+      const t0 = performance.now(), out = SOL.surgicalGuide(opts);
+      return { ...out, check: N.meshFileCheck(out.mesh), seconds: (performance.now() - t0) / 1000, bubbles: bubbles.length, teeth: bubbles.filter((b) => b.sleeve == null).map((b) => b.fdi), label: txt, tilt: guideTilt() };
     });
     if (!r || S.vol !== V || gen !== S.caseGen) return;
     guideDrop(); const b = N.meshBounds(r.mesh);
-    Object.assign(G, { mesh: r.mesh, key, err: '', info: { ...r.info, jaw, tris: r.mesh.indices.length / 3, size: b.size, check: r.check, closed: r.check.closed && !r.check.unused, seconds: r.seconds, implants: list.map(impName) } }); G.ver++;
+    Object.assign(G, { mesh: r.mesh, key, err: '', info: { ...r.info, jaw, tris: r.mesh.indices.length / 3, size: b.size, check: r.check, closed: r.check.closed && !r.check.unused, seconds: r.seconds, implants: list.map(impName), bubbles: r.bubbles, text: r.label, tilt: r.tilt, teeth: r.teeth } }); G.ver++;
     const o = meshObj(r.mesh, new THREE.Color(IC.guide).getHex(), 0.55); o.userData.noFit = true; viewer.add(o); r3objs.guide = o;
     show3D(); invalidate(); syncUI(); shell.status(`Guide made for ${list.map(impName).join(', ')}: check it on the scan in 3D and in the slices before printing`);
   } catch (e) { S.guide.err = (e && e.message) || String(e); syncUI(); }
   finally { S.busy = false; }
 }
+/** the bubbles in 3D on the guide step, before the guide is made (see-through spheres, as coDiagnostiX shows them) */
+let bubKey = '';
+function guideBubbles3D() {
+  const show = stepId() === 'guide' && !S.guide.mesh && !guideBlocked(), key = show ? guideKey() : '';
+  if (key === bubKey && (!show || r3objs.bub)) { if (r3objs.bub) r3objs.bub.visible = show; return; }
+  bubKey = key; if (r3objs.bub) { viewer.remove(r3objs.bub); r3objs.bub.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); r3objs.bub = null; }
+  if (!show) return; const g = new THREE.Group(); g.userData.noFit = true;
+  for (const b of guideBubbles()) { const m = new THREE.Mesh(new THREE.SphereGeometry(b.r, 32, 20), new THREE.MeshStandardMaterial({ color: b.sleeve ? IC.sleeve : IC.bub, transparent: true, opacity: 0.28, depthWrite: false, roughness: 0.4 })); m.position.set(...b.c); g.add(m); }
+  for (const w of guideWins()) { const m = new THREE.Mesh(new THREE.CylinderGeometry(w.d / 2, w.d / 2, w.h, 32, 1, true), new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })); const dir = guideDir(); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...dir)); m.position.set(...w.p); g.add(m); }
+  viewer.add(g); r3objs.bub = g; viewer.invalidate();
+}
+/** tapping the scan in 3D for a window or the label */
+let guidePicking = false;
+function guidePick(what) {
+  guidePicking = true; const sc = S.io[guideJaw()]; if (!sc || !sc.obj) return shell.status('Line up the scan of that jaw first', true); if (stepId() !== 'guide') shell.goto('guide');
+  shell.hint(what === 'win' ? 'Tap the scan in 3D where the window should be: over a tooth' : 'Tap the scan in 3D on the cheek side of a tooth: the label goes on the guide’s outside there');
+  viewer.setTool({ cursor: 'crosshair', onClick: (i) => { const h = i.pick([sc.obj]); if (!h) return; const p = h.point.toArray(); viewer.setTool(null); guidePicking = false;
+    if (what === 'win') { S.guide.wins = guideWins().map((w) => ({ ...w })); S.guide.wins.push({ fdi: guessFdi(p, guideJaw()), p, d: 5, h: 10 }); shell.status('Window added: set its size in the list'); }
+    else { S.guide.label.at = p; shell.status('The label goes on the guide’s outside there'); }
+    syncUI(); } });
+}
 function guideSync() {
-  const G = S.guide, has = !!S.vol, why = has ? guideBlocked() : 'Open the CBCT first.', st = guideStale();
-  $('gMake').disabled = !!why; $('gStl').disabled = !G.mesh || st; $('gCopy').disabled = !S.imp.list.length;
-  $('gLead').textContent = why || 'Each Bone Level implant gets Straumann’s Ø 5 mm T-sleeve: at H2, H4 or H6 above its shoulder — the lowest that stays off the gum, unless you choose — with its drill and handle. The guide is made on the lined-up intraoral scan, tooth-supported, with a housing for each sleeve.';
+  const G = S.guide, has = !!S.vol, why = has ? guideBlocked() : 'Open the CBCT first.', st = guideStale(), jaw = guideJaw();
+  $('gMake').disabled = !!why; $('gStl').disabled = !G.mesh || st; $('gCopy').disabled = !S.imp.list.length; $('gReport').disabled = !S.imp.list.length;
+  $('gLead').textContent = why || 'Each Bone Level implant gets Straumann’s Ø 5 mm T-sleeve at H2, H4 or H6 above its shoulder — the lowest that stays off the gum, unless you choose — with its drill and handle. Then set the path of insertion and the teeth it rests on, and make the guide.';
   let sh = '';
   for (const im of guideList()) {
     const sl = impSleeve(im); if (!sl) continue;
     sh += `<div class="sum"><h5>${N.esc(impName(im))} · ${N.esc(D.implantName(im))}${sl.none ? '<span class="okb warn">Tissue Level</span>' : ''}</h5>`;
     if (sl.none) { sh += '<p class="note warn">Guided sleeves are offered for Bone Level implants here: for a Tissue Level implant, whether H is counted from its shoulder or from the bone decides the drill depth — take its protocol from coDiagnostiX or Straumann’s matrix.</p></div>'; continue; }
-    sh += `<div class="row"><label>Sleeve</label><div class="seg" data-gs="${im.id}">${['auto', 2, 4, 6].map((H) => `<button type="button" data-v="${H}" class="${String(im.H) === String(H) ? 'on' : ''}"${H !== 'auto' && !sl.opts.find((o) => o.H === H).proto.ok ? ' disabled' : ''} title="${H === 'auto' ? 'The lowest height that keeps the sleeve off the gum' : `The sleeve's bottom ${H} mm above the implant's shoulder`}">${H === 'auto' ? `Auto${sl.auto ? ' (H' + sl.auto + ')' : ''}` : 'H' + H}</button>`).join('')}</div></div>`;
+    sh += `<div class="row"><label>Sleeve</label><div class="seg" data-gs="${im.id}">${['auto', 2, 4, 6].map((H) => `<button type="button" data-v="${H}" class="${String(im.H) === String(H) ? 'on' : ''}"${H !== 'auto' && !sl.opts.find((o) => o.H === H).proto.ok ? ' disabled' : ''} title="${H === 'auto' ? 'The lowest that stays off the gum' : 'H' + H + ': the sleeve’s bottom ' + H + ' mm above the shoulder'}">${H === 'auto' ? 'Auto' + (sl.auto ? ' (H' + sl.auto + ')' : '') : 'H' + H}</button>`).join('')}</div></div>`;
+    sh += `<div><span>T-sleeve</span><b>Ø 5 mm, 5 mm long (034.053V4)${sl.H ? ' at H' + sl.H : ''}</b></div>`;
     if (sl.proto && sl.proto.ok) sh += `<div><span>Drill</span><b>${sl.proto.drill} (${sl.proto.length} mm)</b></div><div><span>Drill handle</span><b>+${sl.proto.handle} mm cylinder</b></div>`;
     sh += `<div><span>Sleeve to the gum</span><b>${sl.clear == null ? 'no scan lined up' : sl.clear < 0 ? 'touching: ' + mm(-sl.clear) + ' in' : mm(sl.clear)}</b></div>`;
     sh += sl.opts.map((o) => `<div><span>At H${o.H}</span><b>${o.proto.ok ? `${o.proto.drill} +${o.proto.handle}` : 'no drill'}${o.clear == null ? '' : o.clear < 0 ? ' · on the gum' : ` · ${mm(o.clear)} clear`}</b></div>`).join('');
-    const notes = [...((sl.proto && sl.proto.notes) || [])]; if (sl.clear != null && sl.clear < 0) notes.push('The sleeve would sit on the gum or meet a tooth at this height: Straumann asks that the sleeve does not touch the tissue.'); if (im.d > 4.5) notes.push('Wider than 4.5 mm: Straumann’s guided drills go to Ø 4.2 mm — finish the bed and place it freehand.');
+    const notes = [...((sl.proto && sl.proto.notes) || [])]; if (sl.clear != null && sl.clear < 0) notes.push('The sleeve would sit on the gum or meet a tooth at this height: Straumann asks that the sleeve does not touch the tissue.'); if (im.d > 4.5) notes.push('Wider than 4.5 mm: Straumann’s guided protocol finishes it freehand after the Ø 4.2 mm drill.');
     sh += notes.map((t) => `<p class="note warn">${N.esc(t)}</p>`).join('') + '</div>';
   }
   $('gSleeves').innerHTML = sh;
+  // the path of insertion
+  SEG.gdir(G.dir); for (const x of $('gDir').querySelectorAll('button')) x.disabled = !has;
+  const tilt = has && guideList().length ? guideTilt() : null;
+  $('gDirNote').textContent = tilt == null ? '' : `${G.dir === 'sleeves' ? 'Along the sleeves' : G.dir === 'view' ? 'As the 3D view looked' : 'Straight'}: ${tilt < 0.5 ? 'square to the jaw' : tilt.toFixed(0) + '° from square to the jaw'}.${tilt > 25 ? ' That far over, more of the teeth is lost to the undercuts: check it seats.' : ''}`;
+  // the teeth it rests on
+  const order = guideOrder(jaw), teeth = new Set(guideTeeth()), sites = new Set(guideSites());
+  $('gTeethR').textContent = jaw === 'upper' ? 'UR' : 'LR'; $('gTeethL').textContent = jaw === 'upper' ? 'UL' : 'LL';
+  const btn = (f) => `<button type="button" data-t="${f}" class="${teeth.has(f) || sites.has(f) ? 'on' : ''}"${sites.has(f) || !has ? ' disabled' : ''} title="${sites.has(f) ? palmer(f) + ': an implant — its sleeve has its own bubble' : palmer(f)}">${f[1]}${sites.has(f) ? '•' : ''}</button>`;
+  $('gTeeth1').innerHTML = order.slice(0, 8).map(btn).join(''); $('gTeeth2').innerHTML = order.slice(8).map(btn).join('');
+  // the windows
+  const wins = has && !why ? guideWins() : [];
+  $('gWins').innerHTML = wins.length ? wins.map((w, i) => `<div class="row" data-w="${i}"><label>${w.fdi ? N.esc(palmer(w.fdi)) : 'Window ' + (i + 1)}</label><input type="number" min="3" max="14" step="0.5" value="${w.d}" data-k="d" title="Across (mm)" style="width:4.2em"> <input type="number" min="4" max="16" step="0.5" value="${w.h}" data-k="h" title="Long, along the path of insertion (mm)" style="width:4.2em"> <button class="btn" type="button" data-x="${i}" title="Take this window away">×</button></div>`).join('') : `<p class="note">${why ? '' : 'No windows: add one, or choose the usual ones.'}</p>`;
+  $('gWinAdd').disabled = $('gWinAuto').disabled = !!why; $('gLabelAt').disabled = !!why;
   let go = '';
   if (G.err) go += `<p class="note warn">${N.esc(G.err)}</p>`;
-  if (G.info) { const i = G.info; go += `<div class="sum"><h5>Guide${st ? '<span class="okb warn">out of date</span>' : `<span class="okb${i.closed ? '' : ' bad'}">${i.closed ? 'closed' : 'not closed'}</span>`}</h5><div><span>For</span><b>${N.esc(i.implants.join(', '))} (${i.jaw})</b></div><div><span>Volume</span><b>${(i.volume / 1000).toFixed(1)} cm³</b></div><div><span>Size</span><b>${i.size.map((x) => x.toFixed(0)).join(' × ')} mm</b></div><div><span>Windows</span><b>${i.windows}</b></div><div><span>Triangles</span><b>${i.tris.toLocaleString('en-GB')}</b></div><div><span>Made in</span><b>${i.seconds.toFixed(1)} s</b></div></div>`;
-    if (st) go += '<p class="note warn">An implant, a sleeve, the scan or a setting has changed since the guide was made: make it again to download it.</p>'; else if (!i.closed) go += `<p class="note warn">${N.esc(fileIssues(i.check))}</p>`; if (i.pieces > 1) go += '<p class="note">Loose bits were left out: only the guide’s largest piece is kept.</p>'; }
+  if (G.info) { const i = G.info; go += `<div class="sum"><h5>Guide${st ? '<span class="okb warn">out of date</span>' : `<span class="okb${i.closed ? '' : ' bad'}">${i.closed ? 'closed' : 'not closed'}</span>`}</h5><div><span>For</span><b>${N.esc(i.implants.join(', '))} (${i.jaw})</b></div><div><span>Resting on</span><b>${N.esc(i.teeth.map(palmer).join(' ') || 'the sleeves’ mounts')}</b></div><div><span>Path of insertion</span><b>${i.tilt < 0.5 ? 'square to the jaw' : i.tilt.toFixed(0) + '° over'}</b></div><div><span>Size</span><b>${i.size.map((x) => x.toFixed(0)).join(' × ')} mm · ${(i.volume / 1000).toFixed(1)} cm³</b></div><div><span>Windows</span><b>${i.windows}</b></div>${i.connectors ? `<div><span>Connectors</span><b>${i.connectors}</b></div>` : ''}${i.text ? `<div><span>Label</span><b>${N.esc(i.text)} (${i.label} of ${i.labelOf} letters)</b></div>` : ''}<div><span>Triangles</span><b>${i.tris.toLocaleString('en-GB')} · ${i.seconds.toFixed(1)} s</b></div></div>`;
+    if (st) go += '<p class="note warn">An implant, a sleeve, the scan or a setting has changed since the guide was made: make it again to download it.</p>'; else if (!i.closed) go += `<p class="note warn">${N.esc(fileIssues(i.check))}</p>`;
+    if (!st && i.pieces > 1 && i.loose > 1) go += `<p class="note warn">${Math.round(i.loose)} mm³ of it did not join the rest and was left out: a contact bubble that meets nothing. Make the contact size larger, or take that tooth away.</p>`;
+    if (!st && i.text && i.label < i.labelOf) go += `<p class="note warn">Only ${i.label} of the label’s ${i.labelOf} letters fitted on the guide’s side: shorten it, make the letters smaller, or place it over a longer stretch of the guide.</p>`;
+    if (!st && i.droppedWindows) go += `<p class="note warn">${i.droppedWindows} window${i.droppedWindows === 1 ? '' : 's'} would have cut only into a housing: left out.</p>`; }
   $('gOut').innerHTML = go; shell.markDone('guide', !!(G.mesh && !st));
   if (!S.imp.list.length) $('gCopyWrap').innerHTML = '';
+  guideBubbles3D();
 }
-
 // the controls
-SEG.ijaw = N.segBind($('iJaw'), (v) => { S.imp.jaw = v; impControls(); show3D(); syncUI(); }, 'lower');
+SEG.ijaw = N.segBind($('iJaw'), (v) => { S.imp.jaw = v; impControls(); crownControls(); show3D(); syncUI(); }, 'lower');
 SEG.iviews = N.segBind($('iViews'), (v) => { S.imp.views = v; if (stepId() === 'implant') { S.layout = v === 'pano' ? 'pano' : 'mpr'; S.max = null; applyLayout(); if (v === 'pano' && S.vol && !S.pano && S.arch.curve) makePano(); const im = impSel(); if (v === 'implant' && im) alignToImplant(im); show3D(); } syncUI(); }, 'implant');
 SEG.ineck = N.segBind($('iNeck'), (v) => { S.imp.neckUI = v; impFromControls(); }, 'SP');
 for (const id of ['iLine', 'iD', 'iL']) $(id).addEventListener('change', () => impFromControls());
@@ -2339,33 +2638,65 @@ $('iList').addEventListener('click', (e) => {
   const box = e.target.closest('[data-imp]'); if (box && !e.target.closest('button')) impSelect(+box.dataset.imp);
 });
 for (const [id, key, d] of [['iLimCanal', 'canal', 2], ['iLimTooth', 'tooth', 1.5], ['iLimImp', 'implant', 3], ['iLimB', 'buccal', 2], ['iLimL', 'lingual', 1]]) { RB[id] = N.rangeBind(id, (v, done) => { S.imp.lim[key] = v; if (done) impChanged(null); }, { fmt: (v) => mm(v, 2) }); RB[id].set(d); }
+RB.iTurn = N.rangeBind('iTurn', (v, done) => { S.imp.turn = Math.round(v); const im = impSel(); if (im && S.imp.views === 'implant' && S.layout !== 'pano') alignToImplant(im, true); }, { fmt: (v) => (v > 0 ? '+' : '') + Math.round(v) + '°' }); RB.iTurn.set(0);
+$('iZone').addEventListener('change', (e) => { S.imp.zone = e.target.checked; invalidate(); });
+for (const [id, k, dec, unit] of [['cMd', 'md', 1, ' mm'], ['cBl', 'bl', 1, ' mm'], ['cH', 'h', 1, ' mm'], ['cTurn', 'turn', 0, '°'], ['cTiltM', 'tiltM', 0, '°'], ['cTiltB', 'tiltB', 0, '°']]) RB[id] = N.rangeBind(id, (v, done) => { const c = crownSel(); if (!c) return; c[k] = dec ? Math.round(v * 10) / 10 : Math.round(v); crownChanged(c, !done); }, { fmt: (v) => (unit === '°' && v > 0 ? '+' : '') + (dec ? (+v).toFixed(1) : Math.round(v)) + unit });
+$('cAdd').addEventListener('click', () => { if (!S.vol) return; if (stepId() !== 'implant') shell.goto('implant'); crownAdd($('cPos').value); });
+$('cImp').addEventListener('click', () => { const c = crownSel(); if (c) impUnderCrown(c); });
+$('cDel').addEventListener('click', () => { const c = crownSel(); if (c) { crownRemove(c.id); shell.status(`Virtual ${palmer(c.fdi)} removed`); } });
+$('cList').addEventListener('click', (e) => { const b = e.target.closest('[data-cr]'); if (b) crownSelect(+b.dataset.cr); });
 RB.iBoneT = N.rangeBind('iBoneT', (v, done) => { S.imp.boneT = Math.round(v); if (done) impChanged(null); }, { fmt: (v) => String(Math.round(v)) });
 RB.iRootT = N.rangeBind('iRootT', (v, done) => { S.imp.rootT = Math.round(v); if (done) impChanged(null); }, { fmt: (v) => String(Math.round(v)) });
-for (const [id, key, d, dec] of [['gThick', 'thick', 2.5, 2], ['gGap', 'gap', 0.1, 2], ['gCover', 'cover', 4, 1], ['gSpan', 'span', 20, 0], ['gWall', 'wall', 1.5, 2], ['gHole', 'hole', 5.8, 2]]) { RB[id] = N.rangeBind(id, (v, done) => { S.guide[key] = v; if (done) syncUI(); }, { fmt: (v) => mm(v, dec) }); RB[id].set(d); }
+for (const [id, key, d, dec] of [['gThick', 'thick', 3, 2], ['gGap', 'gap', 0.2, 2], ['gWall', 'wall', 1.5, 2], ['gHole', 'hole', 5.8, 2], ['gBub', 'bub', 11, 1], ['gMount', 'mount', 11, 1]]) { RB[id] = N.rangeBind(id, (v, done) => { S.guide[key] = v; if (done) syncUI(); }, { fmt: (v) => mm(v, dec) }); RB[id].set(d); }
+RB.gLabelH = N.rangeBind('gLabelH', (v, done) => { S.guide.label.size = v; if (done) syncUI(); }, { fmt: (v) => mm(v, 1) }); RB.gLabelH.set(3.5);
 SEG.gcell = N.segBind($('gCell'), (v) => { S.guide.cell = +v; syncUI(); }, '0.25');
-$('gWin').addEventListener('change', (e) => { S.guide.windows = e.target.checked; syncUI(); });
+SEG.gdir = N.segBind($('gDir'), (v) => { S.guide.dir = v; if (v === 'view') { const c = viewer.camera.position.clone().sub(viewer.controls.target).normalize(); S.guide.viewDir = c.toArray(); shell.status('The guide goes on the way the 3D view looks now'); } syncUI(); }, 'sleeves');
+$('gDir').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v === 'view' && S.guide.dir === 'view') { S.guide.viewDir = viewer.camera.position.clone().sub(viewer.controls.target).normalize().toArray(); shell.status('The 3D view taken again'); syncUI(); } });
+$('gBig').addEventListener('change', (e) => { S.guide.big = e.target.checked; syncUI(); });
+$('gMarks').addEventListener('change', (e) => { S.guide.marks = e.target.checked; syncUI(); });
+$('gLabel').addEventListener('input', (e) => { const t = e.target.value.toUpperCase().split('').filter((ch) => SOL.LABEL_CHARS.includes(ch)).join(''); if (t !== e.target.value) e.target.value = t; S.guide.label.text = t; });
+$('gLabel').addEventListener('change', () => syncUI());
+$('gLabelAt').addEventListener('click', () => guidePick('label'));
+$('gWinAdd').addEventListener('click', () => guidePick('win'));
+$('gWinAuto').addEventListener('click', () => { S.guide.wins = null; syncUI(); });
+$('gTeethAuto').addEventListener('click', () => { S.guide.teeth = null; syncUI(); });
+for (const id of ['gTeeth1', 'gTeeth2']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (!b || b.disabled) return; const set = new Set(guideTeeth()), f = b.dataset.t; if (set.has(f)) set.delete(f); else set.add(f); S.guide.teeth = guideOrder(guideJaw()).filter((x) => set.has(x)); if (S.guide.wins === null) {} syncUI(); });
+$('gWins').addEventListener('change', (e) => { const r = e.target.closest('[data-w]'); if (!r || !e.target.dataset.k) return; S.guide.wins = guideWins().map((w) => ({ ...w })); const w = S.guide.wins[+r.dataset.w], v = +e.target.value; if (w && Number.isFinite(v)) w[e.target.dataset.k] = e.target.dataset.k === 'd' ? N.clamp(v, 3, 14) : N.clamp(v, 4, 16); syncUI(); });
+$('gWins').addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (!b) return; S.guide.wins = guideWins().map((w) => ({ ...w })); S.guide.wins.splice(+b.dataset.x, 1); syncUI(); });
 $('gMake').addEventListener('click', () => guideMake().catch(() => {}));
-$('gStl').addEventListener('click', () => { const G = S.guide; if (!G.mesh || guideStale()) return shell.status('Make the guide first', true); download(`surgical-guide-${G.info.implants.join('-').replace(/\s+/g, '')}.stl`, G.mesh, `Notile CBCT surgical guide ${G.info.implants.join(' ')}, LPS mm`, 'Fit the T-sleeves and check the guide on the model and in the mouth before surgery'); });
+$('gStl').addEventListener('click', () => { const G = S.guide; if (!G.mesh || guideStale()) return shell.status('Make the guide first', true); download(`surgical-guide-${G.info.implants.join('-').replace(/\s+/g, '')}.stl`, G.mesh, `Notile CBCT surgical guide ${G.info.implants.join(' ')}, LPS mm`, 'For printing: check the fit on the scan first'); });
 $('gCopy').addEventListener('click', () => impCopy(true).catch(() => {}));
+$('gReport').addEventListener('click', () => guideReport().catch((e) => shell.status('The report could not be made: ' + ((e && e.message) || e), true)));
 $('gSleeves').addEventListener('click', (e) => { const b = e.target.closest('[data-gs] button'); if (!b || b.disabled) return; const im = impById(+b.parentElement.dataset.gs); if (!im) return; im.H = b.dataset.v === 'auto' ? 'auto' : +b.dataset.v; impChanged(im); });
 
 // ── in the case: the implants (where each is, its system and size, its sleeve), the limits and the guide's settings (not the guide:
 //    it is made again from them)
 function impCase() {
-  const I = S.imp, r = (p, d) => p.map((x) => Math.round(x * 10 ** d) / 10 ** d); if (!I.list.length) return undefined;
-  return { list: I.list.map((im) => ({ fdi: im.fdi || undefined, line: im.line, d: im.d, L: im.L, platform: im.platform, neck: im.neck || undefined, P: r(im.P, 3), a: r(im.a, 6), H: im.H })), jaw: I.jaw, views: I.views, show: I.show, lim: { ...I.lim }, boneT: I.boneT ?? undefined, rootT: I.rootT ?? undefined,
-    guide: (({ thick, gap, cover, span, wall, hole, windows, cell }) => ({ thick, gap, cover, span, wall, hole, windows, cell }))(S.guide) };
+  const I = S.imp, G = S.guide, r = (p, d) => p.map((x) => Math.round(x * 10 ** d) / 10 ** d); if (!I.list.length && !S.crown.list.length) return undefined;
+  return { list: I.list.map((im) => ({ fdi: im.fdi || undefined, line: im.line, d: im.d, L: im.L, platform: im.platform, neck: im.neck || undefined, P: r(im.P, 3), a: r(im.a, 6), H: im.H })), jaw: I.jaw, views: I.views, show: I.show, turn: I.turn || undefined, zone: I.zone, lim: { ...I.lim }, boneT: I.boneT ?? undefined, rootT: I.rootT ?? undefined,
+    crowns: S.crown.list.length ? S.crown.list.map((c) => ({ fdi: c.fdi, o: r(c.o, 3), a0: r(c.a0, 6), b0: r(c.b0, 6), w0: r(c.w0, 6), md: c.md, bl: c.bl, h: c.h, turn: c.turn, tiltM: c.tiltM, tiltB: c.tiltB })) : undefined,
+    // (the guide's settings, not the guide: it is made again from them. The label's text is not kept with the case.)
+    guide: { thick: G.thick, gap: G.gap, wall: G.wall, hole: G.hole, cell: G.cell, dir: G.dir, viewDir: G.viewDir ? r(G.viewDir, 5) : undefined, teeth: G.teeth || undefined, bub: G.bub, mount: G.mount, big: G.big, marks: G.marks, labelSize: G.label.size, labelAt: G.label.at ? r(G.label.at, 3) : undefined, wins: G.wins ? G.wins.map((w) => ({ fdi: w.fdi || undefined, p: r(w.p, 3), d: w.d, h: w.h })) : undefined } };
 }
 function impFromCase(d) {
-  const I = S.imp, ok3 = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite), num = (x, a, b) => Number.isFinite(x) && x >= a && x <= b;
+  const I = S.imp, ok3 = (p) => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite), num = (x, a, b) => Number.isFinite(x) && x >= a && x <= b, unit = (p) => ok3(p) && Math.abs(Math.hypot(...p) - 1) < 0.01;
   impReset(); if (d.jaw === 'upper' || d.jaw === 'lower') { I.jaw = d.jaw; SEG.ijaw(I.jaw); } if (d.views === 'implant' || d.views === 'pano') { I.views = d.views; SEG.iviews(I.views); } I.show = d.show !== false;
+  if (num(d.turn, -90, 90)) { I.turn = Math.round(d.turn); RB.iTurn.set(I.turn); } I.zone = d.zone !== false; $('iZone').checked = I.zone;
   if (d.lim && typeof d.lim === 'object') for (const [k, id, hi] of [['canal', 'iLimCanal', 5], ['tooth', 'iLimTooth', 3], ['implant', 'iLimImp', 5], ['buccal', 'iLimB', 3], ['lingual', 'iLimL', 3]]) if (num(d.lim[k], 0, hi)) { I.lim[k] = d.lim[k]; RB[id].set(d.lim[k]); }
   if (Number.isFinite(d.boneT)) { I.boneT = Math.round(d.boneT); RB.iBoneT.set(I.boneT); } if (Number.isFinite(d.rootT)) { I.rootT = Math.round(d.rootT); RB.iRootT.set(I.rootT); }
   for (const x of Array.isArray(d.list) ? d.list : []) { if (!x || !ok3(x.P) || !ok3(x.a) || Math.hypot(...x.a) < 0.5) continue; const im = { id: ++impSeq, fdi: /^[1-4][1-8]$/.test(x.fdi || '') ? x.fdi : '', line: x.line, d: +x.d, L: +x.L, platform: x.platform, neck: x.neck || '', P: x.P.slice(), a: x.a.slice(), H: [2, 4, 6].includes(x.H) ? x.H : 'auto' }; if (!D.implantModel(im).error) I.list.push(im); }
   I.sel = I.list.length ? I.list[0].id : null;
-  const g = d.guide && typeof d.guide === 'object' ? d.guide : {}; for (const [k, id, lo, hi] of [['thick', 'gThick', 2, 4], ['gap', 'gGap', 0, 0.3], ['cover', 'gCover', 2, 7], ['span', 'gSpan', 10, 40], ['wall', 'gWall', 1, 3], ['hole', 'gHole', 5.6, 6.4]]) if (num(g[k], lo, hi)) { S.guide[k] = g[k]; RB[id].set(g[k]); }
-  if (typeof g.windows === 'boolean') { S.guide.windows = g.windows; $('gWin').checked = g.windows; } if ([0.2, 0.25, 0.3].includes(g.cell)) { S.guide.cell = g.cell; SEG.gcell(String(g.cell)); }
-  impControls(); impChanged(null);
+  for (const c of Array.isArray(d.crowns) ? d.crowns : []) { if (!c || !/^[1-4][1-8]$/.test(c.fdi || '') || !ok3(c.o) || !unit(c.a0) || !unit(c.b0) || !unit(c.w0)) continue; S.crown.list.push({ id: ++crownSeq, fdi: c.fdi, o: c.o.slice(), a0: c.a0.slice(), b0: c.b0.slice(), w0: c.w0.slice(), md: num(c.md, 4, 14) ? c.md : 7, bl: num(c.bl, 4, 14) ? c.bl : 7, h: num(c.h, 5, 13) ? c.h : 8, turn: num(c.turn, -45, 45) ? c.turn : 0, tiltM: num(c.tiltM, -30, 30) ? c.tiltM : 0, tiltB: num(c.tiltB, -30, 30) ? c.tiltB : 0 }); }
+  S.crown.sel = S.crown.list.length ? S.crown.list[0].id : null;
+  const g = d.guide && typeof d.guide === 'object' ? d.guide : {}, G = S.guide;
+  for (const [k, id, lo, hi] of [['thick', 'gThick', 2, 5], ['gap', 'gGap', 0, 0.4], ['wall', 'gWall', 1, 3], ['hole', 'gHole', 5.6, 6.4], ['bub', 'gBub', 7, 16], ['mount', 'gMount', 8, 16]]) if (num(g[k], lo, hi)) { G[k] = g[k]; RB[id].set(g[k]); }
+  if ([0.2, 0.25, 0.3].includes(g.cell)) { G.cell = g.cell; SEG.gcell(String(g.cell)); }
+  if (['sleeves', 'jaw', 'view'].includes(g.dir)) G.dir = g.dir; if (unit(g.viewDir)) G.viewDir = g.viewDir.slice(); if (G.dir === 'view' && !G.viewDir) G.dir = 'sleeves';
+  if (Array.isArray(g.teeth)) G.teeth = g.teeth.filter((f) => /^[1-4][1-8]$/.test(f));
+  if (typeof g.big === 'boolean') { G.big = g.big; $('gBig').checked = g.big; } if (typeof g.marks === 'boolean') { G.marks = g.marks; $('gMarks').checked = g.marks; }
+  if (num(g.labelSize, 2.5, 6)) { G.label.size = g.labelSize; RB.gLabelH.set(g.labelSize); } if (ok3(g.labelAt)) G.label.at = g.labelAt.slice();
+  if (Array.isArray(g.wins)) G.wins = g.wins.filter((w) => w && ok3(w.p)).map((w) => ({ fdi: /^[1-4][1-8]$/.test(w.fdi || '') ? w.fdi : '', p: w.p.slice(), d: num(w.d, 3, 14) ? w.d : 5, h: num(w.h, 4, 16) ? w.h : 10 }));
+  impControls(); crownControls(); crown3D(); impChanged(null);
 }
 
 // ───────────── what is shown on each step ─────────────
@@ -2440,6 +2771,7 @@ shell.onStepChange(() => {
   if ((id === 'pano' || (id === 'implant' && S.imp.views === 'pano')) && S.vol && !S.pano && S.arch.curve) makePano();
   if (id === 'implant' && S.vol) { impControls(); const im = impSel(), o = S.imp.viewOf; if (im && S.imp.views === 'implant' && !(o && o.id === im.id && o.frVer === S.frVer)) alignToImplant(im); }
   if (id === 'guide' && S.vol && r3objs.guide) fit3D(r3objs.guide);
+  if (id !== 'guide' && guidePicking) { guidePicking = false; viewer.setTool(null); }
   if (id === 'canal' && S.vol && T().seg && !T().seg.error) { if (!S.canal.seg) findCanal().catch(() => {}); if (r3objs.tooth) fit3D(r3objs.tooth); }
   if (id === 'idc' && S.vol && !S.idc.tried && !idcAny() && !S.busy) idcRun();   // (the first time on this step: looked for without being asked)
   if (id === 'tooth' && S.vol && MODEL.by === 'model' && MODEL.state === 'off') modelLoad(false);   // (is the model on this device? if not, the step asks)
@@ -2580,7 +2912,7 @@ if (N.EMBED) setTimeout(() => {
 }, 0);
 
 setTools(); syncUI(); shell.goto(0);
-window.APP = { N, D, SOL, THREE, shell, viewer, S, views, resetCase, impModel, impCheck, impSleeve, impHit, impWorld, viewXY, placeImplant, impSelect, impChanged, alignToImplant, impDemo, impText, impReset, impFromControls, impControls, guideMake, guideKey, guideStale, guideBlocked, siteDirs, guessFdi, sleeveClear, syncUI, syncInfo, canalOwned, dropCanal, measurePlace, workOnScan, askClear, palmer, toothAtEdge, fileIssues, surfStale, boneMake, boneTap, boneClear, boneCase, boneFromCase, r3objs, matchPending, fpAs, findCanal, measureCanals, alignToCanal, canalText, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, LUT: () => LUT };
+window.APP = { N, D, SOL, THREE, shell, viewer, S, views, resetCase, crownAdd, crownSel, crownModel, crownAt, crownSlot, impUnderCrown, screwAccess, guideBubbles, guideTeeth, guideDir, guideTilt, guideWins, guideReport, guideOrder, viewN, guideBubblesDbg: () => guideBubbles().map((b) => ({ fdi: b.fdi, c: b.c.map((x) => +x.toFixed(1)), r: b.r, sleeve: !!b.sleeve })), impModel, impCheck, impSleeve, impHit, impWorld, viewXY, placeImplant, impSelect, impChanged, alignToImplant, impDemo, impText, impReset, impFromControls, impControls, guideMake, guideKey, guideStale, guideBlocked, siteDirs, guessFdi, sleeveClear, syncUI, syncInfo, canalOwned, dropCanal, measurePlace, workOnScan, askClear, palmer, toothAtEdge, fileIssues, surfStale, boneMake, boneTap, boneClear, boneCase, boneFromCase, r3objs, matchPending, fpAs, findCanal, measureCanals, alignToCanal, canalText, setSharp, sharpen, crossScreen, alignToTooth, obl, obPt, turnIn, straighten, handles, lineAngle, crossLines, planeDist, RB, SEG, SEGV, openFiles, loadSeries, loadDemo, setVolume, setWindow, crossChanged, toScreen, fromScreen, toVox, fromVox, geom, measureValue, archChanged, makePano, makeXs, proposeArch, segment, MODEL, modelLoad, modelRun, modelStop, makeReplica, makeSurface, extendCase, readCase, fingerprint, invalidate, ioLoad, ioAlign, ioDemo, ioDrop, ioShow, ioRef, ioPickStart, ioPickEnd, ioPickGo, ioPairSet, ioOpenFiles, ioFromHub, ioOutline, JAWS, SIDES, idcRun, idcTap, idcUndo, idcShow, idcReset, idcBuild, idcWidth, get box3() { return box3; }, LUT: () => LUT };
 </script>
 </body>
 </html>

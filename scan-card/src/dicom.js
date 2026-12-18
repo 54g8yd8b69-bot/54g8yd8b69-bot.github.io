@@ -3604,21 +3604,90 @@ export function implantName(imp) {
 }
 const nrm3 = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 const crs3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dt3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// ── each line's shape, from Straumann's published dimensions (Basic Information leaflets for BL/BLT, BLX/TLX and TL) ──
+// The outside is the real implant's: its core and thread (pitch, number of starts, depth, the flanks' slope), the neck and the
+// apex, and the flutes. Where a leaflet's table could not be tied to a diameter the value is the nearest sensible one, and the
+// inside (the connection and the screw hole) is drawn to look right, not to measure: it is never used in a check.
+const BLX_DS = [3.5, 3.75, 4.0, 4.5, 5.0, 5.5, 6.5];
+const BLX_TAB = {
+  lead: { s: [1.7, 1.7, 1.8, 2.0, 1.9, 2.1, 2.3], m: [2.1, 2.2, 2.25, 2.5, 2.3, 2.5, 2.7], l: [2.5, 2.6, 2.7, 2.8, 2.7, 2.8, 3.1] },   // a double thread: lead per turn (6–8, 10–14, 16–18 mm)
+  apexThread: [2.75, 2.9, 2.9, 3.5, 3.6, 4.0, 5.2], apexCore: [1.9, 1.9, 1.9, 1.9, 2.0, 2.2, 3.0], depth: [0.35, 0.35, 0.4, 0.45, 0.5, 0.5, 0.6],
+};
+/** Bone Level Tapered by diameter: platform, apical core (F) and thread (G) diameters, the tapered part's length (T) */
+const BLT_TAB = { 2.9: { plat: 2.8, F: 0.6, G: 1.5, T: 3.9 }, 3.3: { plat: 3.1, F: 1.1, G: 2.0, T: 5.3 }, 4.1: { plat: 3.7, F: 1.8, G: 2.7, T: 5.8 }, 4.8: { plat: 4.4, F: 2.3, G: 3.2, T: 6.3 } };
+/** the inside, by platform: [opening radius, its depth, the screw hole's radius, the hole's depth] (drawn, not measured) */
+const CONN = { SC: [1.05, 3.0, 0.7, 5.0], NC: [1.25, 3.6, 0.8, 5.6], RC: [1.55, 4.6, 0.9, 6.9], RB: [1.35, 2.6, 0.8, 5.2], WB: [1.8, 2.8, 0.9, 5.6],
+  NNC: [1.2, 3.0, 0.8, 5.5], RN: [1.75, 3.5, 1.0, 6.5], WN: [2.25, 3.5, 1.0, 6.5], NT: [1.15, 2.6, 0.8, 5.2], RT: [1.5, 2.6, 0.8, 5.2], WT: [2.0, 2.8, 0.9, 5.6] };
+const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u)), lerp = (a, b, u) => a + (b - a) * u;
 /**
- * the outline of an implant along its axis, as [t, r] from the middle of its shoulder (t = 0, r = 0) to its apex (t = its length,
- * r = 0): t mm down the axis, r mm from it. A Tissue Level implant's neck runs from its shoulder's width to its body's.
- * The body: Bone Level parallel; BLT parallel to just over half way, then narrowing to ¾ of its width; BLX and TLX narrowing
- * from 2½ mm below the top (or a quarter of the way) to a little over half their width; each with a rounded apex 1 mm high.
+ * implantGeometry(sp) — an implant's shape along its axis, t mm down from the middle of its shoulder (t = 0: the platform of a
+ * Bone Level implant, the top of a Tissue Level one's shoulder) to its apex (t = total).
+ * sp: { line, d, L, platform, neckH, shoulder }  (line: 'BLX' | 'BLT' | 'BL' | 'TLX' | 'TL'; older callers may give body instead)
+ * → { total, core(t), major(t) (the thread's crests), radius(t, θ) (the surface, with the thread and the flutes), thread: { lead,
+ *     starts, spacing, depth (at its top), from, to }, rings: [t…] (where the surface is sampled), conn: [rc, depth, rs, holeDepth],
+ *     prof: the crests' outline [[t, r]…] from (0, 0) to (total, 0) }
  */
-export function implantProfile(sp) {
-  const r = sp.d / 2, n = sp.neckH || 0, L = sp.L, out = [[0, 0]];
-  if (n > 0) out.push([0, (sp.shoulder || sp.d) / 2], [n, r]); else out.push([0, r]);
-  const cap = Math.min(1, L * 0.12), tip = sp.body === 'parallel' ? r : sp.body === 'apical' ? 0.75 * r : 0.55 * r;
-  if (sp.body === 'apical') out.push([n + 0.55 * L, r]); else if (sp.body === 'tapered') out.push([n + Math.min(0.25 * L, 2.5), r]);
-  out.push([n + L - cap, tip]);
-  for (let i = 1; i <= 6; i++) { const th = (i / 6) * Math.PI / 2; out.push([n + L - cap + cap * Math.sin(th), i === 6 ? 0 : tip * Math.cos(th)]); }
-  return out;
+export function implantGeometry(sp) {
+  const id = sp.line || (sp.body === 'parallel' ? (sp.neckH ? 'TL' : 'BL') : sp.body === 'apical' ? 'BLT' : sp.neckH ? 'TLX' : 'BLX');
+  const R = sp.d / 2, n = sp.neckH || 0, total = n + sp.L, L = sp.L;
+  let top, core, major, th, flutes = null;   // top(t): the radius above the thread (smooth); core/major: inside the threaded part
+  if (id === 'BL' || id === 'BLT') {
+    const tab = BLT_TAB[sp.d] || { plat: sp.d - 0.4, F: 0.45 * sp.d, G: 0.66 * sp.d, T: 0.45 * L }, pr = tab.plat / 2, bev = Math.max(0.1, R - pr), from = bev + 0.1;
+    top = (t) => lerp(pr, R, Math.min(1, t / bev));
+    if (id === 'BL') { const ap = Math.min(1.8, 0.2 * L); major = (t) => (t < total - ap ? R : lerp(R, 0.62 * R, ease((t - total + ap) / ap))); core = (t) => (t < total - ap ? R - 0.3 : lerp(R - 0.3, 0.42 * R, ease((t - total + ap) / ap))); }
+    else { const T = Math.min(tab.T, L - 1), t0 = total - T; major = (t) => (t < t0 ? R : lerp(R, tab.G / 2, (t - t0) / T)); core = (t) => (t < t0 ? R - 0.3 : lerp(R - 0.3, tab.F / 2, (t - t0) / T)); flutes = { n: 3, from: t0 + 0.5, w: 0.5 }; }
+    th = { lead: 0.8, starts: 1, from, to: total - 0.35, crest: 0.22, flank: 0.2 };
+  } else if (id === 'BLX' || id === 'TLX') {
+    const i = BLX_DS.findIndex((x) => Math.abs(x - sp.d) < 1e-6), k = i < 0 ? 2 : i, grp = L <= 8 ? 's' : L <= 14 ? 'm' : 'l', lead = BLX_TAB.lead[grp][k];
+    const G = BLX_TAB.apexThread[k] / 2, F = BLX_TAB.apexCore[k] / 2, dep = BLX_TAB.depth[k], Tt = L <= 8 ? 2.6 : 5.0;
+    let from, neckR;
+    if (id === 'BLX') {   // the reduced neck (Ø 3.5 RB, Ø 4.5 WB; Ø 3.4 on the 3.5 mm implant), micro-threads at its foot, then the thread
+      const H = L <= 8 ? 1.0 : L <= 14 ? 1.7 : 2.0, M = L <= 8 ? 0.5 : L <= 14 ? 0.85 : 1.0, wb = sp.platform === 'WB'; neckR = (sp.d === 3.5 ? 3.4 : wb ? 4.5 : 3.5) / 2; const pr = wb ? 1.95 : 1.45;
+      top = (t) => (t < 0.25 ? lerp(pr, neckR, t / 0.25) : neckR - (t > H - M ? 0.05 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (t - (H - M)) / 0.28)) : 0)); from = H;
+    } else {              // TLX: the polished neck flares from the body up to the shoulder
+      const rs = (sp.shoulder || sp.d) / 2; neckR = R - 0.15; top = (t) => (t < 0.25 ? rs - 0.25 + t : lerp(rs, neckR, ease((t - 0.25) / Math.max(0.3, n - 0.25)))); from = n;
+    }
+    const cTop = R - dep, t0 = total - Tt;
+    major = (t) => Math.min(t < from + 0.9 ? lerp(neckR, R, ease((t - from) / 0.9)) : R, t < t0 ? R : lerp(R, G, (t - t0) / Tt));
+    core = (t) => Math.min(neckR - 0.05, lerp(cTop, F, Math.max(0, (t - from) / (total - from))));
+    th = { lead, starts: 2, from, to: total - 0.3, crest: 0.06, flank: 0.14 }; flutes = { n: sp.d <= 3.75 || L <= 6 ? 2 : 4, from: from + 0.6, w: 0.34 };
+  } else {                // TL: Standard (2.8 mm neck) and Standard Plus (1.8 mm): the neck flares from the body up to the shoulder
+    const rs = (sp.shoulder || sp.d) / 2, cap = Math.min(1.6, 0.9 * R), pitch = sp.platform === 'NNC' ? 0.8 : sp.d === 3.3 && n < 2 ? 1.0 : 1.25, dep = sp.d <= 3.3 ? 0.3 : 0.35;
+    top = (t) => (t < 0.25 ? rs - 0.25 + t : lerp(rs, R, ease((t - 0.25) / Math.max(0.3, n - 0.25))));
+    major = (t) => (t < total - cap ? R : R * Math.sqrt(Math.max(0, 1 - ((t - total + cap) / cap) ** 2)));
+    core = (t) => Math.max(0, major(t) - dep);
+    th = { lead: pitch, starts: 1, from: n + 0.25, to: total - 0.5 * cap, crest: 0.2, flank: 0.25 };
+  }
+  th.spacing = th.lead / th.starts; th.depth = Math.max(0.05, major(th.from + 1) - core(th.from + 1));
+  const fadeIn = 0.6, fadeOut = 0.5;
+  /** the thread's height at (t, θ), 0…1: a tooth `crest` wide at its top, its flanks `flank` wide each (fractions of the spacing) */
+  const tooth = (u) => { const c = th.crest / 2, f = th.flank, x = Math.abs(u - 0.5); return x <= c ? 1 : x >= c + f ? 0 : 1 - (x - c) / f; };
+  const fluteAt = (t, ang) => { if (!flutes || t < flutes.from) return 0; const per = (2 * Math.PI) / flutes.n, a = ((ang % per) + per) % per, x = Math.abs(a - per / 2) / (flutes.w / 2); return x >= 1 ? 0 : ease(Math.min(1, (t - flutes.from) / 1.2)) * (1 - x * x); };
+  const threaded = (t) => t >= th.from && t <= total - 0.02;
+  const radius = (t, ang) => {
+    if (t < th.from) return top(t);
+    const c = core(t), m = major(t), fl = fluteAt(t, ang); if (!threaded(t)) return Math.max(0, c);
+    const fade = Math.min(ease((t - th.from) / fadeIn), ease((th.to - t) / fadeOut)), u0 = (t - th.from - (th.lead * ang) / (2 * Math.PI)) / th.spacing, u = u0 - Math.floor(u0);
+    return Math.max(0.02, c - 0.15 * fl + Math.max(0, m - c) * fade * tooth(u) * (1 - fl));
+  };
+  // the tip: the core rounds off over its last 0.3 mm
+  const tipR = (t) => { const e = 0.3, r = core(total - e); return t <= total - e ? null : r * Math.sqrt(Math.max(0, 1 - ((t - total + e) / e) ** 2)); };
+  const surf = (t, ang) => { const tr = tipR(t); return tr == null ? radius(t, ang) : Math.min(radius(total - 0.3, ang), tr); };
+  // where to sample: finely over the thread (a twentieth of its spacing), every 0.05 mm elsewhere
+  const rings = []; const add = (t) => rings.push(Math.round(t * 1e5) / 1e5);
+  for (let t = 0; t < th.from; t += 0.05) add(t); const dt = Math.min(0.06, th.spacing / 20);
+  for (let t = th.from; t < total - 0.3; t += dt) add(t); for (let t = total - 0.3; t < total - 1e-6; t += 0.03) add(t);
+  const R0 = [...new Set(rings)].sort((x, y) => x - y);
+  // the outline of the crests (for the checks: distances are to the outside of the thread)
+  const prof = [[0, 0]]; for (let t = 0; t <= total - 0.3 + 1e-9; t += 0.25) prof.push([t, t < th.from ? top(t) : Math.max(core(t), t > th.to ? core(t) : major(t))]);
+  for (let j = 1; j <= 6; j++) { const t = total - 0.3 + 0.3 * (j / 6); prof.push([t, j === 6 ? 0 : tipR(t)]); }
+  // the inside: kept well within the core
+  const cn = (CONN[sp.platform] || [0.6 * R, 3, 0.8, 5.5]).slice(), rmin = (a, b) => { let m = Infinity; for (let t = a; t <= b; t += 0.1) m = Math.min(m, t < th.from ? top(t) : core(t)); return m; };
+  cn[1] = Math.min(cn[1], total - 2); cn[3] = Math.min(cn[3], total - 1.5); cn[0] = Math.min(cn[0], 0.85 * rmin(0, cn[1]) - 0.2); cn[2] = Math.max(0.3, Math.min(cn[2], 0.85 * rmin(cn[1], cn[3]) - 0.2, 0.8 * cn[0]));
+  return { id, total, core, major, radius: surf, thread: { ...th }, flutes, rings: R0, conn: cn, prof, top: top(0) };
 }
+/** the outline of an implant along its axis (the crests of its thread), as [t, r] from (0, 0) at the middle of its shoulder to (total, 0) at its apex */
+export function implantProfile(sp) { return implantGeometry(sp).prof; }
 /** the distance from (t, ρ) to an outline (mm): negative inside */
 function profileDistance(prof, t, rho) {
   let best = Infinity;
@@ -3632,26 +3701,43 @@ function profileRadius(prof, t) {
 }
 /**
  * implantModel(imp) → everything worked out from a kept implant, or { error }: { imp, line, size, level ('bone'|'tissue'),
- * neckH, total (shoulder to apex), prof, P, a, e1, e2 (square to a and each other), apex, ref (where the bone should start: the
- * shoulder of a Bone Level implant, the foot of a Tissue Level one's neck), rAt(t), dist(q) (signed: negative inside), at(t, r, θ) }
+ * neckH, total (shoulder to apex), prof, geo (implantGeometry), P, a, e1, e2 (square to a and each other), apex, ref (where the
+ * bone should start: the shoulder of a Bone Level implant, the foot of a Tissue Level one's neck), rAt(t), dist(q) (signed:
+ * negative inside), at(t, r, θ) }
  */
 export function implantModel(imp) {
   const k = implantSize(imp); if (!k) return { error: `There is no ${imp.line} implant Ø${imp.d} × ${imp.L} mm ${imp.platform}${imp.neck ? ' ' + imp.neck : ''} in the library.` };
   const P = imp.P.slice(), a = nrm3(imp.a), r0 = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], e1 = nrm3(crs3(a, r0)), e2 = crs3(a, e1);
-  const neckH = k.line.level === 'tissue' ? NECKS[imp.neck] || 0 : 0, sp = { d: imp.d, L: imp.L, neckH, shoulder: k.size.shoulder, body: k.line.body }, prof = implantProfile(sp), total = prof[prof.length - 1][0];
+  const neckH = k.line.level === 'tissue' ? NECKS[imp.neck] || 0 : 0, sp = { line: k.line.id, d: imp.d, L: imp.L, platform: imp.platform, neckH, shoulder: k.size.shoulder, body: k.line.body };
+  const geo = implantGeometry(sp), prof = geo.prof, total = geo.total;
   const at = (t, r = 0, th = 0) => [0, 1, 2].map((i) => P[i] + t * a[i] + r * (Math.cos(th) * e1[i] + Math.sin(th) * e2[i]));
   const dist = (q) => { const d = [q[0] - P[0], q[1] - P[1], q[2] - P[2]], t = dt3(d, a), rho = Math.hypot(d[0] - t * a[0], d[1] - t * a[1], d[2] - t * a[2]); return profileDistance(prof, t, rho); };
-  return { imp, line: k.line, size: k.size, level: k.line.level, neckH, total, prof, P, a, e1, e2, apex: at(total), ref: at(neckH), rAt: (t) => profileRadius(prof, t), dist, at };
+  return { imp, line: k.line, size: k.size, level: k.line.level, neckH, total, prof, geo, P, a, e1, e2, apex: at(total), ref: at(neckH), rAt: (t) => profileRadius(prof, t), dist, at };
 }
-/** an implant as a closed surface (patient mm), to draw and to cut the slices with */
-export function implantMesh(M, sides = 32) {
-  const ring = M.prof.slice(1, -1), n = ring.length, pos = new Float32Array((n * sides + 2) * 3), idx = []; let q = 0;
-  for (const [t, r] of ring) for (let k = 0; k < sides; k++) { const p = M.at(t, r, (2 * Math.PI * k) / sides); pos[q++] = p[0]; pos[q++] = p[1]; pos[q++] = p[2]; }
-  const top = n * sides, tip = top + 1; pos.set(M.P, 3 * top); pos.set(M.apex, 3 * tip);
-  for (let k = 0; k < sides; k++) { const k1 = (k + 1) % sides; idx.push(top, k1, k); }
-  for (let i = 0; i + 1 < n; i++) for (let k = 0; k < sides; k++) { const k1 = (k + 1) % sides, A = i * sides + k, B = i * sides + k1, C = (i + 1) * sides + k1, D = (i + 1) * sides + k; idx.push(A, B, C, A, C, D); }
-  for (let k = 0; k < sides; k++) { const k1 = (k + 1) % sides; idx.push((n - 1) * sides + k, (n - 1) * sides + k1, tip); }
-  return { positions: pos, indices: Uint32Array.from(idx) };
+/**
+ * an implant as a closed surface (patient mm), to draw and to cut the slices with: the real outside — its thread wound round it
+ * (right-handed), the flutes, the neck and the apex — and the opening of its connection with the screw hole below it.
+ * o: { around (64): points round it, plain: true → the crests' outline turned about the axis (no thread, no opening) }
+ */
+export function implantMesh(M, o = {}) {
+  if (typeof o === 'number') o = { around: o };
+  const N = o.around || 64, G = M.geo, rows = [];   // rows: [t, radii (N) or a number] from the apex up the outside, over the top and down the inside
+  if (o.plain) { for (let i = M.prof.length - 2; i >= 1; i--) rows.push([M.prof[i][0], M.prof[i][1]]); }
+  else {
+    for (let i = G.rings.length - 1; i >= 0; i--) { const t = G.rings[i], r = new Float32Array(N); for (let k = 0; k < N; k++) r[k] = G.radius(t, (2 * Math.PI * k) / N); rows.push([t, r]); }
+    const [rc, dc, rs, ds] = G.conn; rows.push([0, rc], [dc, 0.85 * rc], [dc, rs], [ds, rs]);
+  }
+  const nR = rows.length, pos = new Float32Array((nR * N + 2) * 3), idx = []; let q = 0;
+  for (const [t, r] of rows) for (let k = 0; k < N; k++) { const p = M.at(t, typeof r === 'number' ? r : r[k], (2 * Math.PI * k) / N); pos[q++] = p[0]; pos[q++] = p[1]; pos[q++] = p[2]; }
+  const first = nR * N, last = first + 1, endT = o.plain ? 0 : G.conn[3]; pos.set(M.apex, 3 * first); pos.set(M.at(endT), 3 * last);
+  for (let k = 0; k < N; k++) { const k1 = (k + 1) % N; idx.push(first, k1, k); }
+  for (let i = 0; i + 1 < nR; i++) for (let k = 0; k < N; k++) { const k1 = (k + 1) % N, A = i * N + k, B = i * N + k1, C = (i + 1) * N + k1, D = (i + 1) * N + k; idx.push(A, B, C, A, C, D); }
+  for (let k = 0; k < N; k++) { const k1 = (k + 1) % N; idx.push((nR - 1) * N + k, (nR - 1) * N + k1, last); }
+  const mesh = { positions: pos, indices: Uint32Array.from(idx) };
+  // facing outwards
+  let v = 0; const I = mesh.indices; for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2]; v += pos[a] * (pos[b + 1] * pos[c + 2] - pos[b + 2] * pos[c + 1]) - pos[a + 1] * (pos[b] * pos[c + 2] - pos[b + 2] * pos[c]) + pos[a + 2] * (pos[b] * pos[c + 1] - pos[b + 1] * pos[c]); }
+  if (v < 0) for (let t = 0; t < I.length; t += 3) { const s2 = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = s2; }
+  return mesh;
 }
 /** points over an implant's surface, about `step` mm apart down it and `around` round it */
 export function implantSurfacePoints(M, step = 0.3, around = 24) {
@@ -3728,6 +3814,40 @@ export function implantRoots(vol, M, o = {}) {
       if (d == null) continue; const key = sg > 0 ? 'plus' : 'minus'; if (!out[key] || d < out[key].d) out[key] = { d, at: [0, 1, 2].map((i) => from[i] + d * dir[i]), lv }; }
   }
   return out;
+}
+// ── virtual teeth: a crown to plan the implant under (coDiagnostiX's "tooth"), shaped by its kind ──
+/** the usual crown sizes (mm), central incisor to third molar: mesial–distal, buccal–lingual, height */
+export const CROWN_SIZES = {
+  upper: { md: [8.6, 6.6, 7.6, 7.0, 6.7, 10.3, 9.5, 9.0], bl: [7.0, 6.2, 8.0, 9.0, 9.0, 11.0, 11.0, 10.5], h: [10.5, 9.0, 10.0, 8.2, 7.8, 7.5, 7.0, 6.5] },
+  lower: { md: [5.4, 5.9, 6.9, 7.0, 7.1, 11.0, 10.5, 10.0], bl: [5.7, 6.2, 7.5, 7.7, 8.0, 10.5, 10.0, 9.5], h: [9.0, 9.5, 11.0, 8.5, 8.0, 7.5, 7.0, 6.5] },
+};
+/**
+ * crownField(fdi, o) → { f(a, b, c), box } — a crown's outside as a field (negative inside, about mm near the surface), in its
+ * own frame: a along the arch (mesial–distal), b towards the cheek or lip, c up from its neck (0) to its biting surface. Its
+ * kind comes from the tooth's number: incisors with an edge, canines with a point, premolars with two cusps, molars with four
+ * (upper) or five (lower), round a central fossa. o: { md, bl, h } override the usual sizes (CROWN_SIZES).
+ */
+export function crownField(fdi, o = {}) {
+  const q = +String(fdi)[0], k = Math.max(1, Math.min(8, +String(fdi)[1] || 6)) - 1, jaw = q === 1 || q === 2 ? 'upper' : 'lower', S = CROWN_SIZES[jaw];
+  const md = o.md || S.md[k], bl = o.bl || S.bl[k], h = o.h || S.h[k], A = md / 2, B = bl / 2, kind = k <= 1 ? 'incisor' : k === 2 ? 'canine' : k <= 4 ? 'premolar' : 'molar', p = kind === 'molar' ? 3.0 : 2.5;
+  // the cusps: [a, b, height above the fossa, radius] (a, b as fractions of the half-widths)
+  const cusps = kind === 'molar' ? (jaw === 'lower' ? [[0.5, 0.5, 1.9, 0.33], [-0.05, 0.55, 1.8, 0.3], [-0.6, 0.45, 1.5, 0.28], [0.5, -0.5, 2.1, 0.33], [-0.4, -0.5, 2.0, 0.32]] : [[0.45, 0.5, 1.9, 0.36], [-0.45, 0.5, 1.8, 0.34], [0.45, -0.5, 2.2, 0.38], [-0.5, -0.45, 1.6, 0.32]])
+    : kind === 'premolar' ? [[0, 0.5, 2.2, 0.45], [0, -0.5, jaw === 'lower' ? 1.2 : 1.9, 0.4]] : kind === 'canine' ? [[0, 0.15, 2.6, 0.6]] : [];
+  const fossa = kind === 'molar' || kind === 'premolar' ? h - 2.2 : h;
+  const topAt = (a, b) => {
+    if (kind === 'incisor') return h - 0.6 * (a / A) ** 2;        // the incisal edge, a little lower at its corners
+    let z = fossa; for (const [ca, cb, ch, cr] of cusps) { const d2 = ((a / A - ca) ** 2 + (b / B - cb) ** 2) / (cr * cr); z = Math.max(z, fossa + ch * Math.exp(-d2)); } return z;
+  };
+  const f = (a, b, c) => {
+    const u = Math.max(0, Math.min(1, c / h)), neck = kind === 'incisor' || kind === 'canine' ? 0.62 : 0.74;
+    // the outline round it: narrow at the neck, widest a third of the way up (half way on the lingual side), in a little at the top
+    const bulge = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, u / (b > 0 ? 0.35 : 0.5))), sA = (neck + (1 - neck) * bulge) * (1 - 0.1 * Math.max(0, u - 0.6) / 0.4);
+    let sB = (neck + 0.05 + (0.95 - neck) * bulge) * (1 - 0.12 * Math.max(0, u - 0.6) / 0.4);
+    if (kind === 'incisor') sB *= 1 - 0.75 * Math.max(0, u - 0.35) / 0.65; else if (kind === 'canine') sB *= 1 - 0.45 * Math.max(0, u - 0.45) / 0.55;
+    const ra = A * sA, rb = B * sB, qn = Math.pow(Math.abs(a / ra) ** p + Math.abs(b / rb) ** p, 1 / p), side = (qn - 1) * Math.min(ra, rb);
+    return Math.max(side, c - topAt(a, b), -c);
+  };
+  return { f, box: { min: [-A - 1, -B - 1, -1], max: [A + 1, B + 1, h + 3] }, md, bl, h, kind, jaw };
 }
 // ── guided surgery: Straumann's Ø 5 mm T-sleeve, its three heights and the drills ──
 /** Straumann's Ø 5 mm T-sleeve (034.053V4): inside 5 mm; body 5.7 mm (6.3 mm at its widest); rim 7.0 mm; 5 mm tall (4.5 mm below the rim) */

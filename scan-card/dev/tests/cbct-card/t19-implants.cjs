@@ -1,10 +1,16 @@
 // t19-implants: implant planning, as coDiagnostiX plans (the made-up jaw only). The implant demo: the deeper demo jaw with LR6 and
-// LL6 missing, its ID canals found, its intraoral scan lined up and the arch drawn, with BLX Ø4.0 × 10 at LR6 — the slices turned
-// along it, its checks clear, the T-sleeve at H2 (the lowest off the gum) with the medium drill and the +3 mm handle. Dragging it
+// LL6 missing, its ID canals found, its intraoral scan lined up and the arch drawn, with a virtual LR6 and BLX Ø4.0 × 10 under it —
+// the slices turned along it, its checks clear, its screw channel through the middle of the virtual tooth, the T-sleeve at H2 (the
+// lowest off the gum) with the medium drill and the +3 mm handle; the implant drawn threaded (its outline in the slices zigzags);
+// the slices turn about it (coDiagnostiX's tangential view). Dragging it
 // moves it; dragging its apex tilts it about its shoulder; Upright stands it up again. Made 18 mm long it comes about 8 mm nearer
 // the ID canal (flagged once the canal limit is above that) and cannot be placed guided. A second implant tapped on the panoramic at LL6 is named LL6. A Tissue Level implant is
-// planned but not guided. The guide is made on the scan: closed, with windows, drawn in the slices and in 3D, downloaded as an STL
-// that reads back closed; the other jaw's scan leaves the 3D view while that jaw is not planned; moving an implant puts it out of date. The plan copies as text. A saved case brings the implants back on
+// planned but not guided. A virtual LL6 is added, sized, and an implant put under it along its long axis (replacing the one tapped
+// there), its shoulder half a millimetre below the crest. The guide: along the sleeves, resting on the usual teeth (every tooth from
+// two before the first implant to two past the last), with the usual windows (one is resized, one taken away) and a label; it is
+// closed, drawn in the slices and in 3D, downloaded as an STL that reads back closed; the surgical report downloads as a page; the
+// other jaw's scan leaves the 3D view while that jaw is not planned; moving an implant puts it out of date. The plan copies as
+// text. A saved case brings the implants and virtual teeth back on
 // the same scan; another scan clears them (after asking).
 const { open, ok, OUT } = require('./lib.cjs');
 (async () => {
@@ -17,6 +23,14 @@ const { open, ok, OUT } = require('./lib.cjs');
   ok(/Across LR6/.test(r.labels[0]) && /LR6 · mesial–distal/.test(r.labels[1]) && /LR6 · buccal–lingual/.test(r.labels[2]), `the slices along it: ${r.labels.join(' | ')}`);
   ok(r.warn === 0 && r.H === 2 && r.auto === 2 && r.proto.ok && r.proto.drill === 'medium' && r.proto.handle === 3 && r.clear >= 0, `clear of the limits; T-sleeve at H2 (${r.clear.toFixed(2)} mm off the gum), medium drill with the +3 mm handle`);
   await page.screenshot({ path: OUT + 't19-demo.png' });
+  r = await page.evaluate(() => { const im = APP.S.imp.list[0], c = APP.impModel(im), cut = APP.views.co.cut && APP.views.co.cut['imp' + im.id]; return { crowns: APP.S.crown.list.map((x) => x.fdi), sa: APP.screwAccess(im), tris: c.mesh.indices.length / 3, segs: cut ? cut.seg.length / 6 : 0, rows: document.querySelector('#iList').innerText, clist: document.querySelector('#cList').innerText }; });
+  ok(r.crowns.join() === '46' && /middle of its biting surface/.test(r.sa.text) && r.sa.angle < 1 && /Screw access \(virtual tooth\)/.test(r.rows) && /Virtual LR6[\s\S]*BLX Ø4\.0 × 10 mm RB/.test(r.clist), `a virtual LR6 over it: the screw channel “${r.sa.text}”, ${r.sa.angle.toFixed(0)}° to the tooth’s long axis`);
+  ok(r.tris > 15000 && r.segs > 150, `the implant is threaded: ${r.tris.toLocaleString('en-GB')} triangles, its outline in the mesial–distal slice ${r.segs} segments`);
+  const setRange0 = (id, v) => page.evaluate(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
+  await setRange0('iTurn', 45); await page.waitForTimeout(300);
+  r = await page.evaluate(() => ({ turn: APP.S.imp.turn, labels: ['co', 'sa'].map((v) => APP.views[v].lab.textContent), u: APP.S.fr.co.u.slice() }));
+  await setRange0('iTurn', 0); await page.waitForTimeout(300); const u0 = await page.evaluate(() => APP.S.fr.co.u.slice());
+  ok(r.turn === 45 && r.labels.every((t) => /turned \+45°/.test(t)) && Math.abs(Math.acos(Math.max(-1, Math.min(1, r.u[0] * u0[0] + r.u[1] * u0[1] + r.u[2] * u0[2]))) * 180 / Math.PI - 45) < 0.5, `the slices turned 45° about it: ${r.labels.join(' | ')}`);
 
   // drag the body in the mesial–distal slice: it moves with the pointer, in that slice's plane
   const scr = (v, p) => page.evaluate(([v, p]) => { const q = APP.viewXY(APP.views[v], p), r = APP.views[v].cv.getBoundingClientRect(); return [q[0] + r.left, q[1] + r.top]; }, [v, p]);
@@ -61,22 +75,40 @@ const { open, ok, OUT } = require('./lib.cjs');
   ok(r.line === 'TLX' && r.neck === 'SP' && Math.abs(r.ref) < 0.6 && r.sleeve.none && /Tissue Level/.test(r.blocked), 'LL6 as TLX SP: its bone where it was, no sleeve, the guide asks for Bone Level implants');
   await page.selectOption('#iLine', 'BLX'); await page.waitForTimeout(300);
   await page.click('#iViews [data-v=implant]'); await page.waitForTimeout(400);
+  // a virtual LL6: added, sized, and an implant put under it (it replaces the one tapped there)
+  await page.selectOption('#cPos', '36'); await page.click('#cAdd'); await page.waitForTimeout(400);
+  await setRange0('cMd', 10.4); await page.waitForTimeout(300);
+  r = await page.evaluate(() => { const c = APP.crownSel(); return { fdi: c.fdi, md: c.md, n: APP.S.crown.list.length, head: document.querySelector('#cHead').textContent }; });
+  ok(r.fdi === '36' && r.md === 10.4 && r.n === 2 && r.head === 'Virtual LL6', `a virtual LL6 added and made ${r.md} mm wide`);
+  await page.click('#cImp'); await page.waitForTimeout(600);
+  r = await page.evaluate(() => { const L = APP.S.imp.list, im = L.find((x) => x.fdi === '36'), c = APP.crownSel(), M = APP.impModel(im).M, d = c.o.map((x, i) => x - M.P[i]), t = d[0] * M.a[0] + d[1] * M.a[1] + d[2] * M.a[2], off = Math.hypot(...d.map((x, i) => x - t * M.a[i])); return { n: L.length, n36: L.filter((x) => x.fdi === '36').length, off, z: im.P[2], a: im.a, sa: APP.screwAccess(im) }; });
+  ok(r.n === 2 && r.n36 === 1 && r.off < 1e-6 && Math.abs(r.z + 0.5) < 0.6 && Math.abs(r.a[2] + 1) < 1e-6 && /middle of its biting surface/.test(r.sa.text), `an implant under it, on its long axis (it replaces the LL6 tapped before), its shoulder ${(-r.z).toFixed(1)} mm below the crest; the screw channel “${r.sa.text}”`);
 
   // the guide
   await page.evaluate(() => APP.shell.goto('guide')); await page.waitForTimeout(400);
-  r = await page.evaluate(() => ({ lead: document.querySelector('#gLead').textContent, sleeves: document.querySelectorAll('#gSleeves .sum').length, blocked: APP.guideBlocked() }));
-  ok(!r.blocked && r.sleeves === 2, `two sleeves listed, nothing in the way (“${r.lead.slice(0, 50)}…”)`);
+  r = await page.evaluate(() => ({ lead: document.querySelector('#gLead').textContent, sleeves: document.querySelectorAll('#gSleeves .sum').length, blocked: APP.guideBlocked(), teeth: APP.guideTeeth(), on: [...document.querySelectorAll('#gTeeth1 button.on, #gTeeth2 button.on')].map((b) => b.dataset.t), wins: APP.guideWins().map((w) => w.fdi), bub: APP.guideBubbles().length, tilt: APP.guideTilt(), dir: APP.S.guide.dir, art: document.querySelector('#gSleeves').innerText }));
+  ok(!r.blocked && r.sleeves === 2 && /034\.053V4/.test(r.art), `two sleeves listed (T-sleeve 034.053V4), nothing in the way (“${r.lead.slice(0, 50)}…”)`);
+  ok(r.teeth.join() === '48,47,45,44,43,42,41,31,32,33,34,35,37,38' && r.on.length === 16 && r.wins.join() === '47,45,35,37' && r.bub >= 13 && r.dir === 'sleeves' && r.tilt < 0.5, `resting on the usual teeth (${r.teeth.length}: LR8 to LL8 but the implants’ places), ${r.bub} bubbles, the usual windows over ${r.wins.join(', ')}, along the sleeves (${r.tilt.toFixed(1)}° over)`);
+  // the windows: one made 6 mm across, one taken away; the label
+  await page.evaluate(() => { const i = document.querySelector('#gWins [data-w="0"] input[data-k=d]'); i.value = '6'; i.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(200);
+  await page.click('#gWins [data-x="3"]'); await page.waitForTimeout(200);
+  r = await page.evaluate(() => APP.guideWins().map((w) => [w.fdi, w.d, w.h]));
+  ok(JSON.stringify(r) === JSON.stringify([['47', 6, 10], ['45', 5, 10], ['35', 5, 10]]), `the windows set by hand: ${r.map((w) => `${w[0]} Ø${w[1]}`).join(', ')}`);
+  await page.fill('#gLabel', 'case 7!'); await page.dispatchEvent('#gLabel', 'change'); await page.waitForTimeout(200);
+  r = await page.evaluate(() => [document.querySelector('#gLabel').value, APP.S.guide.label.text]); ok(r[0] === 'CASE 7' && r[1] === 'CASE 7', `the label in capitals, letters it has only (“${r[0]}”)`);
   await page.click('#gMake'); await page.waitForFunction(() => APP.S.guide.mesh || APP.S.guide.err, null, { timeout: 240000 }); await ready(); await page.waitForTimeout(800);
-  r = await page.evaluate(() => { const G = APP.S.guide; return { err: G.err, closed: G.info && G.info.closed, win: G.info && G.info.windows, imps: G.info && G.info.implants, out: document.querySelector('#gOut').innerText, obj: !!APP.r3objs.guide, cuts: ['ax', 'co', 'sa'].some((v) => APP.views[v].cut && APP.views[v].cut.guide && APP.views[v].cut.guide.seg.length) }; });
-  ok(!r.err && r.closed && r.win >= 2 && r.imps.join() === 'LR6,LL6' && /closed/.test(r.out) && r.obj && r.cuts, `the guide for ${r.imps && r.imps.join(' and ')}: closed, ${r.win} windows, in 3D and outlined in the slices` + (r.err || !r.closed || !r.obj || !r.cuts || !/closed/.test(r.out) ? ` — ${JSON.stringify({ err: r.err, closed: r.closed, imps: r.imps, obj: r.obj, cuts: r.cuts, out: r.out.slice(0, 200) })}` : ''));
+  r = await page.evaluate(() => { const G = APP.S.guide; return { err: G.err, closed: G.info && G.info.closed, win: G.info && G.info.windows, pieces: G.info && G.info.pieces, label: G.info && [G.info.label, G.info.labelOf], imps: G.info && G.info.implants, out: document.querySelector('#gOut').innerText, obj: !!APP.r3objs.guide, cuts: ['ax', 'co', 'sa'].some((v) => APP.views[v].cut && APP.views[v].cut.guide && APP.views[v].cut.guide.seg.length) }; });
+  ok(!r.err && r.closed && r.win === 3 && r.pieces === 1 && r.label[0] === r.label[1] && r.label[1] === 5 && r.imps.join() === 'LR6,LL6' && /closed/.test(r.out) && r.obj && r.cuts, `the guide for ${r.imps && r.imps.join(' and ')}: closed, one piece, ${r.win} windows, the label’s ${r.label && r.label[0]} letters, in 3D and outlined in the slices` + (r.err || !r.closed || !r.obj || !r.cuts || !/closed/.test(r.out) ? ` — ${JSON.stringify({ err: r.err, closed: r.closed, imps: r.imps, obj: r.obj, cuts: r.cuts, out: r.out.slice(0, 200) })}` : ''));
   await page.screenshot({ path: OUT + 't19-guide.png' });
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#gStl')]);
   const fs = require('fs'), path = require('path'), file = path.join(OUT, 't19-guide.stl'); await dl.saveAs(file);
   const ck = await page.evaluate((b64) => { const u = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); return APP.N.stlCheck(u.buffer); }, fs.readFileSync(file).toString('base64'));
   ok(dl.suggestedFilename() === 'surgical-guide-LR6-LL6.stl' && ck.closed && ck.tris > 1000, `downloaded as ${dl.suggestedFilename()}: read back closed (${ck.tris.toLocaleString('en-GB')} triangles)` + (ck.closed ? '' : ` — ${JSON.stringify(ck).slice(0, 300)}`));
   const txt = await page.evaluate(() => APP.impText(true));
-  const repOk = /LR6: Straumann BLX Ø4\.0 × 10 mm RB — T-sleeve Ø5 at H[246], (short|medium|long) drill \((16|20|24) mm\) with the \+[13] mm handle/.test(txt) && /LL6: Straumann BLX Ø[\d.]+ × 10 mm RB — T-sleeve Ø5 at H[246]/.test(txt) && /Surgical guide: tooth-supported on the lower scan, 2\.5 mm thick/.test(txt);
-  ok(repOk, 'the report: each implant with its sleeve, drill and handle, and the guide' + (repOk ? '' : ' — ' + txt.slice(0, 900)));
+  const repOk = /LR6: Straumann BLX Ø4\.0 × 10 mm RB — T-sleeve Ø5 \(034\.053V4\) at H[246], (short|medium|long) drill \((16|20|24) mm\) with the \+[13] mm handle/.test(txt) && /LL6: Straumann BLX Ø[\d.]+ × 10 mm RB — T-sleeve Ø5 \(034\.053V4\) at H[246]/.test(txt) && /Surgical guide: tooth-supported on the lower scan, resting on LR7 LR5 LR4 LR3 LR2 LR1 LL1 LL2 LL3 LL4 LL5 LL7; path of insertion square to the jaw; wall 3\.0 mm, offset 0\.20 mm/.test(txt) && /labelled CASE 7/.test(txt);
+  ok(repOk, 'the report: each implant with its sleeve, drill and handle, and the guide (resting on every tooth there is from LR7 to LL7)' + (repOk ? '' : ' — ' + txt.slice(-900)));
+  const [rd] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#gReport')]); const rfile = path.join(OUT, 't19-report.html'); await rd.saveAs(rfile); const rh = fs.readFileSync(rfile, 'utf8');
+  ok(rd.suggestedFilename() === 'surgical-report.html' && /Surgical report/.test(rh) && (rh.match(/034\.053V4/g) || []).length === 2 && /Screw access \(virtual tooth\)/.test(rh) && /data:image\/png;base64/.test(rh), `the surgical report downloads as a page (${Math.round(rh.length / 1024)} kB, with the views)`);
   // the scan of the jaw being planned is in the 3D view; switched to the upper jaw, the lower scan leaves it (it would hide the site)
   const vis = () => page.evaluate(() => !!(APP.S.io.lower && APP.S.io.lower.obj && APP.S.io.lower.obj.visible));
   const v1 = await vis(); await page.evaluate(() => APP.shell.goto('implant')); await page.waitForTimeout(300); const v2 = await vis();
@@ -89,12 +121,12 @@ const { open, ok, OUT } = require('./lib.cjs');
 
   // the case: saved, opened again on the same scan
   const saved = await page.evaluate(async () => { const c = new APP.N.DentalCase(); APP.extendCase(c); const b = await c.toBlob('CBCT Card', { compress: false }); return (await APP.N.DentalCase.fromBlob(b)).data.cbct; });
-  ok(saved.implants && saved.implants.list.length === 2 && saved.implants.guide.thick === 2.5, 'the case keeps the two implants and the guide’s settings');
+  ok(saved.implants && saved.implants.list.length === 2 && saved.implants.crowns.length === 2 && saved.implants.guide.thick === 3 && saved.implants.guide.wins.length === 3 && saved.implants.guide.label === undefined, 'the case keeps the two implants, the two virtual teeth and the guide’s settings (not the label’s text)');
   await a.close(); a = await open({ width: 1400, height: 900 }); page = a.page; watch(page);
   await page.evaluate((d) => { const c = new APP.N.DentalCase(); c.data.cbct = d; APP.readCase(c); }, saved);
   await page.evaluate(() => APP.loadDemo({ idc: true, missing: [36, 46] })); await a.idle(); await page.waitForFunction(() => APP.S.vol && !APP.S.busy); await page.waitForTimeout(500);
-  r = await page.evaluate(() => APP.S.imp.list.map((im) => [im.fdi, im.line, im.L, im.P.map((x) => +x.toFixed(2))]));
-  ok(r.length === 2 && r[0][0] === '46' && r[1][0] === '36' && JSON.stringify(r.map((x) => x[3])) === JSON.stringify(saved.implants.list.map((x) => x.P.map((y) => +y.toFixed(2)))), `opened again on the same scan: ${r.map((x) => x[0]).join(', ')} where they were`);
+  r = await page.evaluate(() => ({ L: APP.S.imp.list.map((im) => [im.fdi, im.line, im.L, im.P.map((x) => +x.toFixed(2))]), C: APP.S.crown.list.map((c) => [c.fdi, c.md]), W: APP.guideWins().length }));
+  ok(r.L.length === 2 && r.L[0][0] === '46' && r.L[1][0] === '36' && JSON.stringify(r.L.map((x) => x[3])) === JSON.stringify(saved.implants.list.map((x) => x.P.map((y) => +y.toFixed(2)))) && JSON.stringify(r.C) === JSON.stringify([['46', 11], ['36', 10.4]]) && r.W === 3, `opened again on the same scan: ${r.L.map((x) => x[0]).join(', ')} where they were, the virtual teeth and the windows with them`);
   // another scan: asked first, then cleared
   await page.evaluate(() => APP.shell.goto('load')); await page.click('#lDemo'); await page.waitForSelector('#askDlg[open]');
   r = await page.evaluate(() => [...document.querySelectorAll('#askDlg li')].map((l) => l.textContent)); ok(r.some((x) => /2 planned implants/.test(x)), `opening another scan asks first: “${r.find((x) => /implant/.test(x))}”`);
