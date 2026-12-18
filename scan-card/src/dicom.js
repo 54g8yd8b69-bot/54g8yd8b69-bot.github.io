@@ -3904,3 +3904,98 @@ export function guidedProtocol(L, H) {
 }
 /** where the T-sleeve of an implant sits: its bottom H mm above the shoulder along the axis, its top 5 mm above that → { bottom, top, up } */
 export function sleeveOf(M, H) { const up = M.a.map((x) => -x); return { bottom: M.at(-H), top: M.at(-H - T_SLEEVE.height), up }; }
+
+// ── healing abutments and healing caps: Straumann's, for each platform ──
+// As ImplantRef's catalogue lists them (from Straumann's catalogues: 452.201 for Bone Level and Tissue Level, 450.012 for BLX,
+// 450.020 for TLX). Each screws into the implant and stands on its shoulder along its axis: h is its height above the shoulder (for
+// BLX the catalogue's GH + AH: the height through the gum and the height above it), d its widest diameter. Its outline is drawn
+// from those numbers in the shape of its kind, close to the real part, not from Straumann's design files.
+/** every healing abutment and cap: { ref, plats (the platforms it fits), kind, d (mm; null: not in the catalogue), h, gh, ah (BLX:
+ *  the gingiva height and the height above it), mat, page (the catalogue and its page) } */
+export const HEALING = (() => {
+  const R = [], add = (ref, plats, kind, d, h, mat, page, more) => R.push({ ref, plats, kind, d, h, mat, page, gh: null, ah: null, ...more });
+  const BL = '452.201', BX = '450.012', TX = '450.020';
+  // Bone Level and Bone Level Tapered: SC (Ø 2.9 BLT), NC, RC — conical in titanium and in zirconia on titanium (ZrO₂/TAN)
+  for (const [h, ref] of [[2, '024.0007S'], [3.5, '024.0008S'], [5, '024.0009S'], [6.5, '024.0010S']]) add(ref, ['SC'], 'oval', null, h, 'Ti', `${BL} p. 27`);
+  for (const [d, refs] of [[3.6, ['024.2222', '024.2224', '024.2226']], [4.8, ['024.2242', '024.2244', '024.2246']]]) for (const [i, h] of [2, 3.5, 5].entries()) { add(refs[i] + 'S', ['NC'], 'conical', d, h, 'Ti', `${BL} p. 29`); add(refs[i] + 'Z', ['NC'], 'conical', d, h, 'ZrO₂/TAN', `${BL} p. 29`); }
+  add('024.2234S', ['NC'], 'bottle', 3.3, 3.5, 'Ti', `${BL} p. 29`); add('024.2236S', ['NC'], 'bottle', 3.3, 5, 'Ti', `${BL} p. 29`);
+  add('024.2270S', ['NC'], 'custom', 5, 7, 'PEEK', `${BL} p. 29`);
+  for (const [d, refs, zp] of [[4.5, ['024.0000', '024.0001', '024.0002'], 'p. 31, 34'], [5, ['024.4222', '024.4224', '024.4226'], 'p. 32, 35'], [6, ['024.0003', '024.0004', '024.0005'], 'p. 32, 35'], [6.5, ['024.4242', '024.4244', '024.4246'], 'p. 32, 35']])
+    for (const [i, h] of [2, 4, 6].entries()) { add(refs[i] + 'S', ['RC'], 'conical', d, h, 'Ti', `${BL} p. 31, 34`); add(refs[i] + 'Z', ['RC'], 'conical', d, h, 'ZrO₂/TAN', `${BL} ${zp}`); }
+  add('024.4234S', ['RC'], 'bottle', 4.4, 4, 'Ti', `${BL} p. 31, 34`); add('024.4236S', ['RC'], 'bottle', 4.7, 6, 'Ti', `${BL} p. 31, 34`);
+  add('024.4270S', ['RC'], 'custom', 7, 7, 'PEEK', `${BL} p. 31, 34`);
+  // BLX: RB/WB (both platforms) for a crown or a bridge or bar, and WB alone; GH (through the gum) + AH (above it)
+  const bx = (ref, plats, kind, d, gh, ah, page) => add(ref, plats, kind, d, gh + ah, 'Ti', `${BX} ${page}`, { gh, ah });
+  for (const [d, c, page] of [[4, '0', 'p. 13'], [5, '1', 'p. 13'], [6.5, '2', 'p. 14']]) for (const [j, gh] of [1.5, 2.5, 3.5].entries()) for (const [k, ah] of [2, 4].entries()) bx(`064.42${c}${2 + 2 * j + k}S`, ['RB', 'WB'], 'crown', d, gh, ah, page);
+  for (const [j, gh] of [2.5, 3.5].entries()) for (const [k, ah] of [2, 4].entries()) bx(`064.423${4 + 2 * j + k}S`, ['RB', 'WB'], 'crown', 7.5, gh, ah, 'p. 14');
+  bx('064.4232S', ['RB', 'WB'], 'bridge', 5, 1.5, 2, 'p. 14'); bx('064.4233S', ['RB', 'WB'], 'bridge', 5, 1.5, 4, 'p. 14');
+  for (const [d, refs] of [[6, ['064.8201S', '064.8202S', '064.8212S', '064.8213S']], [7.5, ['064.8203S', '064.8204S', '064.8214S', '064.8215S']]]) for (const [j, gh] of [0.75, 1.5].entries()) for (const [k, ah] of [2, 4].entries()) bx(refs[2 * j + k], ['WB'], 'wb', d, gh, ah, 'p. 30');
+  // Tissue Level (healing caps on the shoulder) and TLX
+  add('048.071S', ['NNC'], 'cap', 4, 3, 'Ti', `${BL} p. 15`); add('048.074S', ['NNC'], 'cap', 4, 4.5, 'Ti', `${BL} p. 15`); add('048.082S', ['NNC'], 'bevel', 4, 2, 'Ti', `${BL} p. 15`);
+  for (const [h, ref] of [[2, '048.033S'], [3, '048.034S'], [4.5, '048.037S']]) add(ref, ['RN'], 'cap', 5.5, h, 'Ti', `${BL} p. 15, 17, 20`);
+  add('048.028S', ['RN'], 'bevel', 5.5, 2, 'Ti', `${BL} p. 15, 17, 20`); add('048.029S', ['RN'], 'bevel', 5.5, 3.5, 'Ti', `${BL} p. 15, 17, 20`);
+  for (const [h, ref] of [[2, '048.038S'], [3, '048.039S'], [4.5, '048.053S']]) add(ref, ['WN'], 'cap', 7.2, h, 'Ti', `${BL} p. 20`);
+  add('048.030S', ['WN'], 'bevel', 7.2, 2, 'Ti', `${BL} p. 20`);
+  add('036.0203S', ['NT'], 'cap', 4, 3, 'Ti', `${TX} p. 8`); add('036.0204S', ['NT'], 'cap', 4, 4.5, 'Ti', `${TX} p. 8`);
+  for (const [h, n] of [[2, 2], [3, 3], [4.5, 4]]) { add(`036.120${n}S`, ['RT'], 'cap', 5.5, h, 'Ti', `${TX} p. 11`); add(`036.220${n}S`, ['WT'], 'cap', 7.2, h, 'Ti', `${TX} p. 14`); }
+  return R;
+})();
+/** each kind as the catalogue words it, and whether it is a healing cap (Tissue Level) */
+export const HEALING_KINDS = { oval: 'conical, oval', conical: 'conical', bottle: 'bottle shape', custom: 'customizable', crown: 'crown', bridge: 'bridge/bar', wb: '', cap: '', bevel: 'labial bevel' };
+export const healingByRef = (ref) => HEALING.find((x) => x.ref === ref) || null;
+/** the healing abutments (or caps) that fit an implant's platform */
+export const healingFor = (imp) => HEALING.filter((x) => x.plats.includes(imp.platform));
+/** a healing abutment's name as written in notes: "RC healing abutment, conical, Ø 5 mm, H 4 mm, Ti" */
+export function healingName(x) {
+  if (!x) return ''; const f = (v) => String(+v.toFixed(2)), cap = x.kind === 'cap' || x.kind === 'bevel', plat = x.plats.length > 1 ? x.plats.join('/') : x.plats[0];
+  const size = x.gh != null ? `Ø ${f(x.d)} mm, GH ${f(x.gh)} + AH ${f(x.ah)} mm` : `${x.d ? `Ø ${f(x.d)} mm, ` : ''}H ${f(x.h)} mm`;
+  return `${plat} healing ${cap ? 'cap' : 'abutment'}${HEALING_KINDS[x.kind] ? ', ' + HEALING_KINDS[x.kind] : ''}, ${size}, ${x.mat}`;
+}
+/** its outline, [u, r] from its foot on the shoulder (u = 0, r = r0: the implant's outline there) up to its top (u = h), by kind */
+function healingOutline(x, r0) {
+  const h = x.h, R = x.d ? x.d / 2 : r0, out = [[0, r0]], ez = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u)), flare = (u1, n = 6) => { for (let j = 1; j <= n; j++) out.push([(u1 * j) / n, r0 + (R - r0) * ez(j / n)]); };
+  if (x.kind === 'oval') { out.push([h - 0.3, r0], [h, r0 - 0.3]); }   // its oval widths are not in the catalogue: drawn at the platform's width
+  else if (x.kind === 'conical') { out.push([h - 0.35, R], [h - 0.1, R - 0.08], [h, R - 0.35]); }
+  else if (x.kind === 'bottle') { const w = 0.35 * h, rw = 0.92 * r0; out.push([w, rw]); for (let j = 1; j <= 6; j++) out.push([w + (h - 0.5 - w) * (j / 6), rw + (R - rw) * ez(j / 6)]); out.push([h - 0.15, R - 0.1], [h, R - 0.4]); }
+  else if (x.kind === 'custom') { flare(Math.min(1.6, 0.35 * h)); out.push([h - 0.3, R], [h, R - 0.3]); }
+  else if (x.kind === 'crown' || x.kind === 'bridge' || x.kind === 'wb') { flare(x.gh); out.push([h - 0.4, R - 0.25], [h - 0.1, R - 0.4], [h, R - 0.7]); }
+  else { flare(Math.min(0.4, 0.3 * h), 3); out.push([h - 0.6, R], [h - 0.3, R - 0.15], [h - 0.1, R - 0.45], [h, Math.max(0.9, R - 0.9)]); }   // a healing cap: a domed top
+  return out;
+}
+/**
+ * healingModel(M, ref) — a healing abutment (its REF or its row) on an implant (implantModel) → { row, h, r0, prof ([u, r] from (0, 0)
+ * up its side and over its top to (h, 0)), up (unit, out of the implant), at(u, r, θ) (u mm up from the shoulder), top (the middle
+ * of its top), rAt(u), dist(q) (signed: negative inside) } — or { error } when it does not fit that implant
+ */
+export function healingModel(M, ref) {
+  const x = typeof ref === 'string' ? healingByRef(ref) : ref; if (!x) return { error: `There is no healing abutment ${ref} in the library.` };
+  if (M.error) return { error: M.error }; if (!x.plats.includes(M.imp.platform)) return { error: `${x.ref} does not fit the ${M.imp.platform} platform.` };
+  const r0 = Math.max(0.5, M.geo.top), side = healingOutline(x, r0), prof = [[0, 0], ...side, [x.h, 0]];
+  const at = (u, r = 0, th = 0) => M.at(-u, r, th), up = M.a.map((v) => -v);
+  const dist = (q) => { const d = [q[0] - M.P[0], q[1] - M.P[1], q[2] - M.P[2]], t = dt3(d, M.a), rho = Math.hypot(d[0] - t * M.a[0], d[1] - t * M.a[1], d[2] - t * M.a[2]); return profileDistance(prof, -t, rho); };
+  return { row: x, h: x.h, r0, prof, side, up, at, top: at(x.h), rAt: (u) => profileRadius(prof, u), dist };
+}
+/** a closed surface of revolution: `prof` [z, r] runs from a point on the axis round to another on the axis (x, y across, z along) */
+function latheClosed(prof, N) {
+  const pos = [], idx = [], rings = [];
+  for (const [z, r] of prof) { if (r <= 1e-9) { rings.push(pos.length / 3); pos.push(0, 0, z); continue; } const s = pos.length / 3; for (let k = 0; k < N; k++) { const th = (2 * Math.PI * k) / N; pos.push(r * Math.cos(th), r * Math.sin(th), z); } rings.push([s]); }
+  for (let i = 0; i + 1 < rings.length; i++) {
+    const A = rings[i], B = rings[i + 1];
+    if (typeof A === 'number' && Array.isArray(B)) { for (let k = 0; k < N; k++) idx.push(A, B[0] + ((k + 1) % N), B[0] + k); }
+    else if (Array.isArray(A) && typeof B === 'number') { for (let k = 0; k < N; k++) idx.push(A[0] + k, A[0] + ((k + 1) % N), B); }
+    else if (Array.isArray(A) && Array.isArray(B)) { for (let k = 0; k < N; k++) { const a0 = A[0] + k, a1 = A[0] + ((k + 1) % N), b0 = B[0] + k, b1 = B[0] + ((k + 1) % N); idx.push(a0, a1, b1, a0, b1, b0); } }
+  }
+  // wound so that it faces outwards (its signed volume positive)
+  let v = 0; for (let t = 0; t < idx.length; t += 3) { const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2]; v += pos[a] * (pos[b + 1] * pos[c + 2] - pos[b + 2] * pos[c + 1]) - pos[a + 1] * (pos[b] * pos[c + 2] - pos[b + 2] * pos[c]) + pos[a + 2] * (pos[b] * pos[c + 1] - pos[b + 1] * pos[c]); }
+  if (v < 0) for (let t = 0; t < idx.length; t += 3) { const s = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = s; }
+  return { positions: new Float32Array(pos), indices: new Uint32Array(idx) };
+}
+/** a healing abutment as a closed surface (patient mm), to draw and to cut the slices with: its outline turned about the implant's
+ *  axis, with the screwdriver's socket in its top (o: { around (48) }) */
+export function healingMesh(HM, M, o = {}) {
+  const N = o.around || 48, rt = HM.side[HM.side.length - 1][1], sock = Math.min(0.7, 0.5 * rt), sd = Math.min(0.8, 0.4 * HM.h);
+  const prof = [[0, 0], ...HM.side.map(([u, r]) => [-u, r]), [-HM.h, sock], [-HM.h + sd, sock], [-HM.h + sd, 0]], loc = latheClosed(prof, N);
+  const L = loc.positions, pos = new Float32Array(L.length), { P, a, e1, e2 } = M;
+  for (let q = 0; q < L.length; q += 3) { const x = L[q], y = L[q + 1], z = L[q + 2]; for (let i = 0; i < 3; i++) pos[q + i] = P[i] + z * a[i] + x * e1[i] + y * e2[i]; }
+  return { positions: pos, indices: loc.indices };
+}

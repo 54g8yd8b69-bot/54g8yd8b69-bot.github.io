@@ -50,7 +50,10 @@ const { open, ok, OUT } = require('./lib.cjs');
 
   // 18 mm: about 8 mm nearer the canal, and not guided; with the canal limit at 5 mm it is flagged
   const c10 = await page.evaluate(() => APP.impCheck(APP.S.imp.list[0]).d.canal.d);
-  await page.selectOption('#iL', '18'); await page.waitForTimeout(400);
+  await page.click('#iList [data-ia=imp]'); await page.waitForTimeout(300);
+  r = await page.evaluate(() => ({ open: APP.IMENU.isOpen, head: document.querySelector('#iHead').textContent, lines: [...document.querySelectorAll('#imLines button')].map((b) => b.dataset.line), on: (document.querySelector('#imSizes button.on') || {}).title, cells: document.querySelectorAll('#imSizes button').length }));
+  ok(r.open && /^LR6: BLX Ø4\.0 × 10 mm RB/.test(r.head) && r.lines.join() === 'BLX,BLT,BL,TLX,TL' && r.on === 'BLX Ø 4.0 × 10 mm RB' && r.cells === 46, `“Implant…” opens the implant library on LR6: the five systems, its ${r.cells} BLX sizes, BLX Ø 4.0 × 10 mm RB chosen`);
+  await page.click('#imSizes button[data-d="4|RB"][data-l="18"]'); await page.waitForTimeout(400);
   r = await page.evaluate(() => { const im = APP.S.imp.list[0], k = APP.impCheck(im); return { L: im.L, warn: k.warn.length, canal: k.d.canal.d, blocked: APP.guideBlocked() }; });
   ok(r.L === 18 && Math.abs(c10 - r.canal - 8) < 0.6 && r.warn === 0 && /cannot be placed guided/.test(r.blocked || ''), `made 18 mm long: ${r.canal.toFixed(1)} mm from the canal (${c10.toFixed(1)} at 10 mm), and “${(r.blocked || '').slice(0, 60)}…”`);
   const setRange = (id, v) => page.evaluate(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
@@ -58,22 +61,25 @@ const { open, ok, OUT } = require('./lib.cjs');
   r = await page.evaluate(() => { const k = APP.impCheck(APP.S.imp.list[0]); return { lim: APP.S.imp.lim.canal, warn: k.warn.map((w) => w.t), rows: document.querySelector('#iList').innerText }; });
   ok(r.lim === 5 && r.warn.some((t) => /mm from the right ID canal \(keep 5\.0 mm\)/.test(t)) && /keep 5\.0 mm/.test(r.rows), `with the canal limit at 5 mm it is flagged: “${r.warn[0]}”`);
   await setRange('iLimCanal', 2); await page.waitForTimeout(300);
-  await page.selectOption('#iL', '10'); await page.waitForTimeout(300);
+  await page.click('#imSizes button[data-d="4|RB"][data-l="10"]'); await page.waitForTimeout(300);
+  r = await page.evaluate(() => ({ name: APP.D.implantName(APP.S.imp.list[0]), btns: document.querySelector('#imBtns').innerText }));
+  ok(r.name === 'BLX Ø4.0 × 10 mm RB' && !/Undo/.test(r.btns), `back to 10 mm in the library: nothing to undo (${r.name})`);
+  await page.click('#imBtns [data-im=done]'); await page.waitForTimeout(200); ok(!(await page.evaluate(() => APP.IMENU.isOpen)), '“Done” closes the library');
 
   // a second implant, tapped on the panoramic at LL6
   await page.click('#iViews [data-v=pano]'); await page.waitForTimeout(800);
   const site = await page.evaluate(() => APP.D.phantomTeeth({}).find((t) => t.name === 36).base);
   await page.click('#iPlace'); await page.waitForTimeout(200);
-  r = await page.evaluate(() => ({ head: document.querySelector('#iHead').textContent, sel: APP.S.imp.sel })); ok(r.head === 'Next implant' && r.sel == null, '“Place implant”: the controls are for the next implant');
+  r = await page.evaluate(() => ({ head: document.querySelector('#iHead').textContent, sel: APP.S.imp.sel, open: APP.IMENU.isOpen, tool: APP.S.tool })); ok(r.head === 'Next implant' && r.sel == null && r.open && r.tool === 'iplace', '“Add implant…”: the library opens for the next implant, “Place implant” on');
   const at = await scr('pan', site); await page.mouse.click(at[0], at[1]); await page.waitForTimeout(600);
   r = await page.evaluate(() => APP.S.imp.list.map((im) => ({ fdi: im.fdi, P: im.P })));
   ok(r.length === 2 && r[1].fdi === '36' && Math.hypot(r[1].P[0] - site[0], r[1].P[1] - site[1]) < 2 && Math.abs(r[1].P[2]) < 0.6, `tapped on the panoramic at LL6: placed and named LL6, on the arch at the crest (${r[1].P.map((x) => x.toFixed(1)).join(', ')})`);
   await page.screenshot({ path: OUT + 't19-pano.png' });
   // a Tissue Level implant: planned, not guided
-  await page.selectOption('#iLine', 'TLX'); await page.waitForTimeout(300);
+  await page.click('#imLines [data-line=TLX]'); await page.waitForTimeout(300);
   r = await page.evaluate(() => { const im = APP.impModel(APP.S.imp.list[1]).M; return { line: APP.S.imp.list[1].line, neck: APP.S.imp.list[1].neck, ref: im.ref[2], sleeve: APP.impSleeve(APP.S.imp.list[1]), blocked: APP.guideBlocked() }; });
   ok(r.line === 'TLX' && r.neck === 'SP' && Math.abs(r.ref) < 0.6 && r.sleeve.none && /Tissue Level/.test(r.blocked), 'LL6 as TLX SP: its bone where it was, no sleeve, the guide asks for Bone Level implants');
-  await page.selectOption('#iLine', 'BLX'); await page.waitForTimeout(300);
+  await page.click('#imLines [data-line=BLX]'); await page.waitForTimeout(300); await page.click('#imBtns [data-im=done]'); await page.waitForTimeout(200);
   await page.click('#iViews [data-v=implant]'); await page.waitForTimeout(400);
   // a virtual LR5 where the tooth is still there: put over the tooth (its biting surface at the tooth's), not on top of it; then taken away
   r = await page.evaluate(() => { APP.crownAdd('45'); const c = APP.crownSel(), sc = APP.S.io.lower, e = sc.matrix.elements, P = sc.mesh.positions; let top = -Infinity;
@@ -90,18 +96,50 @@ const { open, ok, OUT } = require('./lib.cjs');
   ok(r.n === 2 && r.n36 === 1 && r.off < 1e-6 && Math.abs(r.z + 0.5) < 0.6 && Math.abs(r.a[2] + 1) < 1e-6 && /middle of its biting surface/.test(r.sa.text), `an implant under it, on its long axis (it replaces the LL6 tapped before), its shoulder ${(-r.z).toFixed(1)} mm below the crest; the screw channel “${r.sa.text}”`);
 
   // the guide
+  // a healing abutment on LR6: every one that fits its platform, in each height; drawn on it; the gum over its shoulder from the scan
+  await page.evaluate(() => APP.impSelect(APP.S.imp.list[0].id)); await page.waitForTimeout(200);
+  await page.click('#iList [data-ia=ha]'); await page.waitForTimeout(300);
+  r = await page.evaluate(() => ({ open: APP.HMENU.isOpen, for: document.querySelector('#haFor').textContent, kinds: [...document.querySelectorAll('#haKinds button')].map((b) => b.textContent), cells: [...document.querySelectorAll('#haSizes button')].map((b) => b.textContent), none: document.querySelector('#haNone').disabled }));
+  ok(r.open && /^LR6 · BLX Ø4\.0 × 10 mm RB: 24 for the RB platform/.test(r.for) && r.kinds.join() === 'Crown,Bridge/bar' && r.cells.length === 22 && r.none, `“Healing abutment…” lists the 24 for RB: ${r.kinds.join(' and ')}, the crown ones in ${[...new Set(r.cells)].sort().join(', ')} mm`);
+  await page.click('#haSizes button[data-ref="064.4214S"]'); await page.waitForTimeout(500);
+  r = await page.evaluate(() => { const im = APP.S.imp.list[0], h = APP.haModel(im), s = APP.haSite(im), M = APP.impModel(im).M, T = APP.THREE, up = M.a.map((x) => -x), o = M.P.map((x, i) => x + 20 * up[i]);
+    const rc = new T.Raycaster(new T.Vector3(...o), new T.Vector3(...M.a)); APP.S.io.lower.obj.updateMatrixWorld(true); const hit = rc.intersectObject(APP.S.io.lower.obj, false)[0];
+    return { ha: im.ha, obj: !!(APP.r3objs.ha && APP.r3objs.ha.get(im.id)), cut: ['co', 'sa'].map((k) => { const c = APP.views[k].cut && APP.views[k].cut['ha' + im.id]; return c ? c.seg.length / 6 : 0; }), mid: s.gum.mid, ray: hit ? 20 - hit.distance : null, top: s.top, h: h.H.h, opp: s.opp, rows: APP.haRows(im), card: document.querySelector('#iList').innerText, warn: APP.impCheck(im).warn.length }; });
+  ok(r.ha === '064.4214S' && r.obj && r.cut.every((n) => n > 20) && r.h === 4.5, `chosen (${r.ha}): in 3D and outlined in the slices along LR6 (${r.cut.join(' and ')} segments)`);
+  ok(r.ray != null && Math.abs(r.mid - r.ray) < 0.15 && Math.abs(r.top - (4.5 - r.mid)) < 1e-9 && r.opp == null && r.warn === 0, `the gum over its shoulder ${r.mid.toFixed(2)} mm (a ray down the axis meets the scan at ${r.ray.toFixed(2)}), its top ${r.top.toFixed(2)} mm above it; no upper scan, so nothing about the bite`);
+  ok(/Healing abutment\s+RB\/WB healing abutment, crown, Ø 5 mm, GH 2\.5 \+ AH 2 mm, Ti \(064\.4214S\)/.test(r.card) && /Abutment top\s+\d\.\d mm above the gum/.test(r.card), 'its summary names it and gives the gum and its top');
+  // the opposing teeth: a made-up upper scan, a flat plane 6 mm over the shoulder, then 4 mm (into the abutment)
+  r = await page.evaluate(() => { const im = APP.S.imp.list[0], M = APP.impModel(im).M, T = APP.THREE, keep = APP.S.io.upper, plane = (z) => { const P = []; for (let x = -10; x <= 10; x += 0.5) for (let y = -10; y <= 10; y += 0.5) P.push(M.P[0] + x, M.P[1] + y, M.P[2] + z); return { mesh: { positions: new Float32Array(P), indices: new Uint32Array(0) }, matrix: new T.Matrix4(), ver: 7000 + z }; };
+    APP.S.io.upper = plane(6); const a = APP.haSite(im), wa = APP.impCheck(im).warn.map((w) => w.t), ra = APP.haRows(im); APP.S.io.upper = plane(4); const b = APP.haSite(im), wb = APP.impCheck(im).warn.map((w) => w.t); APP.S.io.upper = keep; APP.impCheck(im);
+    return { a: a.opp, b: b.opp, wa, wb, ra: ra.find((x) => x[0] === 'Opposing teeth') }; });
+  ok(Math.abs(r.a - 1.5) < 1e-6 && Math.abs(r.b + 0.5) < 1e-6 && !r.wa.length && r.wb.some((t) => /reaches 0\.5 mm into the opposing teeth/.test(t)) && r.ra && /1\.5 mm over its top/.test(r.ra[1]), `the opposing jaw 6 mm over the shoulder: ${r.a.toFixed(1)} mm over its top; at 4 mm: “${r.wb[0]}”`);
+  // two abutments side by side: apart, then into each other
+  r = await page.evaluate(() => { const D = APP.D, H = (x) => D.healingModel(D.implantModel({ line: 'BLX', d: 4.0, L: 10, platform: 'RB', P: [x, 0, 0], a: [0, 0, -1] }), '064.4214S'); return [APP.haGap(H(0), H(6)), APP.haGap(H(0), H(4))]; });
+  ok(Math.abs(r[0] - 1) < 0.02 && r[1] < -0.9, `two Ø 5 mm abutments 6 mm apart are ${r[0].toFixed(2)} mm apart; 4 mm apart they overlap (${r[1].toFixed(2)} mm)`);
+  // another system: it does not fit RC, so it is taken off; “Undo changes” puts the implant and its abutment back
+  await page.click('#iList [data-ia=imp]'); await page.waitForTimeout(250); await page.click('#imLines [data-line=BLT]'); await page.waitForTimeout(400);
+  r = await page.evaluate(() => ({ im: APP.D.implantName(APP.S.imp.list[0]), ha: APP.S.imp.list[0].ha, st: document.querySelector('#status') ? document.querySelector('#status').textContent : '', ha3d: !!(APP.r3objs.ha && APP.r3objs.ha.get(APP.S.imp.list[0].id)) }));
+  ok(/^BLT Ø4\.1 × 10 mm RC$/.test(r.im) && r.ha === null && !r.ha3d, `made BLT RC: the RB/WB abutment does not fit, so it is taken off (${r.im})`);
+  await page.click('#imBtns [data-im=undo]'); await page.waitForTimeout(400);
+  r = await page.evaluate(() => ({ im: APP.D.implantName(APP.S.imp.list[0]), ha: APP.S.imp.list[0].ha, P: APP.S.imp.list[0].P }));
+  ok(r.im === 'BLX Ø4.0 × 10 mm RB' && r.ha === '064.4214S', `“Undo changes” puts it back: ${r.im} with ${r.ha}`);
+  await page.click('#imBtns [data-im=done]'); await page.click('#haDone'); await page.waitForTimeout(200);
   await page.evaluate(() => APP.shell.goto('guide')); await page.waitForTimeout(400);
   r = await page.evaluate(() => ({ lead: document.querySelector('#gLead').textContent, sleeves: document.querySelectorAll('#gSleeves .sum').length, blocked: APP.guideBlocked(), teeth: APP.guideTeeth(), on: [...document.querySelectorAll('#gTeeth1 button.on, #gTeeth2 button.on')].map((b) => b.dataset.t), wins: APP.guideWins().map((w) => w.fdi), bub: APP.guideBubbles().length, tilt: APP.guideTilt(), dir: APP.S.guide.dir, art: document.querySelector('#gSleeves').innerText }));
   ok(!r.blocked && r.sleeves === 2 && /034\.053V4/.test(r.art), `two sleeves listed (T-sleeve 034.053V4), nothing in the way (“${r.lead.slice(0, 50)}…”)`);
   ok(r.teeth.join() === '48,47,45,44,43,42,41,31,32,33,34,35,37,38' && r.on.length === 16 && r.wins.join() === '47,45,35,37' && r.bub >= 13 && r.dir === 'sleeves' && r.tilt < 0.5, `resting on the usual teeth (${r.teeth.length}: LR8 to LL8 but the implants’ places), ${r.bub} bubbles, the usual windows over ${r.wins.join(', ')}, along the sleeves (${r.tilt.toFixed(1)}° over)`);
   // the windows: one made 6 mm across, one taken away; the label
   await page.evaluate(() => { const i = document.querySelector('#gWins [data-w="0"] input[data-k=d]'); i.value = '6'; i.dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(200);
+  r = await page.evaluate(() => ({ nav: [...document.querySelectorAll('#gNav button')].map((b) => b.textContent.replace(/^\d/, '')), shown: [...document.querySelectorAll('.gpg')].filter((e) => !e.hidden).map((e) => e.dataset.pg), page: APP.S.guide.page }));
+  ok(r.nav.join() === 'Sleeves,Insertion,Teeth,Guide,Windows,Label,Make' && r.shown.join() === String(r.page), `the guide designer’s pages, one at a time: ${r.nav.join(' · ')}`);
+  await page.click('#gNav [data-pg="1"]'); await page.click('#gNext'); await page.click('#gNext'); await page.waitForTimeout(150); r = await page.evaluate(() => ({ p: APP.S.guide.page, next: document.querySelector('#gNext').textContent, teeth: !document.querySelector('#gTeeth1').closest('.gpg').hidden })); ok(r.p === 3 && r.teeth && r.next === 'Next: Guide →', `Next twice from the sleeves: the teeth it rests on (“${r.next}”)`);
+  await page.click('#gNav [data-pg="5"]'); await page.waitForTimeout(150);
   await page.click('#gWins [data-x="3"]'); await page.waitForTimeout(200);
   r = await page.evaluate(() => APP.guideWins().map((w) => [w.fdi, w.d, w.h]));
   ok(JSON.stringify(r) === JSON.stringify([['47', 6, 10], ['45', 5, 10], ['35', 5, 10]]), `the windows set by hand: ${r.map((w) => `${w[0]} Ø${w[1]}`).join(', ')}`);
-  await page.fill('#gLabel', 'case 7!'); await page.dispatchEvent('#gLabel', 'change'); await page.waitForTimeout(200);
+  await page.click('#gNext'); await page.waitForTimeout(150); await page.fill('#gLabel', 'case 7!'); await page.dispatchEvent('#gLabel', 'change'); await page.waitForTimeout(200);
   r = await page.evaluate(() => [document.querySelector('#gLabel').value, APP.S.guide.label.text]); ok(r[0] === 'CASE 7' && r[1] === 'CASE 7', `the label in capitals, letters it has only (“${r[0]}”)`);
-  await page.click('#gMake'); await page.waitForFunction(() => APP.S.guide.mesh || APP.S.guide.err, null, { timeout: 240000 }); await ready(); await page.waitForTimeout(800);
+  await page.click('#gNav [data-pg="7"]'); await page.click('#gMake'); await page.waitForFunction(() => APP.S.guide.mesh || APP.S.guide.err, null, { timeout: 240000 }); await ready(); await page.waitForTimeout(800);
   r = await page.evaluate(() => { const G = APP.S.guide; return { err: G.err, closed: G.info && G.info.closed, win: G.info && G.info.windows, pieces: G.info && G.info.pieces, label: G.info && [G.info.label, G.info.labelOf], imps: G.info && G.info.implants, out: document.querySelector('#gOut').innerText, obj: !!APP.r3objs.guide, cuts: ['ax', 'co', 'sa'].some((v) => APP.views[v].cut && APP.views[v].cut.guide && APP.views[v].cut.guide.seg.length) }; });
   ok(!r.err && r.closed && r.win === 3 && r.pieces === 1 && r.label[0] === r.label[1] && r.label[1] === 5 && r.imps.join() === 'LR6,LL6' && /closed/.test(r.out) && r.obj && r.cuts, `the guide for ${r.imps && r.imps.join(' and ')}: closed, one piece, ${r.win} windows, the label’s ${r.label && r.label[0]} letters, in 3D and outlined in the slices` + (r.err || !r.closed || !r.obj || !r.cuts || !/closed/.test(r.out) ? ` — ${JSON.stringify({ err: r.err, closed: r.closed, imps: r.imps, obj: r.obj, cuts: r.cuts, out: r.out.slice(0, 200) })}` : ''));
   await page.screenshot({ path: OUT + 't19-guide.png' });
@@ -112,8 +150,9 @@ const { open, ok, OUT } = require('./lib.cjs');
   const txt = await page.evaluate(() => APP.impText(true));
   const repOk = /LR6: Straumann BLX Ø4\.0 × 10 mm RB — T-sleeve Ø5 \(034\.053V4\) at H[246], (short|medium|long) drill \((16|20|24) mm\) with the \+[13] mm handle/.test(txt) && /LL6: Straumann BLX Ø[\d.]+ × 10 mm RB — T-sleeve Ø5 \(034\.053V4\) at H[246]/.test(txt) && /Surgical guide: tooth-supported on the lower scan, resting on LR7 LR5 LR4 LR3 LR2 LR1 LL1 LL2 LL3 LL4 LL5 LL7; path of insertion square to the jaw; wall 3\.0 mm, offset 0\.20 mm/.test(txt) && /labelled CASE 7/.test(txt);
   ok(repOk, 'the report: each implant with its sleeve, drill and handle, and the guide (resting on every tooth there is from LR7 to LL7)' + (repOk ? '' : ' — ' + txt.slice(-900)));
+  ok(/Healing abutment: RB\/WB healing abutment, crown, Ø 5 mm, GH 2\.5 \+ AH 2 mm, Ti \(064\.4214S\)/.test(txt), 'the plan as text gives LR6’s healing abutment');
   const [rd] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#gReport')]); const rfile = path.join(OUT, 't19-report.html'); await rd.saveAs(rfile); const rh = fs.readFileSync(rfile, 'utf8');
-  ok(rd.suggestedFilename() === 'surgical-report.html' && /Surgical report/.test(rh) && (rh.match(/034\.053V4/g) || []).length === 2 && /Screw access \(virtual tooth\)/.test(rh) && /data:image\/png;base64/.test(rh), `the surgical report downloads as a page (${Math.round(rh.length / 1024)} kB, with the views)`);
+  ok(rd.suggestedFilename() === 'surgical-report.html' && /Surgical report/.test(rh) && (rh.match(/034\.053V4/g) || []).length === 2 && /Screw access \(virtual tooth\)/.test(rh) && /064\.4214S/.test(rh) && /data:image\/png;base64/.test(rh), `the surgical report downloads as a page (${Math.round(rh.length / 1024)} kB, with the views)`);
   // the scan of the jaw being planned is in the 3D view; switched to the upper jaw, the lower scan leaves it (it would hide the site)
   const vis = () => page.evaluate(() => !!(APP.S.io.lower && APP.S.io.lower.obj && APP.S.io.lower.obj.visible));
   const v1 = await vis(); await page.evaluate(() => APP.shell.goto('implant')); await page.waitForTimeout(300); const v2 = await vis();
@@ -126,12 +165,12 @@ const { open, ok, OUT } = require('./lib.cjs');
 
   // the case: saved, opened again on the same scan
   const saved = await page.evaluate(async () => { const c = new APP.N.DentalCase(); APP.extendCase(c); const b = await c.toBlob('CBCT Card', { compress: false }); return (await APP.N.DentalCase.fromBlob(b)).data.cbct; });
-  ok(saved.implants && saved.implants.list.length === 2 && saved.implants.crowns.length === 2 && saved.implants.guide.thick === 3 && saved.implants.guide.wins.length === 3 && saved.implants.guide.label === undefined, 'the case keeps the two implants, the two virtual teeth and the guide’s settings (not the label’s text)');
+  ok(saved.implants && saved.implants.list.length === 2 && saved.implants.crowns.length === 2 && saved.implants.guide.thick === 3 && saved.implants.guide.wins.length === 3 && saved.implants.guide.label === undefined && saved.implants.list[0].ha === '064.4214S' && saved.implants.list[1].ha === undefined, 'the case keeps the two implants (LR6’s healing abutment with it), the two virtual teeth and the guide’s settings (not the label’s text)');
   await a.close(); a = await open({ width: 1400, height: 900 }); page = a.page; watch(page);
   await page.evaluate((d) => { const c = new APP.N.DentalCase(); c.data.cbct = d; APP.readCase(c); }, saved);
   await page.evaluate(() => APP.loadDemo({ idc: true, missing: [36, 46] })); await a.idle(); await page.waitForFunction(() => APP.S.vol && !APP.S.busy); await page.waitForTimeout(500);
-  r = await page.evaluate(() => ({ L: APP.S.imp.list.map((im) => [im.fdi, im.line, im.L, im.P.map((x) => +x.toFixed(2))]), C: APP.S.crown.list.map((c) => [c.fdi, c.md]), W: APP.guideWins().length }));
-  ok(r.L.length === 2 && r.L[0][0] === '46' && r.L[1][0] === '36' && JSON.stringify(r.L.map((x) => x[3])) === JSON.stringify(saved.implants.list.map((x) => x.P.map((y) => +y.toFixed(2)))) && JSON.stringify(r.C) === JSON.stringify([['46', 11], ['36', 10.4]]) && r.W === 3, `opened again on the same scan: ${r.L.map((x) => x[0]).join(', ')} where they were, the virtual teeth and the windows with them`);
+  r = await page.evaluate(() => ({ HA: APP.S.imp.list.map((im) => im.ha), L: APP.S.imp.list.map((im) => [im.fdi, im.line, im.L, im.P.map((x) => +x.toFixed(2))]), C: APP.S.crown.list.map((c) => [c.fdi, c.md]), W: APP.guideWins().length }));
+  ok(r.L.length === 2 && r.L[0][0] === '46' && r.L[1][0] === '36' && JSON.stringify(r.L.map((x) => x[3])) === JSON.stringify(saved.implants.list.map((x) => x.P.map((y) => +y.toFixed(2)))) && JSON.stringify(r.C) === JSON.stringify([['46', 11], ['36', 10.4]]) && r.W === 3 && r.HA[0] === '064.4214S' && r.HA[1] === null, `opened again on the same scan: ${r.L.map((x) => x[0]).join(', ')} where they were, the virtual teeth and the windows with them`);
   // another scan: asked first, then cleared
   await page.evaluate(() => APP.shell.goto('load')); await page.click('#lDemo'); await page.waitForSelector('#askDlg[open]');
   r = await page.evaluate(() => [...document.querySelectorAll('#askDlg li')].map((l) => l.textContent)); ok(r.some((x) => /2 planned implants/.test(x)), `opening another scan asks first: “${r.find((x) => /implant/.test(x))}”`);
