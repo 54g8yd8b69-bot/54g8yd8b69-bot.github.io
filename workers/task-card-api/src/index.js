@@ -7,10 +7,12 @@
 //   POST /subscribe   {sub, label}      -> stores a push subscription;  DELETE /subscribe {endpoint}
 //   POST /test-push                     -> sends a test notification to every subscribed device
 //   GET  /vapid                         -> the public key for push subscriptions
-//   GET  /counts                        -> numbers only for the Home Screen widget; the one route with no token
+//   GET  /counts                        -> numbers only for the Home Screen widget; no token
+//   GET  /trains?dir=out|back           -> live trains Haymarket -> Queen Street (out) or back; no token, key in RDM_KEY
 // Every other route needs  Authorization: Bearer <token>  (the token lives in D1 config, key 'token').
 import { norm, merge, blank, IDRX, aiRequest, toItem, confirmText, dueReminders, digest, london, counts } from './core.js';
 import { sendPush } from './push.js';
+import { ROUTES, board } from './trains.js';
 
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const ORIGINS = ['https://notile.co.uk', 'https://www.notile.co.uk', 'https://54g8yd8b69-bot.github.io', 'http://localhost:8765'];
@@ -78,7 +80,7 @@ async function tick(env, now) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), path = url.pathname.replace(/\/+$/, '') || '/';
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
     if (path === '/') return new Response('Task Card API', { headers: { 'Content-Type': 'text/plain' } });
@@ -86,6 +88,17 @@ export default {
     if (path === '/counts' && req.method === 'GET') {
       try { return json(req, { ...counts(await getState(env), london(Date.now()).date), at: Date.now() }); }
       catch (e) { return json(req, { error: 'Server error' }, 500); }
+    }
+    // Public on purpose: live trains Haymarket <-> Glasgow Queen Street for the trains widget. The key stays here.
+    if (path === '/trains' && req.method === 'GET') {
+      const dir = url.searchParams.get('dir') || '';
+      const cache = typeof caches !== 'undefined' ? caches.default : null, ckey = new Request('https://cache.task-card-api/trains/' + dir);
+      const hit = ROUTES[dir] && cache ? await cache.match(ckey) : null;
+      if (hit) return hit;
+      const { status, body } = await board(env, dir);
+      const res = new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': status === 200 ? 'public, max-age=60' : 'no-store' } });
+      if (status === 200 && cache && ctx) ctx.waitUntil(cache.put(ckey, res.clone()));
+      return res;
     }
     const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '') || url.searchParams.get('key') || '';
     if (!sameToken(tok, await cfg(env, 'token'))) return json(req, { error: 'Not signed in' }, 401);
