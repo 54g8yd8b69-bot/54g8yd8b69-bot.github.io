@@ -973,7 +973,16 @@ function hypoHandoff() {
     crest: (() => { const x = r.g && C.resto.find((q) => q.key === r.g.key); return x && x.crest != null ? +x.crest.toFixed(1) : null; })(),
     vert: (() => { const x = r.g && C.resto.find((q) => q.key === r.g.key); return x && x.vert != null && !(x.beyond > 5) ? +x.vert.toFixed(1) : null; })() }));
   const teeth = {}; for (const jaw of JAWS) if (C.has[jaw]) for (const f of archOrder(jaw, true)) { const st = stOf(f), p = PAL[(f / 10) | 0] + (f % 10); if (st === 'm') teeth[p] = 'absent'; else if (st === 'e') teeth[p] = 'primary'; else if (isSmall(f)) teeth[p] = 'small'; }
-  return { v: 1, ts: Date.now(), source: '3D space analysis', text: hypoText(), sites, teeth, arches: JAWS.filter((j) => C.has[j]) };
+  // the whole arch for the orthodontic plan: every position in arch order (patient's right distal → left distal) with its width,
+  // and each pair of neighbouring measured teeth with the space between them (contact level; negative = overlap)
+  const P = (f) => PAL[(f / 10) | 0] + (f % 10), layout = {};
+  for (const jaw of JAWS) {
+    if (!C.has[jaw]) continue;
+    layout[jaw] = { seq: archOrder(jaw).map((f) => ({ c: P(f), st: stOf(f), w: C.w[f] != null ? +C.w[f].toFixed(2) : null, pw: C.pw[f] != null ? +C.pw[f].toFixed(2) : null, sm: isSmall(f) || undefined })),
+      gaps: C.gaps[jaw].map((g) => ({ a: P(g.a), b: P(g.b), kind: g.kind, mm: +(g.kind === 'span' || g.kind === 'unknown' ? g.straight : g.sep).toFixed(2), absent: g.missing.map(P), unknown: g.unknown.map(P) })) };
+  }
+  const o = C.occ, occ = o && o.can ? { mid: o.mid != null ? +o.mid.toFixed(2) : null, overjet: o.overjet != null ? +o.overjet.toFixed(1) : null, overbite: o.overbite != null ? +o.overbite.toFixed(1) : null } : null;
+  return { v: 2, ts: Date.now(), source: '3D space analysis', text: hypoText(), sites, teeth, arches: JAWS.filter((j) => C.has[j]), layout, occ };
 }
 let hsel = null;
 function renderHypo() {

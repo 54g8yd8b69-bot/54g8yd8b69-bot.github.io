@@ -41,6 +41,8 @@ const O = '/home/claude/suite/dev/out/hypo/';
   await page.click('#hSend'); await page.waitForTimeout(400);
   const ho = await page.evaluate(() => APP.N.stashGet('hypo:space'));
   ok(ho && ho.sites.length === 2 && ho.teeth.UR2 === 'absent' && ho.sites.every((s) => s.now > 0 && s.teeth.length === 1) && /HYPODONTIA SPACE ANALYSIS/.test(ho.text), 'hand-over stored: ' + JSON.stringify(ho && ho.sites.map((s) => [s.teeth.join(), s.now, s.target, s.diff, s.word])));
+  const lay = ho && ho.layout && ho.layout.upper, sp = lay && lay.gaps.find((g) => g.absent.includes('UR2'));
+  ok(ho.v === 2 && lay && lay.seq.length === 12 && lay.seq.find((t) => t.c === 'UR2').st === 'm' && sp && sp.kind === 'span' && sp.a === 'UR3' && sp.b === 'UR1' && Math.abs(sp.mm - ho.sites.find((x) => x.teeth.includes('UR2')).now) < 0.06 && lay.gaps.every((g) => Number.isFinite(g.mm)), 'hand-over carries the whole arch for the orthodontic plan: ' + (lay && lay.gaps.map((g) => `${g.a}-${g.b} ${g.kind} ${g.mm}`).join(', ')));
   // ---- standard demo: small, retained primary, planner chart
   await demo(0);
   await page.evaluate(() => APP.N.stashPut('hypo:chart', { ts: Date.now(), teeth: { UL2: 'small', UR5: 'primary', LL5: 'absent' } }));

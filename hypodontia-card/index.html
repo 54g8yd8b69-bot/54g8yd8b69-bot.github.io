@@ -238,6 +238,7 @@ table.sp td small{display:block;color:var(--muted);font-size:.78rem}
   <div class="tabs" role="tablist" aria-label="Pages">
     <button class="tab" role="tab" aria-selected="true" title="The MDT planner (this page)">MDT planner</button>
     <a class="tab" role="tab" aria-selected="false" id="spaceLink" href="space/" title="Measure the spaces on intraoral scans (STL) in 3D. The chart here goes with you; send the figures back from there.">3D space analysis</a>
+    <a class="tab" role="tab" aria-selected="false" id="orthoLink" href="ortho/" title="Plan the orthodontics: open, close or keep each space, and compare two plans">Orthodontic plan</a>
   </div>
   <div class="grid">
     <main class="form" id="form"></main>
@@ -278,8 +279,8 @@ const hm=ts=>{const d=new Date(ts);return String(d.getHours()).padStart(2,'0')+'
 const onSite=(()=>{try{const h=location.hostname;return !!window.__SUITE_APP||/(^|\.)notile\.co\.uk$/.test(h)||h==='localhost'||h==='127.0.0.1'}catch(e){return false}})();
 if(!onSite)document.querySelectorAll('a.homelink').forEach(a=>{a.removeAttribute('href');a.removeAttribute('title')});
 const CFG=window.HYPO_CARD||{};
-const SPACE_URL=CFG.space||'space/';
-$('#spaceLink').setAttribute('href',SPACE_URL);
+const SPACE_URL=CFG.space||'space/',ORTHO_URL=CFG.ortho||'ortho/';
+$('#spaceLink').setAttribute('href',SPACE_URL);$('#orthoLink').setAttribute('href',ORTHO_URL);
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
 function tabGet(k){try{const v=sessionStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}}
 function tabPut(k,v){try{if(v==null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}}
@@ -434,7 +435,7 @@ function render(){
 }
 
 function spaceCard(D){
-  const sp=S.space;let h=`<section class="card"><div class="cardhead"><h2>Space</h2><div class="btns"><a class="btn ghost small" href="${esc(SPACE_URL)}" title="Measure the spaces on the patient’s intraoral scans; the chart goes with you">Open 3D space analysis</a>${sp?'<button class="btn ghost small" data-act="dropspace" title="Remove the imported figures">Clear figures</button>':''}</div></div>`;
+  const sp=S.space;let h=`<section class="card"><div class="cardhead"><h2>Space</h2><div class="btns"><a class="btn ghost small" href="${esc(SPACE_URL)}" title="Measure the spaces on the patient’s intraoral scans; the chart goes with you">Open 3D space analysis</a><a class="btn ghost small" href="${esc(ORTHO_URL)}" title="Open, close or keep each space and compare two plans">Orthodontic plan</a>${sp?'<button class="btn ghost small" data-act="dropspace" title="Remove the imported figures">Clear figures</button>':''}</div></div>`;
   if(!sp)h+=`<p class="empty">No scan figures yet. Measure on STL scans with <b>3D space analysis</b> and press <b>Send to Hypodontia Card</b> there, or type the figures under each tooth below.</p>`;
   else{
     h+=`<p class="hint">From the 3D space analysis at ${hm(sp.ts)} (${(sp.arches||[]).join(' and ')} scan${(sp.arches||[]).length>1?'s':''}). Contact-level widths on digital models.</p><table class="sp"><tr><th>Site</th><th class="n">Now</th><th class="n">Target</th><th class="n">±</th><th class="n">Crest</th><th class="n">Vertical</th></tr>`;
@@ -523,11 +524,14 @@ function noteText(D){
   if(planned.length){L.push('');L.push('By site:');for(const c of planned){const o=S.site[c],pl=plansOf(c);const b=[];if(o.opts&&o.opts.length)b.push(`Options discussed: ${o.opts.map(lc1).join('; ')}`);if(pl.length)b.push(`Agreed: ${pl.map(lc1).join(', then ')}`);if(o.interim)b.push(`Interim: ${lc1(o.interim)}`);L.push(`- ${label(c)}: ${b.join('. ')}.`)}}
   const P=phases(D),ph=[['now','Now'],['ortho','Orthodontic phase'],['interim','Interim'],['defin','Definitive'],['maint','Monitor and maintain']].filter(([k])=>P[k].length);
   if(planned.some(c=>plansOf(c).length)&&ph.length){L.push('');L.push('Sequence:');ph.forEach(([k,l],i)=>L.push(`${i+1}. ${l}: ${P[k].map(lc1).join('; ')}.`))}
+  const O=orthoText();if(O){L.push('');L.push(...O)}
   if(S.team.length)L.push(`MDT: ${listJoin(S.team.map(t=>/^General/.test(t)?'GDP':lc1(t)))}.`);
   if(S.disc.length)L.push(`Discussed: ${S.disc.map(lc1).join('; ')}.`);
   if(S.review)L.push(REVIEW[S.review]);
   return L.join('\n').replace(/\n{3,}/g,'\n\n');
 }
+/* the plan chosen on the orthodontic plan page (same tab), without its own heading */
+function orthoText(){const o=tabGet('hypo:ortho');if(!o||!o.summary||!o.summary.take)return null;const t=o.summary.take==='both'?o.summary.both:o.summary[o.summary.take];if(!t)return null;const L=t.split('\n');return['Orthodontic space plan (Hypodontia Card):',...L.slice(1).filter((l,i,a)=>!(l===''&&(i===0||a[i-1]==='')))]}
 function updateNote(D){$('#out').value=noteText(D||derive());$('#edbar').hidden=true}
 
 /* ---------- events ---------- */
@@ -560,7 +564,7 @@ document.addEventListener('click',async e=>{
   if(act==='tool'){tool=b.dataset.v;render();return}
   if(act==='tooth'){tapTooth(b.dataset.c);edited=false;save();render();return}
   if(act==='theme'){const cur=store('notile:theme')||'auto';const nx=THEMES[(THEMES.indexOf(cur)+1)%3];store('notile:theme',nx);applyTheme(nx);return}
-  if(act==='reset'){const now=Date.now();if(Object.keys(S.t).length&&now-resetArm>3000){resetArm=now;toast('Tap “New patient” again to clear');return}S=fresh();edited=false;tabPut(KEY,null);render();toast('Cleared');clearTimeout(chartT);await kvDel(HAND.space);await kvDel(HAND.chart);return}
+  if(act==='reset'){const now=Date.now();if(Object.keys(S.t).length&&now-resetArm>3000){resetArm=now;toast('Tap “New patient” again to clear');return}S=fresh();edited=false;tabPut(KEY,null);tabPut('hypo:ortho',null);render();toast('Cleared');clearTimeout(chartT);await kvDel(HAND.space);await kvDel(HAND.chart);return}
   if(act==='example'){loadExample();toast('Made-up example loaded');return}
   if(act==='dropspace'){S.space=null;S.records=S.records.filter(r=>r!=='3D space analysis');await kvDel(HAND.space);edited=false;save();render();toast('Scan figures removed');return}
   if(act==='copy'){const ok=await copyText($('#out').value);toast(ok?'Note copied':'Copy failed – select the note and copy');return}
@@ -590,7 +594,7 @@ async function pullSpace(){
   edited=false;save();render();toast(`Space figures imported from the 3D space analysis${added.length?` (charted: ${added.join(', ')})`:''}`);
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullSpace()});
-window.addEventListener('pageshow',()=>pullSpace());
+window.addEventListener('pageshow',e=>{if(e.persisted&&!edited)render();pullSpace()});
 
 function loadExample(){
   S=fresh();

@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta name="description" content="Hypodontia Card orthodontic plan: open or close each space and compare two plans. Runs on your own device.">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#0B2E4A">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Hypodontia Card">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Hypodontia Card — orthodontic plan</title>
+<meta name="claude:search" content="An orthodontic space planner for hypodontia: each arch drawn as a row of teeth now and after the plan, with each space opened, closed or kept and tooth widths changed. Shows how far teeth and molars move, the midlines, molar and canine relationship changes and Bolton, and compares two plans side by side. Teal and navy clinical layout.">
+<style>
+:root{
+  --navy:#0B2E4A; --teal:#1C7293; --teal2:#3FA9A0;
+  --bg:#F3F7F9; --surface:#FFFFFF; --fg:#10273A; --muted:#566C7D; --line:#D5E0E7;
+  --chip:#FFFFFF; --sel:#1C7293; --sel-fg:#FFFFFF; --sug:#1C7293; --hi:#E8F2F6;
+  --warn-bg:#FFF4E0; --warn-fg:#7A4B00; --warn-line:#F0C77A;
+  --bad-bg:#FDECEC; --bad-fg:#8A1F1F; --bad-line:#F2B8B8;
+  --ok-bg:#E6F5F1; --ok-fg:#1D5F52; --ok-line:#A9DCCF;
+  --tab-on:#1C7293; --tab-on-fg:#FFFFFF; --head:#0B2E4A; --btn:#1C7293; --btn-fg:#FFFFFF;
+  --shadow:0 1px 2px rgba(34,52,61,.04);
+  --display:Cambria,Caladea,"Source Serif 4",Georgia,serif;
+  --body:Calibri,Carlito,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  --mono:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --navy:#E3ECF2; --teal:#4FB3C9; --teal2:#5CC3B7;
+  --bg:#08141D; --surface:#0F2130; --fg:#E3ECF2; --muted:#93A9B9; --line:#24394A;
+  --chip:#0F2130; --sel:#4FB3C9; --sel-fg:#08141D; --sug:#4FB3C9; --hi:#13324A;
+  --warn-bg:#3A2A0C; --warn-fg:#F2CF8A; --warn-line:#6B5020;
+  --bad-bg:#3A1416; --bad-fg:#F5B3B3; --bad-line:#6E2A2E;
+  --ok-bg:#0F3330; --ok-fg:#9EE0D2; --ok-line:#22574F;
+  --tab-on:#4FB3C9; --tab-on-fg:#08141D; --head:#E3ECF2; --btn:#4FB3C9; --btn-fg:#08141D;
+  --shadow:0 1px 3px rgba(0,0,0,.5); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --navy:#E3ECF2; --teal:#4FB3C9; --teal2:#5CC3B7;
+  --bg:#08141D; --surface:#0F2130; --fg:#E3ECF2; --muted:#93A9B9; --line:#24394A;
+  --chip:#0F2130; --sel:#4FB3C9; --sel-fg:#08141D; --sug:#4FB3C9; --hi:#13324A;
+  --warn-bg:#3A2A0C; --warn-fg:#F2CF8A; --warn-line:#6B5020;
+  --bad-bg:#3A1416; --bad-fg:#F5B3B3; --bad-line:#6E2A2E;
+  --ok-bg:#0F3330; --ok-fg:#9EE0D2; --ok-line:#22574F;
+  --tab-on:#4FB3C9; --tab-on-fg:#08141D; --head:#E3ECF2; --btn:#4FB3C9; --btn-fg:#08141D;
+  --shadow:0 1px 3px rgba(0,0,0,.5); color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.45}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:calc(20px + env(safe-area-inset-top,0px));padding-bottom:120px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:16px}
+h1{font-family:var(--display);font-size:1.75rem;margin:0;color:var(--head)}
+h1 span{color:var(--teal2)}
+a.homelink{color:inherit;text-decoration:none}
+a.homelink[href]:hover{opacity:.85}
+.sub{color:var(--muted);font-size:.95rem;margin:0}
+.hbtns{display:flex;gap:6px;flex-wrap:wrap}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.tab{border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-weight:700;padding:8px 14px;border-radius:8px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--tab-on);color:var(--tab-on-fg);border-color:var(--tab-on)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);gap:20px;align-items:start}
+@media (max-width:880px){.grid{grid-template-columns:minmax(0,1fr)}}
+.form{display:flex;flex-direction:column;gap:14px;min-width:0}
+section.card{background:var(--surface);border-radius:10px;box-shadow:var(--shadow);padding:16px 18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+section.card h2{font-family:var(--display);font-size:1.1rem;margin:0;color:var(--head)}
+.cardhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cardhead h2 small{font-family:var(--body);font-weight:400;color:var(--muted);font-size:.85rem;margin-left:6px}
+section.tooth{border-left:4px solid var(--teal2)}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.lbl{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.lbl small{text-transform:none;letter-spacing:0;font-weight:400}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--chip);color:var(--fg);font:inherit;font-size:.95rem;padding:7px 11px;border-radius:6px;cursor:pointer;line-height:1.2;text-align:left}
+.chip:hover{border-color:var(--teal2)}
+.chip.sg{border-color:var(--sug);box-shadow:inset 0 0 0 1px var(--sug)}
+.chip.sg::after{content:" ★";color:var(--sug)}
+.chip[aria-pressed="true"]{background:var(--sel);color:var(--sel-fg);border-color:var(--sel)}
+.chip.sg[aria-pressed="true"]::after{color:inherit}
+.chip.multi[aria-pressed="true"]::before{content:"✓ ";font-weight:700}
+input[type=text],input[type=number],input[type=date],textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;min-width:0}
+input.short{max-width:200px}
+textarea{min-height:64px;resize:vertical}
+:focus-visible{outline:2px solid var(--teal2);outline-offset:2px}
+.btn{font:inherit;font-weight:700;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
+.btn.primary{background:var(--btn);color:var(--btn-fg)}
+.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.btn.small{padding:5px 10px;font-size:.85rem}
+.btn.link{background:none;border:0;color:var(--teal);padding:4px 6px;font-weight:700}
+/* tooth chart */
+.tq{display:grid;grid-template-columns:1fr 1fr}
+.qd{padding:8px;min-width:0}
+.qd.q0,.qd.q2{border-right:2px solid var(--line)}
+.qd.q0,.qd.q1{border-bottom:2px solid var(--line)}
+.qh{font-size:.72rem;font-weight:700;letter-spacing:.06em;color:var(--muted);margin:0 0 6px}
+.q0 .qh,.q2 .qh{text-align:right}
+.trow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.trow.p5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.tb{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;min-height:44px;padding:2px 0;cursor:pointer}
+.tb[aria-pressed="true"]{background:var(--sel);color:var(--sel-fg);border-color:var(--sel)}
+.tb.inj{box-shadow:inset 0 -3px 0 var(--teal2)}
+@media (max-width:560px){.tq{grid-template-columns:1fr}.qd.q0,.qd.q2{border-right:0}.qd{border-bottom:2px solid var(--line)}.q0 .qh,.q2 .qh{text-align:left}}
+.hint{font-size:.88rem;color:var(--muted);margin:0}
+/* info boxes */
+.box{border:1px solid var(--line);background:var(--hi);border-radius:8px;padding:10px 12px;font-size:.9rem}
+.box ul{margin:4px 0 0;padding-left:18px}
+.box li{margin:2px 0}
+.box b{color:var(--head)}
+.box.warn{background:var(--warn-bg);color:var(--warn-fg);border-color:var(--warn-line)}
+.box.warn b{color:inherit}
+.box.bad{background:var(--bad-bg);color:var(--bad-fg);border-color:var(--bad-line)}
+.box.bad b{color:inherit}
+.box.ok{background:var(--ok-bg);color:var(--ok-fg);border-color:var(--ok-line)}
+.box.ok b{color:inherit}
+.splintline{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pill{display:inline-block;font-size:.78rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--hi);color:var(--teal);border:1px solid var(--line)}
+/* timeline */
+.tl{list-style:none;margin:0;padding:0;position:relative}
+.tl::before{content:"";position:absolute;left:9px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.tl li{position:relative;padding:6px 0 10px 30px}
+.tl li::before{content:"";position:absolute;left:3px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--teal2)}
+.tl li.sr::before{background:var(--teal2)}
+.tl li.ms::before{border-radius:2px;border-color:var(--teal);background:var(--hi)}
+.tl li.past{opacity:.55}
+.tl li.next .tld{color:var(--teal)}
+.tl li.next::after{content:"Next";position:absolute;right:0;top:6px;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--teal)}
+.tl li.cur{background:var(--hi);border-radius:8px}
+.tl li.cur::after{content:"Today's visit";position:absolute;right:8px;top:6px;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--teal)}
+.tld{font-weight:700}
+.tld small{font-weight:400;color:var(--muted)}
+.tlt{font-size:.9rem;color:var(--muted)}
+.mvbtn{font-size:.8rem;padding:2px 4px;vertical-align:baseline}
+.mvnote{display:block;font-size:.8rem;color:var(--teal);font-weight:700}
+.mvrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+.tl li.cur::after,.tl li.next::after{pointer-events:none}
+.tl li.cur .tld{padding-right:104px}.tl li.next .tld{padding-right:44px}
+.tlt b{color:var(--fg);font-weight:700}
+/* note */
+.note{border:1px solid var(--line);position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);background:var(--surface);border-radius:10px;box-shadow:var(--shadow);display:flex;flex-direction:column;height:calc(100vh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+.note-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.note-head strong{font-family:var(--display);font-size:1.05rem}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+#out{display:block;margin:10px 12px;padding:12px;font-family:var(--mono);font-size:.82rem;line-height:1.55;white-space:pre-wrap;overflow:auto;flex:1;min-height:160px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;resize:none;width:auto}
+.edbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 10px;padding:8px 14px;background:var(--hi);font-size:.85rem;border-bottom:1px solid var(--line)}
+.foot{font-size:.68rem;line-height:1.35;color:var(--muted);padding:6px 14px 8px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.mbar{display:none}
+@media (max-width:880px){
+  .note{position:static;height:auto}
+  #out{min-height:360px;flex:none}
+  .mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;gap:8px;justify-content:space-between;align-items:center;background:#0B2E4A;color:#fff;
+    padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .mbar span{font-size:.9rem;opacity:.85}
+  .mbar .btn.primary{background:#3FA9A0;color:#08141D}
+}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom,0px));background:var(--sel);color:var(--sel-fg);font-weight:700;padding:8px 16px;border-radius:999px;z-index:9;max-width:calc(100vw - 32px);text-align:center}
+[hidden]{display:none!important}
+.empty{color:var(--muted);font-size:.95rem}
+/* patient advice sheet: preview dialog + print */
+dialog#advDlg{border:0;border-radius:12px;padding:0;width:min(760px,calc(100vw - 16px));max-height:calc(100vh - 24px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3);background:var(--surface);color:var(--fg)}
+dialog#advDlg::backdrop{background:rgba(8,20,30,.55)}
+.dlghead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
+.dlghead strong{font-family:var(--display);font-size:1.1rem}
+.sheet{background:#fff;color:#000;margin:16px;padding:24px;border-radius:6px;font-family:Calibri,Carlito,Arial,sans-serif;line-height:1.45;border:1px solid #D5E0E7}
+.sheet h1{font-family:Cambria,Georgia,serif;color:#0B2E4A;font-size:1.6rem;margin:0 0 6px}
+.sheet h2{font-family:Cambria,Georgia,serif;color:#1C7293;font-size:1.1rem;margin:18px 0 4px}
+.sheet .pline{border-bottom:1px solid #999;display:inline-block;min-width:200px}
+.sheet table{border-collapse:collapse;width:100%}
+.sheet td{border-bottom:1px solid #ccc;padding:5px 6px;vertical-align:top}
+.sheet .pfoot{margin-top:18px;font-size:.8rem;color:#555}
+#print{display:none}
+@media print{
+  body{background:#fff;color:#000}
+  .wrap,.mbar,.toast,dialog{display:none!important}
+  #print{display:block;font-family:Calibri,Carlito,Arial,sans-serif;color:#000;font-size:12pt;line-height:1.45;padding:0}
+  #print h1{font-family:Cambria,Georgia,serif;color:#0B2E4A;font-size:20pt;margin:0 0 4pt}
+  #print h2{font-family:Cambria,Georgia,serif;color:#1C7293;font-size:13pt;margin:14pt 0 4pt}
+  #print .pline{border-bottom:1px solid #999;display:inline-block;min-width:240px}
+  #print table{border-collapse:collapse;width:100%}
+  #print td{border-bottom:1px solid #ccc;padding:4pt 6pt;vertical-align:top}
+  #print .pfoot{margin-top:18pt;font-size:9pt;color:#555}
+  @page{size:A4;margin:18mm}
+}
+/* Hypodontia Card extras */
+a.tab{text-decoration:none;display:inline-flex;align-items:center}
+.tb{position:relative}
+.tb .bd{position:absolute;right:2px;top:1px;font-size:.66rem;font-weight:700;line-height:1;padding:1px 3px;border-radius:4px}
+.tb.st-absent{background:var(--bg);color:var(--muted);border-style:dashed;text-decoration:line-through}
+.tb.st-absent .bd{color:var(--bad-fg)}
+.tb.st-primary{background:var(--warn-bg);color:var(--warn-fg);border-color:var(--warn-line)}
+.tb.st-small{box-shadow:inset 0 -4px 0 #a855f7}
+.tb.st-small .bd{color:#7e22ce}
+.tb.st-unerupted{background:var(--hi);border-style:dotted;border-width:2px}
+.tb.st-lost{background:var(--bad-bg);color:var(--bad-fg);border-color:var(--bad-line)}
+.tb.infra::after{content:"▼";position:absolute;left:3px;bottom:1px;font-size:.6rem;color:var(--warn-fg)}
+.tb.m8{opacity:.75}
+.tools .chip[aria-pressed="true"]{box-shadow:0 0 0 2px var(--teal2)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.82rem;color:var(--muted)}
+.legend span b{color:var(--fg)}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.stat div{background:var(--hi);border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-family:var(--display);font-size:1.25rem;color:var(--head)}
+.stat small{color:var(--muted);font-size:.8rem}
+table.sp{border-collapse:collapse;width:100%;font-size:.9rem}
+table.sp th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:1px solid var(--line);padding:4px 6px}
+table.sp td{border-bottom:1px solid var(--line);padding:5px 6px;vertical-align:top}
+table.sp td.n,table.sp th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.sp td small{display:block;color:var(--muted);font-size:.78rem}
+.neg{color:var(--bad-fg);font-weight:700}.pos{color:var(--ok-fg);font-weight:700}
+.nums{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.nums label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted);font-weight:700}
+.nums input{max-width:110px}
+.site h2 .pill{margin-left:6px;vertical-align:2px}
+.phase{border-left:3px solid var(--teal2);padding:2px 0 2px 12px;margin:0}
+.phase+.phase{margin-top:10px}
+.phase b{color:var(--head)}
+.phase ul{margin:4px 0 0;padding-left:18px}
+.src{font-size:.8rem;color:var(--muted)}
+.src a{color:var(--teal)}
+/* orthodontic plan */
+.grid.wide{grid-template-columns:minmax(0,1fr) 380px}
+@media (max-width:1100px){.grid.wide{grid-template-columns:1fr}}
+.archsvg{width:100%;height:auto;display:block;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.archsvg text{font-family:var(--body);fill:var(--fg)}
+.archsvg .tooth{fill:var(--surface);stroke:var(--fg);stroke-width:1.4}
+.archsvg .tooth.as{stroke-dasharray:3 3}
+.archsvg .tooth.sm{fill:#f3e8ff}
+.archsvg .tooth.ch{fill:#e0f2fe}
+.archsvg .rep{fill:none;stroke:var(--teal2);stroke-width:2;stroke-dasharray:6 4}
+.archsvg .gap{fill:url(#hatch)}
+.archsvg .over{fill:#ef4444;opacity:.55}
+.archsvg .mid{stroke:var(--head);stroke-width:1.5;stroke-dasharray:5 4}
+.archsvg .mv{stroke:var(--muted);stroke-width:1}
+.archsvg .mv.big{stroke:var(--warn-fg);stroke-width:1.6}
+.archsvg .lbl{font-size:15px;font-weight:700}
+.archsvg .sub{font-size:11.5px;fill:var(--muted)}
+.archsvg .row{font-size:13px;font-weight:700;fill:var(--muted)}
+[data-theme=dark] .archsvg .tooth.sm{fill:#3b2350}[data-theme=dark] .archsvg .tooth.ch{fill:#0c3446}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .archsvg .tooth.sm{fill:#3b2350}:root:not([data-theme=light]) .archsvg .tooth.ch{fill:#0c3446}}
+.ctl{display:grid;grid-template-columns:minmax(120px,190px) 1fr;gap:6px 12px;align-items:center;margin:10px 0}
+.ctl>b{font-size:.9rem}.ctl>b small{display:block;color:var(--muted);font-weight:400;font-size:.78rem}
+.ctl .chips{margin:0}
+.ctl input[type=number]{max-width:90px}
+.inl{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.plans{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.res{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.res div{background:var(--hi);border-radius:8px;padding:8px 10px;font-size:.9rem}
+.res b{display:block;color:var(--head);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+table.sp input[type=number]{max-width:80px;padding:4px 6px;min-height:0}
+details.base summary{cursor:pointer;font-weight:700;color:var(--head);margin:6px 0}
+.legend i{display:inline-block;width:18px;height:10px;border:1.4px solid var(--fg);border-radius:3px;vertical-align:-1px;margin-right:4px}
+.legend i.r{border:2px dashed var(--teal2)}.legend i.g{background:repeating-linear-gradient(45deg,var(--muted) 0 1px,transparent 1px 4px);border-color:transparent}.legend i.o{background:#ef4444;opacity:.6;border-color:transparent}.legend i.s{background:#f3e8ff}.legend i.c{background:#e0f2fe}.legend i.a{border-style:dashed}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><a class="homelink" href="/" title="Back to all apps">Hypodontia <span>Card</span></a></h1>
+      <p class="sub">Orthodontic plan: open, close or keep each space and see what moves</p>
+    </div>
+    <div class="hbtns">
+      <button class="btn ghost small" data-act="example" title="Use a made-up example (missing upper laterals)">Load example</button>
+      <button class="btn ghost small" data-act="theme" id="themeBtn" aria-label="Switch colour theme" title="Switch colour theme">Theme: auto</button>
+      <button class="btn ghost small" data-act="reload" title="Start again from the latest scan figures or the planner’s chart">Start again</button>
+    </div>
+  </header>
+  <div class="tabs" role="tablist" aria-label="Pages">
+    <a class="tab" role="tab" aria-selected="false" id="lnPlanner" href="../" title="The MDT planner">MDT planner</a>
+    <a class="tab" role="tab" aria-selected="false" id="lnSpace" href="../space/" title="Measure the spaces on intraoral scans (STL) in 3D">3D space analysis</a>
+    <button class="tab" role="tab" aria-selected="true" title="This page">Orthodontic plan</button>
+  </div>
+  <div class="grid wide">
+    <main class="form" id="form"></main>
+    <aside class="note" aria-label="Plan summary">
+      <div class="note-head">
+        <strong>Plan summary</strong>
+        <div class="btns">
+          <button class="btn primary" data-act="copy" title="Copy the summary, ready to paste into the record">Copy</button>
+          <button class="btn ghost" data-act="planner" title="Go back to the MDT planner: the plan chosen under “Take to the MDT note” goes into its note">To the MDT planner</button>
+        </div>
+      </div>
+      <textarea id="out" spellcheck="false" readonly aria-label="Plan summary"></textarea>
+      <div class="foot">
+        <span>Arch-perimeter arithmetic: teeth move along the arch only. Tipping, torque, arch form and incisor position front to back are not modelled. Planning aid; it recommends nothing.</span>
+        <span>Kept only in this browser tab. No patient identifiers.</span>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f1=v=>Number.isFinite(v)?(Math.abs(v)<0.05?0:v).toFixed(1):'–';
+const sgn=v=>Number.isFinite(v)?(Math.abs(v)<0.05?'0.0':(v>0?'+':'−')+Math.abs(v).toFixed(1)):'–';
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const today=()=>{const d=new Date();return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`};
+const hm=ts=>{const d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const onSite=(()=>{try{const h=location.hostname;return /(^|\.)notile\.co\.uk$/.test(h)||h==='localhost'||h==='127.0.0.1'}catch(e){return false}})();
+if(!onSite)document.querySelectorAll('a.homelink').forEach(a=>{a.removeAttribute('href');a.removeAttribute('title')});
+const CFG=window.HYPO_CARD||{};
+const PLANNER=CFG.planner||'../',SPACE=CFG.space||'../space/';
+$('#lnPlanner').href=PLANNER;$('#lnSpace').href=SPACE;
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
+function tabGet(k){try{const v=sessionStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}}
+function tabPut(k,v){try{if(v==null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function idb(){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('notile-suite',1)}catch(e){rej(e);return}r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function kvGet(k){try{const db=await idb();const v=await new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});db.close();return v===undefined?null:v}catch(e){return null}}
+const HAND={space:'hypo:space',life:12*3600e3},KEY='hypo:ortho',PKEY='hypo:planner';
+
+/* ---------- teeth ---------- */
+const JAWS=['upper','lower'],JN={upper:'Upper',lower:'Lower'};
+const QR={upper:'UR',lower:'LR'},QL={upper:'UL',lower:'LL'};
+/* textbook average mesio-distal crown widths (Nelson SJ, Wheeler's Dental Anatomy, Physiology and Occlusion): used only where
+   nothing was measured or typed, and marked as assumed */
+const NORM={upper:{1:8.5,2:6.5,3:7.5,4:7.0,5:6.5,6:10.0,7:9.0},lower:{1:5.0,2:5.5,3:7.0,4:7.0,5:7.0,6:11.0,7:10.5}};
+const num=c=>+c.slice(2),side=c=>c[1],jawOf=c=>c[0]==='U'?'upper':'lower';
+const norm=c=>NORM[jawOf(c)][num(c)];
+const order=(jaw,top)=>{const a=[];for(let n=top;n>=1;n--)a.push(QR[jaw]+n);for(let n=1;n<=top;n++)a.push(QL[jaw]+n);return a};
+const PRIM={1:'A',2:'B',3:'C',4:'D',5:'E'};
+const UNIT=7;   // one unit of molar or canine relationship taken as about one premolar width
+
+/* ---------- the starting layout ----------
+   per arch, in arch order (patient's right distal → left distal): teeth {t:'tooth',c,w,sm,as} and between each two neighbouring
+   teeth exactly one space {t:'sp',id,mm,absent:[codes],primary:[codes],kind}. Absent teeth live inside the space they leave. */
+function fromScan(d){
+  const base={};
+  for(const jaw of JAWS){const L=d.layout&&d.layout[jaw];if(!L)continue;
+    const els=[],byA={};for(const g of L.gaps)byA[g.a]=g;
+    const seq=L.seq.filter(t=>t.w!=null);
+    seq.forEach((t,i)=>{
+      els.push({t:'tooth',c:t.c,w:t.w,sm:!!t.sm});
+      if(i===seq.length-1)return;
+      const g=byA[t.c]||{a:t.c,b:seq[i+1].c,kind:'contact',mm:0,absent:[],unknown:[]};
+      const prim=L.seq.filter(x=>x.st==='e'&&g.absent.includes(x.c)).map(x=>x.c);
+      if(g.kind==='unknown'&&g.unknown.length){            /* teeth there but not measured: put in at the average width, the rest stays a space */
+        const rest=g.mm-g.unknown.reduce((a,c)=>a+norm(c),0),first=g.unknown[0];
+        els.push({t:'sp',id:g.a+'-'+first,mm:+rest.toFixed(2),absent:g.absent,primary:prim,kind:g.absent.length?'span':'gap'});
+        g.unknown.forEach((c,k)=>{els.push({t:'tooth',c,w:norm(c),as:true});els.push({t:'sp',id:c+'-'+(g.unknown[k+1]||g.b),mm:0,absent:[],primary:[],kind:'contact'})});
+      }else els.push({t:'sp',id:g.a+'-'+g.b,mm:g.mm,absent:g.absent,primary:prim,kind:g.kind});
+    });
+    base[jaw]={els,src:'scan'};
+  }
+  return base;
+}
+function fromChart(P){
+  const t=(P&&P.t)||{},man=(P&&P.man)||{},base={};
+  for(const jaw of JAWS){
+    const els=[];let pend=[];
+    for(const c of order(jaw,6)){
+      const s=t[c]&&t[c].s;
+      if(s==='absent'||s==='lost'||s==='primary'||s==='unerupted'){pend.push(c);continue}
+      if(els.length){const typed=pend.map(x=>man[x]&&Number.isFinite(man[x].now)?man[x].now:null);const known=pend.length&&typed.every(v=>v!=null);
+        const mm=known?typed[0]:0;  /* one typed space covers the whole gap */
+        els.push({t:'sp',id:els[els.length-1].c+'-'+c,mm,absent:pend.slice(),primary:pend.filter(x=>t[x].s==='primary'),kind:pend.length?'span':'contact',as:pend.length&&!known})}
+      const w=s==='small'&&man[c]&&Number.isFinite(man[c].now)?man[c].now:norm(c);
+      els.push({t:'tooth',c,w,sm:s==='small',as:!(s==='small'&&man[c]&&Number.isFinite(man[c].now))});pend=[];
+    }
+    base[jaw]={els,src:'chart'};
+  }
+  return base;
+}
+
+/* ---------- state ---------- */
+const fresh=()=>({v:1,src:null,base:{},rel:{molar:{R:'',L:''},canine:{R:'',L:''}},midOff:null,plans:{A:null,B:null},cur:'A',take:'A',tgt:{}});
+let S=Object.assign(fresh(),tabGet(KEY)||{});
+const save=()=>{S.summary=summaries();tabPut(KEY,S)};
+function plannerState(){return tabGet(PKEY)}
+/* target width of an absent tooth: the 3D page's site target, else a typed one, else the planner's typed target, else the average */
+function targetOf(c){
+  if(Number.isFinite(S.tgt[c]))return{v:S.tgt[c],src:'typed'};
+  const P=plannerState();if(P&&P.man&&P.man[c]&&Number.isFinite(P.man[c].target))return{v:P.man[c].target,src:'planner'};
+  if(S.siteT&&Number.isFinite(S.siteT[c]))return{v:S.siteT[c],src:'scan'};
+  return{v:norm(c),src:'average'};
+}
+const spaceTarget=sp=>sp.absent.reduce((a,c)=>a+targetOf(c).v,0);
+
+/* default plans: A opens every space left by an absent tooth to its target (a retained primary tooth is kept), B closes them all.
+   Spacing is closed and overlap resolved in both; midlines kept. */
+function defaultPlan(kind){
+  const p={sp:{},w:{},mid:{upper:0,lower:0}};
+  for(const jaw of JAWS){const B=S.base[jaw];if(!B)continue;for(const e of B.els){if(e.t!=='sp')continue;
+    if(e.kind==='span')p.sp[e.id]={a:kind==='A'?(e.primary.length&&e.primary.length===e.absent.length?'keep':'open'):'close'};
+    else p.sp[e.id]={a:'close'}}}
+  return p;
+}
+function load(base,src){S.base=base;S.src=src;S.plans={A:defaultPlan('A'),B:defaultPlan('B')};S.cur='A'}
+
+/* ---------- the arithmetic ---------- */
+const spSize=(e,plan)=>{const c=plan.sp[e.id]||{a:'close'};return c.a==='keep'?e.mm:c.a==='open'?(Number.isFinite(c.v)?c.v:spaceTarget(e)):0};
+const toothW=(e,plan)=>Number.isFinite(plan.w[e.c])?plan.w[e.c]:e.w;
+function solve(jaw,plan){
+  const B=S.base[jaw];if(!B||!B.els.length)return null;
+  const els=B.els,R={jaw,teeth:{},side:{R:{d:0,last:null},L:{d:0,last:null}},units:{R:[],L:[]},warn:[]};
+  /* the midline space: the one between the last right-side tooth and the first left-side tooth */
+  let mi=-1;for(let i=0;i<els.length;i++)if(els[i].t==='sp'&&side(els[i-1].c)==='R'&&side(els[i+1].c)==='L')mi=i;
+  if(mi<0){R.warn.push('No teeth on one side of the midline: this arch cannot be planned.');return R}
+  const M=els[mi],nR=M.absent.filter(c=>side(c)==='R').length,nL=M.absent.filter(c=>side(c)==='L').length,r=nR+nL?nR/(nR+nL):0.5;
+  if(nR!==nL)R.warn.push('A central incisor is absent: the midline is placed in proportion within that space.');
+  /* now: x from the patient's right; then shift so the current midline is 0 */
+  let x=0;const cur=els.map(e=>{const s=e.t==='tooth'?e.w:e.mm,o={x0:x,x1:x+s};x+=s;return o});
+  const m0=cur[mi].x0+(cur[mi].x1-cur[mi].x0)*r;
+  /* plan: build out from the planned midline */
+  const Mf=plan.mid[jaw]||0,fm=spSize(M,plan),fin=new Array(els.length);
+  fin[mi]={x0:Mf-fm*r,x1:Mf+fm*(1-r)};
+  let p=fin[mi].x1;for(let i=mi+1;i<els.length;i++){const e=els[i],s=e.t==='tooth'?toothW(e,plan):spSize(e,plan);fin[i]={x0:p,x1:p+s};p+=s}
+  p=fin[mi].x0;for(let i=mi-1;i>=0;i--){const e=els[i],s=e.t==='tooth'?toothW(e,plan):spSize(e,plan);fin[i]={x0:p-s,x1:p};p-=s}
+  R.els=els.map((e,i)=>({e,now:{x0:cur[i].x0-m0,x1:cur[i].x1-m0},fin:fin[i],side:i<mi?'R':i>mi?'L':'M'}));
+  for(const o of R.els){
+    if(o.e.t==='tooth'){const d=(o.fin.x0+o.fin.x1)/2-(o.now.x0+o.now.x1)/2,mes=o.side==='R'?d:-d;R.teeth[o.e.c]={dx:d,mes,dw:toothW(o.e,plan)-o.e.w};}
+    const sz=o.fin.x1-o.fin.x0,was=o.now.x1-o.now.x0;
+    if(o.side==='M'){R.side.R.d+=(sz-was)*r;R.side.L.d+=(sz-was)*(1-r)}else R.side[o.side].d+=sz-was;
+  }
+  for(const s of['R','L']){const t=R.els.filter(o=>o.e.t==='tooth'&&o.side===s);const last=s==='R'?t[0]:t[t.length-1];if(last)R.side[s].last=last.e.c}
+  /* units in the planned arch from the midline out: teeth, and one replacement per absent tooth in a space that is opened */
+  for(const s of['R','L']){const list=s==='R'?R.els.slice(0,mi+1).reverse():R.els.slice(mi);
+    for(const o of list){if(o.e.t==='tooth'){R.units[s].push({c:o.e.c,w:toothW(o.e,plan)});continue}
+      const ch=plan.sp[o.e.id]||{a:'close'};if(ch.a!=='open'||!o.e.absent.length)continue;
+      const mine=o.e.absent.filter(c=>o.side==='M'?side(c)===s:true),tot=spaceTarget(o.e),sz=spSize(o.e,plan);
+      for(const c of mine)R.units[s].push({c,w:tot?targetOf(c).v*sz/tot:0,rep:true})}}
+  R.reps=R.els.filter(o=>o.e.t==='sp'&&(plan.sp[o.e.id]||{}).a==='open'&&o.e.absent.length).map(o=>({e:o.e,sz:o.fin.x1-o.fin.x0}));
+  R.widths=R.els.filter(o=>o.e.t==='tooth'&&Math.abs(toothW(o.e,plan)-o.e.w)>=0.05).map(o=>({c:o.e.c,from:o.e.w,to:toothW(o.e,plan)}));
+  R.mid=Mf;
+  return R;
+}
+const REL=[['II1','1 unit Class II',UNIT],['II½','½ unit Class II',UNIT/2],['I','Class I',0],['III½','½ unit Class III',-UNIT/2],['III1','1 unit Class III',-UNIT]];
+function relWord(mm){const u=mm/UNIT,h=Math.round(u*2)/2;if(Math.abs(h)<0.5)return'about Class I';return`about ${Math.abs(h)===1?'1 unit':Math.abs(h)%1===0?Math.abs(h)+' units':Math.abs(h)===0.5?'½ unit':Math.floor(Math.abs(h))+'½ units'} Class ${h>0?'II':'III'}`}
+function result(key){
+  const plan=S.plans[key];if(!plan)return null;
+  const A={key,arch:{}};for(const jaw of JAWS)if(S.base[jaw])A.arch[jaw]=solve(jaw,plan);
+  const U=A.arch.upper,L=A.arch.lower;
+  A.rel=[];A.subst=!!(S.base.upper&&S.base.upper.els.some(e=>e.t==='sp'&&e.kind==='span'&&(plan.sp[e.id]||{a:'close'}).a==='close'&&e.absent.some(c=>num(c)===2)));
+  if(U&&L&&U.els&&L.els)for(const[k,n,lab]of[['molar',6,'Molar'],['canine',3,'Canine']])for(const s of['R','L']){
+    const cu=(s==='R'?'UR':'UL')+n,cl=(s==='R'?'LR':'LL')+n,tu=U.teeth[cu],tl=L.teeth[cl];if(!tu||!tl)continue;
+    const ch=tu.mes-tl.mes,start=REL.find(r=>r[0]===S.rel[k][s]);
+    A.rel.push({k,s,lab,ch,start:start?start[1]:null,end:start?start[2]+ch:null})}
+  if(U&&L&&U.els&&L.els){A.midNow=Number.isFinite(S.midOff)?S.midOff:null;A.midEnd=A.midNow!=null?A.midNow+(L.mid-U.mid):null}
+  /* Bolton with the planned widths: the first three (anterior) and six (overall) units each side of the midline */
+  if(U&&L&&U.units&&L.units){const sum=(R,n)=>{const a=[...R.units.R.slice(0,n),...R.units.L.slice(0,n)];return a.length===2*n?a.reduce((x,u)=>x+u.w,0):null};
+    for(const[k,n,mean]of[['anterior',3,77.2],['overall',6,91.3]]){const u=sum(U,n),l=sum(L,n);if(u&&l)A[k]={r:l/u*100,mean}}}
+  return A;
+}
+
+/* ---------- describing a plan ---------- */
+const spName=e=>e.absent.length?e.absent.map(c=>e.primary.includes(c)?`${c} (${c.slice(0,2)+PRIM[num(c)]} retained)`:c).join(', '):e.kind==='gap'?`space ${e.id.replace('-','–')}`:e.mm<0?`overlap ${e.id.replace('-','–')}`:`contact ${e.id.replace('-','–')}`;
+const mv=(v,c)=>Math.abs(v)<0.05?`${c} does not move`:`${c} ${Math.abs(v).toFixed(1)} mm ${v>0?'mesially':'distally'}`;
+function choices(key){
+  const plan=S.plans[key],out=[];
+  for(const jaw of JAWS){const B=S.base[jaw];if(!B)continue;for(const e of B.els){if(e.t!=='sp')continue;const ch=plan.sp[e.id]||{a:'close'};
+    if(e.kind==='span')out.push(ch.a==='open'?`open ${spName(e)} to ${f1(spSize(e,plan))} mm`:ch.a==='close'?`close ${spName(e)}`:`keep ${spName(e)} (${f1(e.mm)} mm)`);
+    else if(ch.a==='keep'&&Math.abs(e.mm)>=0.3)out.push(`keep ${spName(e)} (${f1(e.mm)} mm)`)}}
+  return out;
+}
+function planLines(key){
+  const A=result(key);if(!A)return[];const plan=S.plans[key],L=[`Plan ${key}: ${choices(key).join('; ')||'no change to the spaces'}${(S.base.upper||S.base.lower)&&JAWS.some(j=>S.base[j]&&S.base[j].els.some(e=>e.t==='sp'&&e.kind!=='span'&&Math.abs(e.mm)>=0.3&&(plan.sp[e.id]||{a:'close'}).a==='close'))?'; other spacing closed and overlaps aligned':''}.`];
+  for(const jaw of JAWS){const R=A.arch[jaw];if(!R||!R.els)continue;
+    const sd=s=>{const o=R.side[s];return `${s==='R'?'right':'left'} ${sgn(o.d)} mm${o.last?` (${mv(R.teeth[o.last].mes,o.last)})`:''}`};
+    L.push(`- ${JN[jaw]}: ${sd('R')}; ${sd('L')}; midline ${Math.abs(R.mid)<0.05?'kept':`moved ${Math.abs(R.mid).toFixed(1)} mm to the patient’s ${R.mid>0?'left':'right'}`}.`)}
+  const reps=JAWS.flatMap(j=>A.arch[j]&&A.arch[j].reps?A.arch[j].reps:[]);if(reps.length)L.push(`- Replacements: ${reps.map(r=>`${spName(r.e)} ${f1(r.sz)} mm`).join('; ')}.`);
+  const wd=JAWS.flatMap(j=>A.arch[j]&&A.arch[j].widths?A.arch[j].widths:[]);if(wd.length)L.push(`- Width changes: ${wd.map(w=>`${w.c} ${f1(w.from)} → ${f1(w.to)} mm (${sgn(w.to-w.from)})`).join('; ')}.`);
+  for(const k of['molar','canine']){const r=A.rel.filter(x=>x.k===k);if(r.length)L.push(`- ${k==='molar'?'Molar':'Canine'} relationship: ${r.map(x=>`${x.s==='R'?'right':'left'} ${x.start?x.start+' → '+relWord(x.end):'changes'} (${Math.abs(x.ch)<0.05?'no change':`${Math.abs(x.ch).toFixed(1)} mm towards Class ${x.ch>0?'II':'III'}`})`).join('; ')}.`)}
+  if(A.subst&&A.rel.some(x=>x.k==='canine'))L.push(`- Where an upper lateral space is closed, the canine relationship above is that of the canine itself, now in the lateral’s place; the first premolar takes the canine’s place.`);
+  if(A.midEnd!=null)L.push(`- Midlines: ${midWord(A.midNow)} now → ${midWord(A.midEnd)}.`);
+  if(A.anterior)L.push(`- Bolton with the planned widths: anterior ${A.anterior.r.toFixed(1)}% (mean 77.2)${A.overall?`, overall ${A.overall.r.toFixed(1)}% (mean 91.3)`:''}.`);
+  return L;
+}
+const midWord=v=>Math.abs(v)<0.25?'coincident':`lower ${Math.abs(v).toFixed(1)} mm to the patient’s ${v>0?'left':'right'} of the upper`;
+function summaryText(keys){
+  const assumed=JAWS.some(j=>S.base[j]&&S.base[j].els.some(e=>e.as));
+  const L=[`ORTHODONTIC SPACE PLAN — ${today()} (Hypodontia Card; ${S.src&&S.src.from==='scan'?`3D space analysis figures${assumed?', with some average widths':''}`:S.src&&S.src.from==='example'?'made-up example':'charted teeth with average widths'+(assumed?' and assumed spaces':'')})`];
+  for(const k of keys){if(S.plans[k]){L.push('');L.push(...planLines(k))}}
+  L.push('');L.push(`Arch-perimeter arithmetic: movement along the arch only (no tipping, torque, arch-form or front-to-back incisor change). A unit of molar or canine relationship taken as ${UNIT} mm. Planning aid; no option is recommended.`);
+  return L.join('\n');
+}
+function summaries(){return{A:S.plans.A?summaryText(['A']):'',B:S.plans.B?summaryText(['B']):'',both:summaryText(['A','B']),take:S.take}}
+
+/* ---------- drawing ---------- */
+function svgArch(R,plan){
+  if(!R||!R.els)return'';
+  const xs=R.els.flatMap(o=>[o.now.x0,o.now.x1,o.fin.x0,o.fin.x1]),lo=Math.min(...xs)-1,hi=Math.max(...xs)+1,W=760,k=(W-52)/(hi-lo),X=v=>46+(v-lo)*k;
+  const y0=30,y1=112,h=44;let g=`<svg class="archsvg" viewBox="0 0 ${W} 172" role="img" aria-label="${JN[R.jaw]} arch now and planned"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="currentColor" stroke-width="1.2" opacity=".5"/></pattern></defs>`;
+  g+=`<text class="row" x="6" y="${y0+h/2+4}">Now</text><text class="row" x="6" y="${y1+h/2+4}">Plan</text>`;
+  g+=`<text class="sub" x="46" y="16">patient’s right</text><text class="sub" x="${W-6}" y="16" text-anchor="end">patient’s left</text>`;
+  g+=`<line class="mid" x1="${X(0)}" y1="22" x2="${X(0)}" y2="${y0+h+6}"/><line class="mid" x1="${X(R.mid)}" y1="${y1-6}" x2="${X(R.mid)}" y2="${y1+h+8}"/>`;
+  for(const o of R.els){const e=o.e;
+    if(e.t==='tooth'){const t=R.teeth[e.c],cls=`tooth${e.as?' as':''}${e.sm?' sm':''}${Math.abs(t.dw)>=0.05?' ch':''}`;
+      g+=`<line class="mv${Math.abs(t.dx)>=2?' big':''}" x1="${X((o.now.x0+o.now.x1)/2)}" y1="${y0+h}" x2="${X((o.fin.x0+o.fin.x1)/2)}" y2="${y1}"/>`;
+      for(const[b,y]of[[o.now,y0],[o.fin,y1]]){const wd=Math.max(1,(b.x1-b.x0)*k-1.5);g+=`<rect class="${cls}" x="${X(b.x0)+0.75}" y="${y}" width="${wd}" height="${h}" rx="6"><title>${e.c} ${f1(b.x1-b.x0)} mm</title></rect><text class="lbl" x="${X((b.x0+b.x1)/2)}" y="${y+20}" text-anchor="middle">${num(e.c)}</text><text class="sub" x="${X((b.x0+b.x1)/2)}" y="${y+36}" text-anchor="middle">${f1(b.x1-b.x0)}</text>`}}
+    else{
+      const n=o.now.x1-o.now.x0;
+      if(n>=0.05)g+=`<rect class="gap" x="${X(o.now.x0)}" y="${y0+6}" width="${n*k}" height="${h-12}"><title>${esc(spName(e))}: ${f1(n)} mm now</title></rect>`;
+      else if(n<=-0.05)g+=`<rect class="over" x="${X(o.now.x1)}" y="${y0-5}" width="${-n*k}" height="5"><title>${esc(spName(e))}: ${f1(-n)} mm overlap</title></rect>`;
+      if(n>=1.5&&e.absent.length)g+=`<text class="sub" x="${X((o.now.x0+o.now.x1)/2)}" y="${y0+h+12}" text-anchor="middle">${esc(e.absent.map(c=>e.primary.includes(c)?PRIM[num(c)]:num(c)+'✕').join(' '))} ${f1(n)}</text>`;
+      const f=o.fin.x1-o.fin.x0,ch=(plan.sp[e.id]||{a:'close'}).a;
+      if(f>=0.05){if(ch==='open'&&e.absent.length)g+=`<rect class="rep" x="${X(o.fin.x0)+1}" y="${y1+1}" width="${Math.max(1,f*k-2)}" height="${h-2}" rx="6"><title>replacement for ${esc(e.absent.join(', '))}: ${f1(f)} mm</title></rect><text class="lbl" x="${X((o.fin.x0+o.fin.x1)/2)}" y="${y1+18}" text-anchor="middle" fill="currentColor">${esc(e.absent.map(num).join('·'))}</text><text class="sub" x="${X((o.fin.x0+o.fin.x1)/2)}" y="${y1+32}" text-anchor="middle">${f1(f)}</text>`;
+        else g+=`<rect class="gap" x="${X(o.fin.x0)}" y="${y1+6}" width="${f*k}" height="${h-12}"><title>${esc(spName(e))}: ${f1(f)} mm kept</title></rect>`}}
+  }
+  return g+'</svg>';
+}
+
+/* ---------- form ---------- */
+const chip=(k,v,l,on,tt)=>`<button type="button" class="chip" data-k="${esc(k)}" data-v="${esc(v)}" aria-pressed="${!!on}"${tt?` title="${esc(tt)}"`:''}>${esc(l)}</button>`;
+function render(){
+  const P=S.plans[S.cur];let h='';
+  /* starting point */
+  const has=JAWS.some(j=>S.base[j]&&S.base[j].els.length);
+  h+=`<section class="card"><div class="cardhead"><h2>Starting point</h2><div class="btns"><a class="btn ghost small" href="${esc(SPACE)}" title="Measure on the scans, then send the figures to Hypodontia Card">3D space analysis</a></div></div>`;
+  if(!has)h+=`<p class="empty">Nothing to plan yet. Chart the teeth in the <a href="${esc(PLANNER)}">MDT planner</a>, or measure the scans in the <a href="${esc(SPACE)}">3D space analysis</a> and send the figures here; or load the example.</p>`;
+  else{
+    h+=`<p class="hint">${S.src&&S.src.from==='scan'?`Widths and spaces from the 3D space analysis at ${hm(S.src.ts)}.`:S.src&&S.src.from==='example'?'A made-up example: upper laterals absent.':'From the planner’s chart: average widths, and spaces only where you typed them. Dotted outlines are assumed: edit them below.'}</p>`;
+    h+=`<details class="base"><summary>Widths and spaces now (mm)</summary>`;
+    for(const jaw of JAWS){const B=S.base[jaw];if(!B)continue;h+=`<table class="sp"><tr><th>${JN[jaw]}</th><th class="n">mm</th><th></th></tr>`;
+      for(const e of B.els){if(e.t==='tooth')h+=`<tr><td><b>${e.c}</b>${e.sm?' <small>small</small>':''}</td><td class="n"><input type="number" step="0.1" min="1" max="15" data-bw="${jaw}|${e.c}" value="${e.w}" title="Width of ${e.c} now"></td><td>${e.as?'<small>average — assumed</small>':''}</td></tr>`;
+        else h+=`<tr><td>${esc(spName(e))}</td><td class="n"><input type="number" step="0.1" min="-10" max="40" data-bs="${jaw}|${esc(e.id)}" value="${e.mm}" title="Space now (negative = overlap)"></td><td>${e.as?'<small>not measured — assumed closed</small>':''}</td></tr>`}
+      h+='</table>'}
+    h+='</details>';
+    const rel=(k,s)=>`<div class="chips">${REL.map(r=>chip(`rel.${k}.${s}`,r[0],r[1],S.rel[k][s]===r[0])).join('')}</div>`;
+    h+=`<div class="ctl"><b>Molar, right</b>${rel('molar','R')}<b>Molar, left</b>${rel('molar','L')}<b>Canine, right</b>${rel('canine','R')}<b>Canine, left</b>${rel('canine','L')}<b>Midlines now<small>lower to the upper, mm; + = to the patient’s left</small></b><span class="inl"><input type="number" step="0.1" min="-15" max="15" data-mid0 value="${Number.isFinite(S.midOff)?S.midOff:''}" title="Where the lower dental midline is now, relative to the upper"></span></div>`;
+  }
+  h+='</section>';
+  if(has){
+    /* plan tabs */
+    h+=`<section class="card"><div class="cardhead"><h2>Plan</h2><div class="plans">${['A','B'].map(k=>`<button type="button" class="chip" data-act="plan" data-v="${k}" aria-pressed="${S.cur===k}" title="Show plan ${k}">Plan ${k}</button>`).join('')}<button type="button" class="btn ghost small" data-act="copyplan" title="Make the other plan a copy of this one">Copy ${S.cur} to ${S.cur==='A'?'B':'A'}</button><button type="button" class="btn ghost small" data-act="resetplan" title="Back to this plan’s starting choices (A opens the spaces, B closes them)">Reset ${S.cur}</button></div></div>
+      <div class="legend"><span><i></i>tooth</span><span><i class="r"></i>replacement</span><span><i class="g"></i>space</span><span><i class="o"></i>overlap</span><span><i class="s"></i>small</span><span><i class="c"></i>width changed</span><span><i class="a"></i>assumed width</span></div></section>`;
+    const A=result(S.cur);
+    for(const jaw of JAWS){const B=S.base[jaw],R=A.arch[jaw];if(!B||!R)continue;
+      h+=`<section class="card"><div class="cardhead"><h2>${JN[jaw]} arch</h2><span class="hint">right ${sgn(R.side?R.side.R.d:NaN)} mm · left ${sgn(R.side?R.side.L.d:NaN)} mm</span></div>`;
+      h+=R.warn.map(w=>`<div class="box warn">${esc(w)}</div>`).join('');
+      h+=svgArch(R,P);
+      for(const e of B.els){if(e.t!=='sp')continue;const span=e.kind==='span';if(!span&&Math.abs(e.mm)<0.3)continue;
+        const ch=(P.sp[e.id]||{a:'close'}).a,id=`${jaw}|${e.id}`;
+        h+=`<div class="ctl"><b>${esc(spName(e))}<small>${f1(e.mm)} mm now${span?` · target ${f1(spaceTarget(e))}`:''}</small></b><span class="inl"><span class="chips">${span?chip('sp|'+id,'open','Open',ch==='open','Open to the target width (or type a size)'):''}${chip('sp|'+id,'close',e.mm<0?'Align':'Close',ch==='close',e.mm<0?'Align the overlap':'Close it')}${chip('sp|'+id,'keep','Keep',ch==='keep','Leave it as it is')}</span>${span&&ch==='open'?`<input type="number" step="0.1" min="0" max="40" data-ov="${esc(id)}" value="${f1(spSize(e,P))}" title="Size to open to (mm)"><span class="unit">mm</span>`:''}</span></div>`}
+      /* width changes: small teeth, canines and premolars beside a closed lateral space, and any changed already */
+      const near=new Set();for(const e of B.els)if(e.t==='sp'&&e.kind==='span'&&(P.sp[e.id]||{a:'close'}).a==='close'&&e.absent.some(c=>num(c)===2&&c[0]==='U'))for(const c of e.absent)if(num(c)===2){near.add(c.slice(0,2)+'3');near.add(c.slice(0,2)+'4')}
+      const rows=B.els.filter(e=>e.t==='tooth'&&(e.sm||near.has(e.c)||Number.isFinite(P.w[e.c])));
+      for(const e of rows){const to=toothW(e,P),hint=e.sm?`small · target ${f1(targetOf(e.c).v)}`:near.has(e.c)?(num(e.c)===3?`in the ${e.c.slice(0,2)}2 place · ${e.c.slice(0,2)}2 target ${f1(targetOf(e.c.slice(0,2)+'2').v)}`:`in the ${e.c.slice(0,2)}3 place`):'';
+        h+=`<div class="ctl"><b>${e.c} width<small>${esc(hint)}</small></b><span class="inl"><input type="number" step="0.1" min="1" max="15" data-pw="${e.c}" value="${f1(to)}" title="Planned width of ${e.c}"><span class="unit">mm (${sgn(to-e.w)})</span>${e.sm?`<button type="button" class="btn ghost small" data-act="wto" data-c="${e.c}" data-v="${targetOf(e.c).v}" title="Build up to the target width">To target</button>`:''}${num(e.c)===3&&near.has(e.c)?`<button type="button" class="btn ghost small" data-act="wto" data-c="${e.c}" data-v="${targetOf(e.c.slice(0,2)+'2').v}" title="Set the width to the lateral’s target (recontouring)">To lateral width</button>`:''}${Number.isFinite(P.w[e.c])?`<button type="button" class="btn ghost small" data-act="wto" data-c="${e.c}" data-v="" title="Back to its width now">Reset</button>`:''}</span></div>`}
+      const others=B.els.filter(e=>e.t==='tooth'&&!rows.includes(e));
+      if(others.length)h+=`<div class="ctl"><b>Change a width<small>build-up or reduction</small></b><span class="inl"><select data-addw="${jaw}" title="Choose a tooth to change its planned width"><option value="">Choose a tooth…</option>${others.map(e=>`<option value="${e.c}">${e.c}</option>`).join('')}</select></span></div>`;
+      const other=jaw==='upper'?'lower':'upper';
+      h+=`<div class="ctl"><b>Move the midline<small>mm; + = to the patient’s left</small></b><span class="inl"><input type="number" step="0.1" min="-10" max="10" data-mid="${jaw}" value="${f1(P.mid[jaw]||0)}" title="Planned movement of the ${jaw} dental midline"><button type="button" class="btn ghost small" data-act="midkeep" data-v="${jaw}" title="Keep the midline where it is">Keep</button>${Number.isFinite(S.midOff)&&S.base[other]?`<button type="button" class="btn ghost small" data-act="midmatch" data-v="${jaw}" title="Move this midline so the two coincide">Match the ${other}</button>`:''}</span></div>`;
+      h+='</section>'}
+    /* results */
+    h+=`<section class="card"><div class="cardhead"><h2>Plan ${S.cur}: what it means</h2></div><div class="res">`;
+    for(const jaw of JAWS){const R=A.arch[jaw];if(!R||!R.els)continue;
+      h+=`<div><b>${JN[jaw]} arch</b>${['R','L'].map(s=>{const o=R.side[s];return `${s==='R'?'Right':'Left'}: ${o.d>=0.05?'opens':o.d<=-0.05?'closes':'no change'} ${o.d?f1(Math.abs(o.d))+' mm':''}${o.last?`; ${esc(mv(R.teeth[o.last].mes,o.last))}`:''}`}).join('<br>')}</div>`}
+    if(A.rel.length)h+=`<div><b>Relationships</b>${A.rel.map(r=>`${r.lab} ${r.s==='R'?'right':'left'}: ${r.start?esc(r.start)+' → '+esc(relWord(r.end)):''} <small>(${Math.abs(r.ch)<0.05?'no change':`${Math.abs(r.ch).toFixed(1)} mm to Class ${r.ch>0?'II':'III'}`})</small>`).join('<br>')}${A.rel.some(r=>!r.start)?'<br><small>Tick the relationships now (above) to see where they end up.</small>':''}${A.subst?'<br><small>Canine = the canine tooth itself, now in the lateral’s place.</small>':''}</div>`;
+    if(A.midEnd!=null)h+=`<div><b>Midlines</b>${esc(midWord(A.midNow))} now<br>→ ${esc(midWord(A.midEnd))}</div>`;
+    if(A.anterior)h+=`<div><b>Bolton, planned widths</b>Anterior ${A.anterior.r.toFixed(1)}% (mean 77.2)${A.overall?`<br>Overall ${A.overall.r.toFixed(1)}% (mean 91.3)`:''}</div>`;
+    const reps=JAWS.flatMap(j=>A.arch[j]&&A.arch[j].reps||[]);h+=`<div><b>Replacements</b>${reps.length?reps.map(r=>`${esc(spName(r.e))}: ${f1(r.sz)} mm`).join('<br>'):'None'}</div>`;
+    h+='</div>';
+    const moved=JAWS.flatMap(j=>{const R=A.arch[j];return R&&R.els?Object.entries(R.teeth).filter(([,t])=>Math.abs(t.mes)>=0.5).map(([c,t])=>[c,t.mes]):[]});
+    if(moved.length)h+=`<details class="base"><summary>Teeth moving 0.5 mm or more (${moved.length})</summary><table class="sp"><tr><th>Tooth</th><th class="n">Along the arch</th></tr>${moved.map(([c,m])=>`<tr><td><b>${c}</b></td><td class="n">${f1(Math.abs(m))} mm ${m>0?'mesial':'distal'}</td></tr>`).join('')}</table></details>`;
+    h+='</section>';
+    /* comparison */
+    if(S.plans.A&&S.plans.B){const a=result('A'),b=result('B');const row=(l,f)=>`<tr><td>${l}</td><td class="n">${f(a)}</td><td class="n">${f(b)}</td></tr>`;
+      const sideMv=(jaw,s)=>x=>{const R=x.arch[jaw];if(!R||!R.els||!R.side[s].last)return'–';return f1(Math.abs(R.teeth[R.side[s].last].mes))+(R.teeth[R.side[s].last].mes>0.05?' mes':R.teeth[R.side[s].last].mes<-0.05?' dist':'')};
+      h+=`<section class="card"><div class="cardhead"><h2>Plan A and plan B</h2></div><table class="sp"><tr><th></th><th class="n">A</th><th class="n">B</th></tr>`;
+      h+=row('Replacements',x=>{const r=JAWS.flatMap(j=>x.arch[j]&&x.arch[j].reps||[]);return r.length?r.map(q=>q.e.absent.join('+')).join(', '):'none'});
+      for(const jaw of JAWS)if(a.arch[jaw]&&a.arch[jaw].els){const q=jaw==='upper'?['UR','UL']:['LR','LL'];h+=row(`${JN[jaw]} right, ${a.arch[jaw].side.R.last||q[0]}`,sideMv(jaw,'R'))+row(`${JN[jaw]} left, ${a.arch[jaw].side.L.last||q[1]}`,sideMv(jaw,'L'))}
+      h+=row('Molar change R / L (mm, + = to II)',x=>{const r=x.rel.filter(q=>q.k==='molar');return r.length?r.map(q=>sgn(q.ch)).join(' / '):'–'});
+      h+=row('Canine change R / L',x=>{const r=x.rel.filter(q=>q.k==='canine');return r.length?r.map(q=>sgn(q.ch)).join(' / '):'–'});
+      h+=row('Midlines at the end',x=>x.midEnd!=null?esc(Math.abs(x.midEnd)<0.25?'coincident':f1(Math.abs(x.midEnd))+(x.midEnd>0?' L':' R')):'–');
+      h+=row('Width changes',x=>{const w=JAWS.flatMap(j=>x.arch[j]&&x.arch[j].widths||[]);return w.length?w.map(q=>`${q.c} ${sgn(q.to-q.from)}`).join(', '):'none'});
+      h+=row('Bolton anterior',x=>x.anterior?x.anterior.r.toFixed(1)+'%':'–');
+      h+='</table></section>'}
+    h+=`<section class="card"><div class="cardhead"><h2>Take to the MDT note</h2></div><div class="chips">${[['A','Plan A'],['B','Plan B'],['both','Both'],['','Neither']].map(([v,l])=>chip('take',v,l,S.take===v)).join('')}</div><p class="src">The MDT planner adds the plan chosen here to its note.</p></section>`;
+  }
+  const a=document.activeElement,keep=a&&a.dataset&&Object.keys(a.dataset).length&&a.tagName==='INPUT'?'[data-'+Object.keys(a.dataset)[0].replace(/[A-Z]/g,m=>'-'+m.toLowerCase())+'="'+Object.values(a.dataset)[0]+'"]':null;
+  $('#form').innerHTML=h;
+  if(keep){const e=$('#form').querySelector(keep);if(e)e.focus()}
+  $('#out').value=has?summaryText(S.plans.B?['A','B']:['A']):'';
+}
+
+/* ---------- events ---------- */
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,2600)}
+async function copyText(s){try{await navigator.clipboard.writeText(s);return true}catch(e){const ta=document.createElement('textarea');ta.value=s;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();return ok}}
+const THEMES=['auto','light','dark'];
+function applyTheme(m){if(m==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',m);$('#themeBtn').textContent='Theme: '+m}
+applyTheme(store('notile:theme')||'auto');
+const commit=()=>{save();render()};
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;const P=S.plans[S.cur];
+  if(b.dataset.k){const k=b.dataset.k,v=b.dataset.v;
+    if(k.startsWith('sp|')){const[,jaw,id]=k.split('|');P.sp[id]=Object.assign({},P.sp[id]||{},{a:v});if(v!=='open')delete P.sp[id].v}
+    else if(k.startsWith('rel.')){const[,r,s]=k.split('.');S.rel[r][s]=S.rel[r][s]===v?'':v}
+    else if(k==='take')S.take=v;
+    commit();return}
+  const act=b.dataset.act;if(!act)return;
+  if(act==='plan'){S.cur=b.dataset.v;if(!S.plans[S.cur])S.plans[S.cur]=defaultPlan(S.cur);commit();return}
+  if(act==='copyplan'){const o=S.cur==='A'?'B':'A';S.plans[o]=JSON.parse(JSON.stringify(P));commit();toast(`Plan ${o} is now a copy of plan ${S.cur}`);return}
+  if(act==='resetplan'){S.plans[S.cur]=defaultPlan(S.cur);commit();return}
+  if(act==='wto'){const c=b.dataset.c,v=parseFloat(b.dataset.v);if(Number.isFinite(v))P.w[c]=Math.round(v*10)/10;else delete P.w[c];commit();return}
+  if(act==='midkeep'){P.mid[b.dataset.v]=0;commit();return}
+  if(act==='midmatch'){const j=b.dataset.v,o=j==='upper'?'lower':'upper';/* final offset (lower to upper) = midOff + mid.lower − mid.upper = 0 */
+    if(j==='upper')P.mid.upper=Math.round((S.midOff+(P.mid.lower||0))*10)/10;else P.mid.lower=Math.round(((P.mid.upper||0)-S.midOff)*10)/10;commit();return}
+  if(act==='theme'){const cur=store('notile:theme')||'auto';const nx=THEMES[(THEMES.indexOf(cur)+1)%3];store('notile:theme',nx);applyTheme(nx);return}
+  if(act==='copy'){const ok=await copyText($('#out').value);toast(ok?'Copied':'Copy failed – select the text and copy');return}
+  if(act==='planner'){save();location.href=PLANNER;return}
+  if(act==='reload'){const t=S.take;S=fresh();S.take=t;await start(true);toast('Started again');return}
+  if(act==='example'){example();toast('Made-up example loaded');return}
+});
+document.addEventListener('change',e=>{
+  const el=e.target,P=S.plans[S.cur],v=parseFloat(el.value),ds=el.dataset;
+  if(ds.ov){const id=ds.ov.split('|')[1];if(Number.isFinite(v)&&v>=0)P.sp[id]={a:'open',v:Math.round(v*10)/10};else if(P.sp[id])delete P.sp[id].v}
+  else if(ds.pw){if(Number.isFinite(v)&&v>0)P.w[ds.pw]=Math.round(v*10)/10;else delete P.w[ds.pw]}
+  else if(ds.mid){P.mid[ds.mid]=Number.isFinite(v)?Math.round(v*10)/10:0}
+  else if(ds.mid0!==undefined){S.midOff=Number.isFinite(v)?Math.round(v*10)/10:null}
+  else if(ds.bw){const[jaw,c]=ds.bw.split('|');const t=S.base[jaw].els.find(x=>x.c===c);if(t&&Number.isFinite(v)&&v>0){t.w=Math.round(v*100)/100;delete t.as}}
+  else if(ds.bs){const[jaw,id]=ds.bs.split('|');const t=S.base[jaw].els.find(x=>x.id===id);if(t&&Number.isFinite(v)){t.mm=Math.round(v*100)/100;delete t.as}}
+  else if(ds.addw){if(el.value){P.w[el.value]=S.base[ds.addw].els.find(x=>x.c===el.value).w}}
+  else return;
+  setTimeout(commit,0);
+});
+
+/* ---------- start ---------- */
+async function start(force){
+  const d=await kvGet(HAND.space),fresh3d=d&&d.layout&&d.ts&&Date.now()-d.ts<HAND.life;
+  if(fresh3d&&(force||!S.src||S.src.from!=='scan'||S.src.ts<d.ts)){
+    load(fromScan(d),{from:'scan',ts:d.ts});
+    S.siteT={};for(const s of d.sites||[])if(s.kind==='space'&&Number.isFinite(s.target)){const n=s.teeth.length;for(const c of s.teeth)S.siteT[c]=n===1?s.target:+(s.target*norm(c)/s.teeth.reduce((a,x)=>a+norm(x),0)).toFixed(2)}
+    if(d.occ&&Number.isFinite(d.occ.mid))S.midOff=d.occ.mid;
+    save();render();if(!force)toast('Figures from the 3D space analysis');return}
+  if(force||!JAWS.some(j=>S.base[j])){const P=plannerState();if(P&&P.t&&Object.keys(P.t).length){load(fromChart(P),{from:'chart',ts:Date.now()});save()}}
+  render();
+}
+function example(){
+  S=fresh();S.take='both';
+  const base={upper:{src:'example',els:[]},lower:{src:'example',els:[]}};
+  const U=[['UR6',10.1],['UR5',6.7],['UR4',7.0],['UR3',7.8],null,['UR1',8.6],['UL1',8.5],null,['UL3',7.7],['UL4',7.1],['UL5',6.6],['UL6',10.2]];
+  const gapsU={'UR3-UR1':{mm:4.6,absent:['UR2']},'UR1-UL1':{mm:0.8},'UL1-UL3':{mm:5.2,absent:['UL2']}};
+  const Lw=[['LR6',11.1],['LR5',7.1],['LR4',7.0],['LR3',6.9],['LR2',5.8],['LR1',5.3],['LL1',5.3],['LL2',5.9],['LL3',6.9],['LL4',7.0],['LL5',7.2],['LL6',11.0]];
+  const mk=(list,gaps)=>{const t=list.filter(Boolean),els=[];t.forEach(([c,w],i)=>{els.push({t:'tooth',c,w});if(i<t.length-1){const id=c+'-'+t[i+1][0],g=gaps[id]||{mm:0};els.push({t:'sp',id,mm:g.mm,absent:g.absent||[],primary:[],kind:g.absent?'span':g.mm>=0.3?'gap':'contact'})}});return els};
+  base.upper.els=mk(U,gapsU);base.lower.els=mk(Lw,{'LR1-LL1':{mm:-0.6}});
+  load(base,{from:'example',ts:Date.now()});S.rel={molar:{R:'I',L:'I'},canine:{R:'I',L:'I'}};S.midOff=0;
+  save();render();
+}
+start(false);
+window.addEventListener('pageshow',e=>{if(e.persisted)start(false)});
+window.OC={get S(){return S},result,solve,summaryText,start,example};
+})();
+</script>
+</body>
+</html>
