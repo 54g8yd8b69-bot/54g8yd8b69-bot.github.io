@@ -3051,7 +3051,22 @@ export function alignScan(ref, mesh, N, o = {}) {
  * normal nn cuts the mesh after it has been moved by the matrix with elements e (column-major, as THREE's) — a scan's
  * outline in a slice. Points are in the plane's (the CBCT's) coordinates.
  */
+/** a mesh's bounding sphere, kept on it while a few of its points stay where they were: [cx, cy, cz, r] */
+function meshSphere(mesh) {
+  const P = mesh.positions, nV = P.length / 3, pick = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => 3 * Math.floor(((nV - 1) * i) / 7)), sig = new Float32Array(24);
+  pick.forEach((q, i) => { sig[3 * i] = P[q]; sig[3 * i + 1] = P[q + 1]; sig[3 * i + 2] = P[q + 2]; });
+  const c = mesh._bs; if (c && c.n === P.length && c.sig.every((x, i) => x === sig[i])) return c.s;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let q = 0; q < P.length; q += 3) for (let a = 0; a < 3; a++) { const x = P[q + a]; if (x < lo[a]) lo[a] = x; if (x > hi[a]) hi[a] = x; }
+  const m = [0, 1, 2].map((a) => (lo[a] + hi[a]) / 2); let r = 0; for (let q = 0; q < P.length; q += 3) { const d = (P[q] - m[0]) ** 2 + (P[q + 1] - m[1]) ** 2 + (P[q + 2] - m[2]) ** 2; if (d > r) r = d; }
+  const sph = [m[0], m[1], m[2], Math.sqrt(r)]; mesh._bs = { n: P.length, sig, s: sph }; return sph;
+}
 export function meshCut(mesh, e, p0, nn) {
+  if (mesh.positions.length >= 3000) {   // a mesh the plane misses altogether: nothing to cut (most implants away from the slice)
+    const [cx, cy, cz, r] = meshSphere(mesh), X = e[0] * cx + e[4] * cy + e[8] * cz + e[12], Y = e[1] * cx + e[5] * cy + e[9] * cz + e[13], Z = e[2] * cx + e[6] * cy + e[10] * cz + e[14];
+    const sc = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+    if (Math.abs((X - p0[0]) * nn[0] + (Y - p0[1]) * nn[1] + (Z - p0[2]) * nn[2]) / (Math.hypot(nn[0], nn[1], nn[2]) || 1) > r * sc * 1.001 + 1e-6) return new Float32Array(0);
+  }
   const P = mesh.positions, I = mesh.indices, nV = P.length / 3, W = mesh._w && mesh._w.length === P.length ? mesh._w : (mesh._w = new Float32Array(P.length)), d = mesh._d && mesh._d.length === nV ? mesh._d : (mesh._d = new Float32Array(nV)), out = [];
   for (let v = 0, q = 0; v < nV; v++, q += 3) { const x = P[q], y = P[q + 1], z = P[q + 2], X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14]; W[q] = X; W[q + 1] = Y; W[q + 2] = Z; d[v] = (X - p0[0]) * nn[0] + (Y - p0[1]) * nn[1] + (Z - p0[2]) * nn[2]; }
   const edge = (u, v) => { const s = d[u] / (d[u] - d[v]), a = 3 * u, b = 3 * v; out.push(W[a] + s * (W[b] - W[a]), W[a + 1] + s * (W[b + 1] - W[a + 1]), W[a + 2] + s * (W[b + 2] - W[a + 2])); };
@@ -3624,8 +3639,10 @@ const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u)), lerp = (a, 
  * Bone Level implant, the top of a Tissue Level one's shoulder) to its apex (t = total).
  * sp: { line, d, L, platform, neckH, shoulder }  (line: 'BLX' | 'BLT' | 'BL' | 'TLX' | 'TL'; older callers may give body instead)
  * → { total, core(t), major(t) (the thread's crests), radius(t, θ) (the surface, with the thread and the flutes), thread: { lead,
- *     starts, spacing, depth (at its top), from, to }, rings: [t…] (where the surface is sampled), conn: [rc, depth, rs, holeDepth],
- *     prof: the crests' outline [[t, r]…] from (0, 0) to (total, 0) }
+ *     starts, spacing, depth (at its top), from, to }, conn: [rc, depth, rs, holeDepth], prof: the crests' outline [[t, r]…] from
+ *     (0, 0) to (total, 0) }
+ * At its top the thread's grooves cut in from the crests' outline (as a thread runs out under a shoulder or a neck); towards the
+ * apex its crests run down to the core.
  */
 export function implantGeometry(sp) {
   const id = sp.line || (sp.body === 'parallel' ? (sp.neckH ? 'TL' : 'BL') : sp.body === 'apical' ? 'BLT' : sp.neckH ? 'TLX' : 'BLX');
@@ -3667,24 +3684,19 @@ export function implantGeometry(sp) {
   const radius = (t, ang) => {
     if (t < th.from) return top(t);
     const c = core(t), m = major(t), fl = fluteAt(t, ang); if (!threaded(t)) return Math.max(0, c);
-    const fade = Math.min(ease((t - th.from) / fadeIn), ease((th.to - t) / fadeOut)), u0 = (t - th.from - (th.lead * ang) / (2 * Math.PI)) / th.spacing, u = u0 - Math.floor(u0);
-    return Math.max(0.02, c - 0.15 * fl + Math.max(0, m - c) * fade * tooth(u) * (1 - fl));
+    const fin = ease((t - th.from) / fadeIn), fout = ease((th.to - t) / fadeOut), u0 = (t - th.from - (th.lead * ang) / (2 * Math.PI)) / th.spacing, u = u0 - Math.floor(u0);
+    return Math.max(0.02, c - 0.15 * fl + Math.max(0, m - c) * fout * (1 - fin * (1 - tooth(u))) * (1 - fl));
   };
   // the tip: the core rounds off over its last 0.3 mm
   const tipR = (t) => { const e = 0.3, r = core(total - e); return t <= total - e ? null : r * Math.sqrt(Math.max(0, 1 - ((t - total + e) / e) ** 2)); };
   const surf = (t, ang) => { const tr = tipR(t); return tr == null ? radius(t, ang) : Math.min(radius(total - 0.3, ang), tr); };
-  // where to sample: finely over the thread (a twentieth of its spacing), every 0.05 mm elsewhere
-  const rings = []; const add = (t) => rings.push(Math.round(t * 1e5) / 1e5);
-  for (let t = 0; t < th.from; t += 0.05) add(t); const dt = Math.min(0.06, th.spacing / 20);
-  for (let t = th.from; t < total - 0.3; t += dt) add(t); for (let t = total - 0.3; t < total - 1e-6; t += 0.03) add(t);
-  const R0 = [...new Set(rings)].sort((x, y) => x - y);
   // the outline of the crests (for the checks: distances are to the outside of the thread)
   const prof = [[0, 0]]; for (let t = 0; t <= total - 0.3 + 1e-9; t += 0.25) prof.push([t, t < th.from ? top(t) : Math.max(core(t), t > th.to ? core(t) : major(t))]);
   for (let j = 1; j <= 6; j++) { const t = total - 0.3 + 0.3 * (j / 6); prof.push([t, j === 6 ? 0 : tipR(t)]); }
   // the inside: kept well within the core
   const cn = (CONN[sp.platform] || [0.6 * R, 3, 0.8, 5.5]).slice(), rmin = (a, b) => { let m = Infinity; for (let t = a; t <= b; t += 0.1) m = Math.min(m, t < th.from ? top(t) : core(t)); return m; };
   cn[1] = Math.min(cn[1], total - 2); cn[3] = Math.min(cn[3], total - 1.5); cn[0] = Math.min(cn[0], 0.85 * rmin(0, cn[1]) - 0.2); cn[2] = Math.max(0.3, Math.min(cn[2], 0.85 * rmin(cn[1], cn[3]) - 0.2, 0.8 * cn[0]));
-  return { id, total, core, major, radius: surf, thread: { ...th }, flutes, rings: R0, conn: cn, prof, top: top(0) };
+  return { id, total, core, major, radius: surf, thread: { ...th }, flutes, conn: cn, prof, top: top(0) };
 }
 /** the outline of an implant along its axis (the crests of its thread), as [t, r] from (0, 0) at the middle of its shoulder to (total, 0) at its apex */
 export function implantProfile(sp) { return implantGeometry(sp).prof; }
@@ -3718,26 +3730,48 @@ export function implantModel(imp) {
  * an implant as a closed surface (patient mm), to draw and to cut the slices with: the real outside — its thread wound round it
  * (right-handed), the flutes, the neck and the apex — and the opening of its connection with the screw hole below it.
  * o: { around (64): points round it, plain: true → the crests' outline turned about the axis (no thread, no opening) }
+ * Over the thread the rings are a 1/around of a turn's lead apart, so the points of each ring sit on the same few helices as the
+ * ring before (one step round, one ring on) and the thread's crests and roots run along the mesh's edges, crisp all round.
+ * The shape is made once per size (in the implant's own frame: x, y across it, z down its axis) and placed for each implant.
  */
-export function implantMesh(M, o = {}) {
-  if (typeof o === 'number') o = { around: o };
-  const N = o.around || 64, G = M.geo, rows = [];   // rows: [t, radii (N) or a number] from the apex up the outside, over the top and down the inside
-  if (o.plain) { for (let i = M.prof.length - 2; i >= 1; i--) rows.push([M.prof[i][0], M.prof[i][1]]); }
+const implantLocal = new Map();
+function implantLocalMesh(G, prof, N, plain) {
+  const rows = [];   // [t, radii (N) or a number] from the apex up the outside, over the top and down the inside
+  if (plain) { for (let i = prof.length - 2; i >= 1; i--) rows.push([prof[i][0], prof[i][1]]); }
   else {
-    for (let i = G.rings.length - 1; i >= 0; i--) { const t = G.rings[i], r = new Float32Array(N); for (let k = 0; k < N; k++) r[k] = G.radius(t, (2 * Math.PI * k) / N); rows.push([t, r]); }
+    const th = G.thread, ts = [], dt = th.lead / N, end = G.total - 0.3;
+    for (let t = 0; t < th.from - 0.02; t += 0.05) ts.push(t);
+    for (let j = 0; th.from + j * dt < end - dt / 2; j++) ts.push(th.from + j * dt);
+    for (let j = 0; j < 10; j++) ts.push(end + 0.03 * j);
+    for (let i = ts.length - 1; i >= 0; i--) { const t = ts[i], r = new Float32Array(N); for (let k = 0; k < N; k++) r[k] = G.radius(t, (2 * Math.PI * k) / N); rows.push([t, r]); }
     const [rc, dc, rs, ds] = G.conn; rows.push([0, rc], [dc, 0.85 * rc], [dc, rs], [ds, rs]);
   }
-  const nR = rows.length, pos = new Float32Array((nR * N + 2) * 3), idx = []; let q = 0;
-  for (const [t, r] of rows) for (let k = 0; k < N; k++) { const p = M.at(t, typeof r === 'number' ? r : r[k], (2 * Math.PI * k) / N); pos[q++] = p[0]; pos[q++] = p[1]; pos[q++] = p[2]; }
-  const first = nR * N, last = first + 1, endT = o.plain ? 0 : G.conn[3]; pos.set(M.apex, 3 * first); pos.set(M.at(endT), 3 * last);
-  for (let k = 0; k < N; k++) { const k1 = (k + 1) % N; idx.push(first, k1, k); }
-  for (let i = 0; i + 1 < nR; i++) for (let k = 0; k < N; k++) { const k1 = (k + 1) % N, A = i * N + k, B = i * N + k1, C = (i + 1) * N + k1, D = (i + 1) * N + k; idx.push(A, B, C, A, C, D); }
-  for (let k = 0; k < N; k++) { const k1 = (k + 1) % N; idx.push((nR - 1) * N + k, (nR - 1) * N + k1, last); }
-  const mesh = { positions: pos, indices: Uint32Array.from(idx) };
+  const nR = rows.length, pos = new Float32Array((nR * N + 2) * 3), cs = new Float64Array(N), sn = new Float64Array(N); let q = 0;
+  for (let k = 0; k < N; k++) { cs[k] = Math.cos((2 * Math.PI * k) / N); sn[k] = Math.sin((2 * Math.PI * k) / N); }
+  for (const [t, r] of rows) for (let k = 0; k < N; k++) { const rr = typeof r === 'number' ? r : r[k]; pos[q++] = rr * cs[k]; pos[q++] = rr * sn[k]; pos[q++] = t; }
+  const first = nR * N, last = first + 1; pos.set([0, 0, G.total], 3 * first); pos.set([0, 0, plain ? 0 : G.conn[3]], 3 * last);
+  const I = new Uint32Array(3 * N * (2 * nR)); let w = 0;
+  for (let k = 0; k < N; k++) { const k1 = (k + 1) % N; I[w++] = first; I[w++] = k1; I[w++] = k; }
+  // each quad split along (i, k + 1)–(i + 1, k): the helix the thread runs along
+  for (let i = 0; i + 1 < nR; i++) for (let k = 0; k < N; k++) { const k1 = (k + 1) % N, A = i * N + k, B = i * N + k1, C = (i + 1) * N + k1, D = (i + 1) * N + k; I[w++] = A; I[w++] = B; I[w++] = D; I[w++] = B; I[w++] = C; I[w++] = D; }
+  for (let k = 0; k < N; k++) { const k1 = (k + 1) % N; I[w++] = (nR - 1) * N + k; I[w++] = (nR - 1) * N + k1; I[w++] = last; }
+  const idx = I.subarray(0, w);
   // facing outwards
-  let v = 0; const I = mesh.indices; for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2]; v += pos[a] * (pos[b + 1] * pos[c + 2] - pos[b + 2] * pos[c + 1]) - pos[a + 1] * (pos[b] * pos[c + 2] - pos[b + 2] * pos[c]) + pos[a + 2] * (pos[b] * pos[c + 1] - pos[b + 1] * pos[c]); }
-  if (v < 0) for (let t = 0; t < I.length; t += 3) { const s2 = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = s2; }
-  return mesh;
+  let v = 0; for (let t = 0; t < idx.length; t += 3) { const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2]; v += pos[a] * (pos[b + 1] * pos[c + 2] - pos[b + 2] * pos[c + 1]) - pos[a + 1] * (pos[b] * pos[c + 2] - pos[b + 2] * pos[c]) + pos[a + 2] * (pos[b] * pos[c + 1] - pos[b + 1] * pos[c]); }
+  if (v < 0) for (let t = 0; t < idx.length; t += 3) { const s2 = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = s2; }
+  return { positions: pos, indices: idx };
+}
+export function implantMesh(M, o = {}) {
+  if (typeof o === 'number') o = { around: o };
+  const N = o.around || 64, plain = !!o.plain, im = M.imp || {};
+  const key = M.imp ? [im.line, im.d, im.L, im.platform, im.neck || '', N, plain ? 1 : 0].join('|') : null;
+  let loc = key && implantLocal.get(key);
+  if (!loc) { loc = implantLocalMesh(M.geo, M.prof, N, plain); if (key) { implantLocal.set(key, loc); if (implantLocal.size > 12) implantLocal.delete(implantLocal.keys().next().value); } }
+  else { implantLocal.delete(key); implantLocal.set(key, loc); }
+  // placed: P + z a + x e1 + y e2 (e1 × e2 = a: turned, not mirrored, so it still faces outwards)
+  const L = loc.positions, pos = new Float32Array(L.length), { P, a, e1, e2 } = M;
+  for (let q = 0; q < L.length; q += 3) { const x = L[q], y = L[q + 1], z = L[q + 2]; pos[q] = P[0] + z * a[0] + x * e1[0] + y * e2[0]; pos[q + 1] = P[1] + z * a[1] + x * e1[1] + y * e2[1]; pos[q + 2] = P[2] + z * a[2] + x * e1[2] + y * e2[2]; }
+  return { positions: pos, indices: loc.indices.slice() };
 }
 /** points over an implant's surface, about `step` mm apart down it and `around` round it */
 export function implantSurfacePoints(M, step = 0.3, around = 24) {

@@ -1155,7 +1155,7 @@ function planes3D() {
   if (stepId() !== 'tooth' && stepId() !== 'replica' && stepId() !== 'canal' && !S.io.pick) for (const [col, pts] of sets) if (pts) r3objs.planes.push(viewer.line(pts, { color: new THREE.Color(col).getHex(), width: 1.5, closed: true }));
   viewer.invalidate();
 }
-function meshObj(mesh, colour, opacity = 1) { const g = N.toGeometry(mesh); return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide, transparent: opacity < 1, opacity })); }
+function meshObj(mesh, colour, opacity = 1, bvh = true) { const g = N.toGeometry(mesh, { bvh }); return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: colour, roughness: 0.55, metalness: 0.02, side: THREE.DoubleSide, transparent: opacity < 1, opacity })); }
 function clear3DMeshes() { for (const k of ['surf', 'tooth', 'rep', 'roi', 'canal', 'bone']) if (r3objs[k]) { viewer.remove(r3objs[k]); r3objs[k] = null; } }
 // The tooth as glass, for the Root canals step: nearly clear where it faces the eye and brighter towards its outline, drawn
 // over the canals without hiding them — so the canals, in a bright solid colour, stand out inside the tooth's shape.
@@ -1765,7 +1765,7 @@ function ioOutline(v, g) {
   for (const jaw of JAWS) { const sc = io[jaw]; if (sc && sc.matrix && sc.show && !(pk && pk.jaw === jaw)) items.push({ id: jaw, mesh: sc.mesh, e: sc.matrix.elements, col: COL[jaw], ver: sc.ver, w: 1.6 }); }
   if (S.idc.show) for (const sd of SIDES) if (S.idc.mesh[sd]) items.push({ id: 'idc' + sd, mesh: S.idc.mesh[sd], e: IDENT, col: COL.idc, ver: S.idc.ver, w: 2 });
   const sid = stepId(), impOn = S.imp.show || sid === 'implant' || sid === 'guide';
-  if (impOn) for (const im of S.imp.list) { const c = impModel(im); if (!c.mesh) continue; const warn = impCheck(im).warn.length > 0, sel = im.id === S.imp.sel; items.push({ id: 'imp' + im.id, mesh: c.mesh, e: IDENT, col: warn ? IC.warn : sel ? IC.sel : IC.ok, ver: c.ver, w: sel ? 2.4 : 1.8 });
+  if (impOn) for (const im of S.imp.list) { const c = impModel(im); if (!c.mesh) continue; const warn = impCheck(im).warn.length > 0, sel = im.id === S.imp.sel; items.push({ id: 'imp' + im.id, mesh: c.cut || c.mesh, e: IDENT, col: warn ? IC.warn : sel ? IC.sel : IC.ok, ver: c.ver, w: sel ? 2.4 : 1.8 });
     if (sid === 'implant' || sid === 'guide') { const sl = c.M.level === 'bone' ? impSleeve(im) : null; if (sl && sl.mesh) items.push({ id: 'sl' + im.id, mesh: sl.mesh, e: IDENT, col: IC.sleeve, ver: sl.key, w: 1.4 }); } }
   if (impOn) for (const c of S.crown.list) { const k = crownModel(c); if (k.mesh) items.push({ id: 'cr' + c.id, mesh: k.mesh, e: IDENT, col: IC.crown, ver: k.ver, w: c.id === S.crown.sel ? 2 : 1.4 }); }
   if (S.guide.mesh && sid === 'guide') items.push({ id: 'guide', mesh: S.guide.mesh, e: IDENT, col: IC.guide, ver: S.guide.ver, w: 1.6 });
@@ -2039,9 +2039,9 @@ let impSeq = 0;
 const impById = (id) => S.imp.list.find((x) => x.id === id) || null, impSel = () => impById(S.imp.sel);
 const impJaw = (im) => (/^[12]/.test(im.fdi || '') ? 'upper' : /^[34]/.test(im.fdi || '') ? 'lower' : S.imp.jaw);
 const impName = (im) => palmer(im.fdi) || `Implant ${S.imp.list.indexOf(im) + 1}`;
-const impCache = new Map();                                      // id → { key, M (implantModel), mesh, check, sleeve, ver }
+const impCache = new Map();                                      // id → { key, M (implantModel), mesh (3D), cut (lighter, for the slices), check, sleeve, ver }
 const impKey = (im) => JSON.stringify([im.line, im.d, im.L, im.platform, im.neck || '', im.P.map((x) => Math.round(x * 1e4) / 1e4), im.a.map((x) => Math.round(x * 1e6) / 1e6)]);
-function impModel(im) { let c = impCache.get(im.id); const k = impKey(im); if (!c || c.key !== k) { const M = D.implantModel(im); c = { key: k, M, mesh: M.error ? null : D.implantMesh(M), check: null, sleeve: null, ver: ((c && c.ver) || 0) + 1 }; impCache.set(im.id, c); } return c; }
+function impModel(im) { let c = impCache.get(im.id); const k = impKey(im); if (!c || c.key !== k) { const M = D.implantModel(im); c = { key: k, M, mesh: M.error ? null : D.implantMesh(M), cut: M.error ? null : D.implantMesh(M, 32), check: null, sleeve: null, ver: ((c && c.ver) || 0) + 1 }; impCache.set(im.id, c); } return c; }
 const boneT = () => S.imp.boneT ?? (S.vol ? isoPreset('bone') : 0), rootT = () => S.imp.rootT ?? (S.vol ? isoPreset('teeth') : 0);
 /** where a point lies along the arch that was drawn: { s, buccal (unit, towards the cheek or lip), md (unit, along the arch towards
  *  the midline: mesial), off (mm from the arch line) } — null when no arch is drawn */
@@ -2301,6 +2301,8 @@ function crownControls() {
   for (const [id, k] of [['cMd', 'md'], ['cBl', 'bl'], ['cH', 'h'], ['cTurn', 'turn'], ['cTiltM', 'tiltM'], ['cTiltB', 'tiltB']]) RB[id].set(c[k]);
 }
 /** the implants in 3D: blue (red with a warning), the chosen one paler; their sleeves on the Implants and Guide steps */
+/** a threaded implant is heavy to index for picking, and dragging one rebuilds it at every step: its index is made once it rests */
+const bvhLater = (o) => setTimeout(() => { if (o.parent && !o.geometry.boundsTree) o.geometry.computeBoundsTree({ indirect: true }); }, 450);
 function imp3D() {
   const R = r3objs.imp || (r3objs.imp = new Map()), Rs = r3objs.sl || (r3objs.sl = new Map()), Ra = r3objs.ax || (r3objs.ax = new Map()), live = new Set(S.imp.list.map((x) => x.id));
   for (const [id, o] of R) if (!live.has(id)) { viewer.remove(o); o.geometry.dispose(); R.delete(id); }
@@ -2308,7 +2310,7 @@ function imp3D() {
   for (const [id, o] of Rs) if (!live.has(id)) { viewer.remove(o); o.geometry.dispose(); Rs.delete(id); }
   for (const im of S.imp.list) {
     const c = impModel(im); if (!c.mesh) continue; const warn = (impCheckQuiet(im) || { warn: [] }).warn.length > 0, col = new THREE.Color(warn ? IC.warn : im.id === S.imp.sel ? IC.sel : IC.ok).getHex();
-    let o = R.get(im.id); if (!o || o.userData.ver !== c.ver) { if (o) { viewer.remove(o); o.geometry.dispose(); } o = meshObj(c.mesh, col); o.userData = { ver: c.ver, noFit: true }; viewer.add(o); R.set(im.id, o); } else o.material.color.setHex(col);
+    let o = R.get(im.id); if (!o || o.userData.ver !== c.ver) { if (o) { viewer.remove(o); o.geometry.dispose(); } o = meshObj(c.mesh, col, 1, false); o.userData = { ver: c.ver, noFit: true }; viewer.add(o); R.set(im.id, o); bvhLater(o); } else o.material.color.setHex(col);
     let ax = Ra.get(im.id); if (!ax || ax.userData.ver !== c.ver) { if (ax) { viewer.remove(ax); ax.geometry.dispose(); } ax = meshObj(D.tubeMesh([c.M.P, c.M.at(-14)], 0.35, { sides: 12 }), new THREE.Color(IC.axis).getHex()); ax.userData = { ver: c.ver, noFit: true }; viewer.add(ax); Ra.set(im.id, ax); }
     const sl = c.M.level === 'bone' ? impSleeve(im) : null, sk = sl && sl.mesh ? sl.key : ''; let so = Rs.get(im.id);
     if (so && so.userData.key !== sk) { viewer.remove(so); so.geometry.dispose(); Rs.delete(im.id); so = null; }
