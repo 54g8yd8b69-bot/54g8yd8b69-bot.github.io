@@ -24,6 +24,18 @@ bite. Tray Card and Wax Card get it as `upper-model.stl` / `lower-model.stl`. Mo
 An arch with no finished model goes on as the scan. Changing a model, or switching back to the scans, restarts the tools
 that were working on it (Tray Card and Wax Card ask first). The choice is saved in the case file (`data.scanCard.source`).
 
+**Analysis: retained primary and small teeth; Hypodontia Card.** In the Teeth step a tooth can also be marked *Retained primary*
+(the permanent tooth is absent and a primary tooth stands in its place: its two contact points are clicked, it is named URE
+for UR5, adds nothing to sums or Bolton, and the space it holds is listed with the missing teeth) or *Small / peg* (measured
+as usual, then set against a target). Tooth numbers are Palmer by default (a case saved with FDI keeps FDI). The same page is
+Hypodontia Card's 3D space analysis (`/hypodontia-card/space/`, built by `tools/build_scan_card.py` with
+`window.ANALYSIS = { profile: 'hypodontia', planner: '../' }`): its steps run Teeth and widths → *Space for missing and small
+teeth* (space now at contact level against a target per tooth: the same tooth on the other side, a textbook average —
+Wheeler's — a Bolton share, or typed) → crest, vertical space and implant sum → Bolton, space, arch, measure, report. It takes
+the planner's chart (*Use the planner's chart*) and sends its figures back (*Send to Hypodontia Card*), through the suite's
+store on the device (`hypo:chart`, `hypo:space` in IndexedDB `notile-suite`, ignored after 12 hours). The planner itself is
+`/hypodontia-card/index.html`, a plain page like Trauma Card. Targets are kept in the case (`data.analysis.hypo`).
+
 **Prep check and the tooth's axis.** The prepared surface is everything on the tooth inside the margin and on the biting side
 of it, judged along the tooth's own axis: an upper incisor leans forward, so from straight above its incisal part lies
 outside its own margin. The axis is the direction (within 40° of the occlusal axis) along which the margin takes in the most

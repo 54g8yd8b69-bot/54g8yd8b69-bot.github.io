@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'none'; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta name="description" content="Hypodontia MDT planner: chart, severity, space figures from a 3D scan analysis, options by site and a sequenced plan with a clinical note. Runs on your own device.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0B2E4A">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Hypodontia Card">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Hypodontia Card</title>
+<meta name="claude:search" content="A hypodontia multidisciplinary planner for dentists: chart absent, retained primary and small teeth in Palmer notation, see the count, grading and IOTN wording, record options and an agreed plan for each tooth, and copy a clinical note. A second page measures the spaces on intraoral STL scans in 3D. Teal and navy clinical card layout with a tooth chart and a note panel.">
+<style>
+:root{
+  --navy:#0B2E4A; --teal:#1C7293; --teal2:#3FA9A0;
+  --bg:#F3F7F9; --surface:#FFFFFF; --fg:#10273A; --muted:#566C7D; --line:#D5E0E7;
+  --chip:#FFFFFF; --sel:#1C7293; --sel-fg:#FFFFFF; --sug:#1C7293; --hi:#E8F2F6;
+  --warn-bg:#FFF4E0; --warn-fg:#7A4B00; --warn-line:#F0C77A;
+  --bad-bg:#FDECEC; --bad-fg:#8A1F1F; --bad-line:#F2B8B8;
+  --ok-bg:#E6F5F1; --ok-fg:#1D5F52; --ok-line:#A9DCCF;
+  --tab-on:#1C7293; --tab-on-fg:#FFFFFF; --head:#0B2E4A; --btn:#1C7293; --btn-fg:#FFFFFF;
+  --shadow:0 1px 2px rgba(34,52,61,.04);
+  --display:Cambria,Caladea,"Source Serif 4",Georgia,serif;
+  --body:Calibri,Carlito,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;
+  --mono:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --navy:#E3ECF2; --teal:#4FB3C9; --teal2:#5CC3B7;
+  --bg:#08141D; --surface:#0F2130; --fg:#E3ECF2; --muted:#93A9B9; --line:#24394A;
+  --chip:#0F2130; --sel:#4FB3C9; --sel-fg:#08141D; --sug:#4FB3C9; --hi:#13324A;
+  --warn-bg:#3A2A0C; --warn-fg:#F2CF8A; --warn-line:#6B5020;
+  --bad-bg:#3A1416; --bad-fg:#F5B3B3; --bad-line:#6E2A2E;
+  --ok-bg:#0F3330; --ok-fg:#9EE0D2; --ok-line:#22574F;
+  --tab-on:#4FB3C9; --tab-on-fg:#08141D; --head:#E3ECF2; --btn:#4FB3C9; --btn-fg:#08141D;
+  --shadow:0 1px 3px rgba(0,0,0,.5); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --navy:#E3ECF2; --teal:#4FB3C9; --teal2:#5CC3B7;
+  --bg:#08141D; --surface:#0F2130; --fg:#E3ECF2; --muted:#93A9B9; --line:#24394A;
+  --chip:#0F2130; --sel:#4FB3C9; --sel-fg:#08141D; --sug:#4FB3C9; --hi:#13324A;
+  --warn-bg:#3A2A0C; --warn-fg:#F2CF8A; --warn-line:#6B5020;
+  --bad-bg:#3A1416; --bad-fg:#F5B3B3; --bad-line:#6E2A2E;
+  --ok-bg:#0F3330; --ok-fg:#9EE0D2; --ok-line:#22574F;
+  --tab-on:#4FB3C9; --tab-on-fg:#08141D; --head:#E3ECF2; --btn:#4FB3C9; --btn-fg:#08141D;
+  --shadow:0 1px 3px rgba(0,0,0,.5); color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.45}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-top:calc(20px + env(safe-area-inset-top,0px));padding-bottom:120px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-bottom:16px}
+h1{font-family:var(--display);font-size:1.75rem;margin:0;color:var(--head)}
+h1 span{color:var(--teal2)}
+a.homelink{color:inherit;text-decoration:none}
+a.homelink[href]:hover{opacity:.85}
+.sub{color:var(--muted);font-size:.95rem;margin:0}
+.hbtns{display:flex;gap:6px;flex-wrap:wrap}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:18px}
+.tab{border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-weight:700;padding:8px 14px;border-radius:8px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--tab-on);color:var(--tab-on-fg);border-color:var(--tab-on)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);gap:20px;align-items:start}
+@media (max-width:880px){.grid{grid-template-columns:minmax(0,1fr)}}
+.form{display:flex;flex-direction:column;gap:14px;min-width:0}
+section.card{background:var(--surface);border-radius:10px;box-shadow:var(--shadow);padding:16px 18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+section.card h2{font-family:var(--display);font-size:1.1rem;margin:0;color:var(--head)}
+.cardhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cardhead h2 small{font-family:var(--body);font-weight:400;color:var(--muted);font-size:.85rem;margin-left:6px}
+section.tooth{border-left:4px solid var(--teal2)}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.lbl{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.lbl small{text-transform:none;letter-spacing:0;font-weight:400}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--chip);color:var(--fg);font:inherit;font-size:.95rem;padding:7px 11px;border-radius:6px;cursor:pointer;line-height:1.2;text-align:left}
+.chip:hover{border-color:var(--teal2)}
+.chip.sg{border-color:var(--sug);box-shadow:inset 0 0 0 1px var(--sug)}
+.chip.sg::after{content:" ★";color:var(--sug)}
+.chip[aria-pressed="true"]{background:var(--sel);color:var(--sel-fg);border-color:var(--sel)}
+.chip.sg[aria-pressed="true"]::after{color:inherit}
+.chip.multi[aria-pressed="true"]::before{content:"✓ ";font-weight:700}
+input[type=text],input[type=number],input[type=date],textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;min-width:0}
+input.short{max-width:200px}
+textarea{min-height:64px;resize:vertical}
+:focus-visible{outline:2px solid var(--teal2);outline-offset:2px}
+.btn{font:inherit;font-weight:700;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
+.btn.primary{background:var(--btn);color:var(--btn-fg)}
+.btn.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.btn.small{padding:5px 10px;font-size:.85rem}
+.btn.link{background:none;border:0;color:var(--teal);padding:4px 6px;font-weight:700}
+/* tooth chart */
+.tq{display:grid;grid-template-columns:1fr 1fr}
+.qd{padding:8px;min-width:0}
+.qd.q0,.qd.q2{border-right:2px solid var(--line)}
+.qd.q0,.qd.q1{border-bottom:2px solid var(--line)}
+.qh{font-size:.72rem;font-weight:700;letter-spacing:.06em;color:var(--muted);margin:0 0 6px}
+.q0 .qh,.q2 .qh{text-align:right}
+.trow{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.trow.p5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.tb{font:inherit;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;min-height:44px;padding:2px 0;cursor:pointer}
+.tb[aria-pressed="true"]{background:var(--sel);color:var(--sel-fg);border-color:var(--sel)}
+.tb.inj{box-shadow:inset 0 -3px 0 var(--teal2)}
+@media (max-width:560px){.tq{grid-template-columns:1fr}.qd.q0,.qd.q2{border-right:0}.qd{border-bottom:2px solid var(--line)}.q0 .qh,.q2 .qh{text-align:left}}
+.hint{font-size:.88rem;color:var(--muted);margin:0}
+/* info boxes */
+.box{border:1px solid var(--line);background:var(--hi);border-radius:8px;padding:10px 12px;font-size:.9rem}
+.box ul{margin:4px 0 0;padding-left:18px}
+.box li{margin:2px 0}
+.box b{color:var(--head)}
+.box.warn{background:var(--warn-bg);color:var(--warn-fg);border-color:var(--warn-line)}
+.box.warn b{color:inherit}
+.box.bad{background:var(--bad-bg);color:var(--bad-fg);border-color:var(--bad-line)}
+.box.bad b{color:inherit}
+.box.ok{background:var(--ok-bg);color:var(--ok-fg);border-color:var(--ok-line)}
+.box.ok b{color:inherit}
+.splintline{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pill{display:inline-block;font-size:.78rem;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--hi);color:var(--teal);border:1px solid var(--line)}
+/* timeline */
+.tl{list-style:none;margin:0;padding:0;position:relative}
+.tl::before{content:"";position:absolute;left:9px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.tl li{position:relative;padding:6px 0 10px 30px}
+.tl li::before{content:"";position:absolute;left:3px;top:11px;width:10px;height:10px;border-radius:50%;background:var(--surface);border:2px solid var(--teal2)}
+.tl li.sr::before{background:var(--teal2)}
+.tl li.ms::before{border-radius:2px;border-color:var(--teal);background:var(--hi)}
+.tl li.past{opacity:.55}
+.tl li.next .tld{color:var(--teal)}
+.tl li.next::after{content:"Next";position:absolute;right:0;top:6px;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--teal)}
+.tl li.cur{background:var(--hi);border-radius:8px}
+.tl li.cur::after{content:"Today's visit";position:absolute;right:8px;top:6px;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--teal)}
+.tld{font-weight:700}
+.tld small{font-weight:400;color:var(--muted)}
+.tlt{font-size:.9rem;color:var(--muted)}
+.mvbtn{font-size:.8rem;padding:2px 4px;vertical-align:baseline}
+.mvnote{display:block;font-size:.8rem;color:var(--teal);font-weight:700}
+.mvrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0}
+.tl li.cur::after,.tl li.next::after{pointer-events:none}
+.tl li.cur .tld{padding-right:104px}.tl li.next .tld{padding-right:44px}
+.tlt b{color:var(--fg);font-weight:700}
+/* note */
+.note{border:1px solid var(--line);position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);background:var(--surface);border-radius:10px;box-shadow:var(--shadow);display:flex;flex-direction:column;height:calc(100vh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+.note-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.note-head strong{font-family:var(--display);font-size:1.05rem}
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+#out{display:block;margin:10px 12px;padding:12px;font-family:var(--mono);font-size:.82rem;line-height:1.55;white-space:pre-wrap;overflow:auto;flex:1;min-height:160px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;resize:none;width:auto}
+.edbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 10px;padding:8px 14px;background:var(--hi);font-size:.85rem;border-bottom:1px solid var(--line)}
+.foot{font-size:.68rem;line-height:1.35;color:var(--muted);padding:6px 14px 8px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.mbar{display:none}
+@media (max-width:880px){
+  .note{position:static;height:auto}
+  #out{min-height:360px;flex:none}
+  .mbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;gap:8px;justify-content:space-between;align-items:center;background:#0B2E4A;color:#fff;
+    padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .mbar span{font-size:.9rem;opacity:.85}
+  .mbar .btn.primary{background:#3FA9A0;color:#08141D}
+}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(80px + env(safe-area-inset-bottom,0px));background:var(--sel);color:var(--sel-fg);font-weight:700;padding:8px 16px;border-radius:999px;z-index:9;max-width:calc(100vw - 32px);text-align:center}
+[hidden]{display:none!important}
+.empty{color:var(--muted);font-size:.95rem}
+/* patient advice sheet: preview dialog + print */
+dialog#advDlg{border:0;border-radius:12px;padding:0;width:min(760px,calc(100vw - 16px));max-height:calc(100vh - 24px);overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3);background:var(--surface);color:var(--fg)}
+dialog#advDlg::backdrop{background:rgba(8,20,30,.55)}
+.dlghead{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface)}
+.dlghead strong{font-family:var(--display);font-size:1.1rem}
+.sheet{background:#fff;color:#000;margin:16px;padding:24px;border-radius:6px;font-family:Calibri,Carlito,Arial,sans-serif;line-height:1.45;border:1px solid #D5E0E7}
+.sheet h1{font-family:Cambria,Georgia,serif;color:#0B2E4A;font-size:1.6rem;margin:0 0 6px}
+.sheet h2{font-family:Cambria,Georgia,serif;color:#1C7293;font-size:1.1rem;margin:18px 0 4px}
+.sheet .pline{border-bottom:1px solid #999;display:inline-block;min-width:200px}
+.sheet table{border-collapse:collapse;width:100%}
+.sheet td{border-bottom:1px solid #ccc;padding:5px 6px;vertical-align:top}
+.sheet .pfoot{margin-top:18px;font-size:.8rem;color:#555}
+#print{display:none}
+@media print{
+  body{background:#fff;color:#000}
+  .wrap,.mbar,.toast,dialog{display:none!important}
+  #print{display:block;font-family:Calibri,Carlito,Arial,sans-serif;color:#000;font-size:12pt;line-height:1.45;padding:0}
+  #print h1{font-family:Cambria,Georgia,serif;color:#0B2E4A;font-size:20pt;margin:0 0 4pt}
+  #print h2{font-family:Cambria,Georgia,serif;color:#1C7293;font-size:13pt;margin:14pt 0 4pt}
+  #print .pline{border-bottom:1px solid #999;display:inline-block;min-width:240px}
+  #print table{border-collapse:collapse;width:100%}
+  #print td{border-bottom:1px solid #ccc;padding:4pt 6pt;vertical-align:top}
+  #print .pfoot{margin-top:18pt;font-size:9pt;color:#555}
+  @page{size:A4;margin:18mm}
+}
+/* Hypodontia Card extras */
+a.tab{text-decoration:none;display:inline-flex;align-items:center}
+.tb{position:relative}
+.tb .bd{position:absolute;right:2px;top:1px;font-size:.66rem;font-weight:700;line-height:1;padding:1px 3px;border-radius:4px}
+.tb.st-absent{background:var(--bg);color:var(--muted);border-style:dashed;text-decoration:line-through}
+.tb.st-absent .bd{color:var(--bad-fg)}
+.tb.st-primary{background:var(--warn-bg);color:var(--warn-fg);border-color:var(--warn-line)}
+.tb.st-small{box-shadow:inset 0 -4px 0 #a855f7}
+.tb.st-small .bd{color:#7e22ce}
+.tb.st-unerupted{background:var(--hi);border-style:dotted;border-width:2px}
+.tb.st-lost{background:var(--bad-bg);color:var(--bad-fg);border-color:var(--bad-line)}
+.tb.infra::after{content:"▼";position:absolute;left:3px;bottom:1px;font-size:.6rem;color:var(--warn-fg)}
+.tb.m8{opacity:.75}
+.tools .chip[aria-pressed="true"]{box-shadow:0 0 0 2px var(--teal2)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.82rem;color:var(--muted)}
+.legend span b{color:var(--fg)}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.stat div{background:var(--hi);border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-family:var(--display);font-size:1.25rem;color:var(--head)}
+.stat small{color:var(--muted);font-size:.8rem}
+table.sp{border-collapse:collapse;width:100%;font-size:.9rem}
+table.sp th{text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:1px solid var(--line);padding:4px 6px}
+table.sp td{border-bottom:1px solid var(--line);padding:5px 6px;vertical-align:top}
+table.sp td.n,table.sp th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.sp td small{display:block;color:var(--muted);font-size:.78rem}
+.neg{color:var(--bad-fg);font-weight:700}.pos{color:var(--ok-fg);font-weight:700}
+.nums{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.nums label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--muted);font-weight:700}
+.nums input{max-width:110px}
+.site h2 .pill{margin-left:6px;vertical-align:2px}
+.phase{border-left:3px solid var(--teal2);padding:2px 0 2px 12px;margin:0}
+.phase+.phase{margin-top:10px}
+.phase b{color:var(--head)}
+.phase ul{margin:4px 0 0;padding-left:18px}
+.src{font-size:.8rem;color:var(--muted)}
+.src a{color:var(--teal)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><a class="homelink" href="/" title="Back to all apps">Hypodontia <span>Card</span></a></h1>
+      <p class="sub">Hypodontia MDT planner: chart, space, options by site and a sequenced plan</p>
+    </div>
+    <div class="hbtns">
+      <button class="btn ghost small" data-act="example" title="Fill the planner with a made-up example">Load example</button>
+      <button class="btn ghost small" data-act="theme" id="themeBtn" aria-label="Switch colour theme" title="Switch colour theme">Theme: auto</button>
+      <button class="btn ghost small" data-act="reset" title="Clear everything, including figures handed over from the 3D space analysis">New patient</button>
+    </div>
+  </header>
+  <div class="tabs" role="tablist" aria-label="Pages">
+    <button class="tab" role="tab" aria-selected="true" title="The MDT planner (this page)">MDT planner</button>
+    <a class="tab" role="tab" aria-selected="false" id="spaceLink" href="space/" title="Measure the spaces on intraoral scans (STL) in 3D. The chart here goes with you; send the figures back from there.">3D space analysis</a>
+    <a class="tab" role="tab" aria-selected="false" id="orthoLink" href="ortho/" title="Plan the orthodontics: open, close or keep each space, and compare two plans">Orthodontic plan</a>
+  </div>
+  <div class="grid">
+    <main class="form" id="form"></main>
+    <aside class="note" aria-label="Clinical note">
+      <div class="note-head">
+        <strong>Clinical note</strong>
+        <div class="btns">
+          <button class="btn primary" data-act="copy" title="Copy the note, ready to paste into the clinical record">Copy note</button>
+          <button class="btn ghost" data-act="letter" title="Opens Letter Card with this note ready to import">Send to Letter Card</button>
+        </div>
+      </div>
+      <div class="edbar" id="edbar" hidden><span>Edited by hand. Form changes won't overwrite it.</span><button class="btn ghost small" data-act="regen" title="Throw away the hand edits and build the note from the form again">Rebuild from form</button></div>
+      <textarea id="out" spellcheck="false" aria-label="Generated clinical note"></textarea>
+      <div class="foot">
+        <span>Planning aid for the MDT: it records choices and does the arithmetic; it recommends nothing. Clinical judgement applies.</span>
+        <span>No patient identifiers are asked for. The form is kept only in this browser tab, so you can go to the 3D page and back; it is cleared when the tab closes or you press New patient.</span>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="mbar"><span id="mstat">Hypodontia note</span><button class="btn primary" data-act="copy" title="Copy the note">Copy note</button></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(()=>{
+'use strict';
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uniq=a=>[...new Set(a)];
+const listJoin=a=>a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const lc1=s=>s&&/^[A-Z][a-z]/.test(s)?s.charAt(0).toLowerCase()+s.slice(1):s;
+const f1=v=>Number.isFinite(v)?v.toFixed(1):'–';
+const sgn=v=>Number.isFinite(v)?(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1):'–';
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const today=()=>{const d=new Date();return `${d.getDate()} ${MON[d.getMonth()]} ${d.getFullYear()}`};
+const hm=ts=>{const d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const onSite=(()=>{try{const h=location.hostname;return !!window.__SUITE_APP||/(^|\.)notile\.co\.uk$/.test(h)||h==='localhost'||h==='127.0.0.1'}catch(e){return false}})();
+if(!onSite)document.querySelectorAll('a.homelink').forEach(a=>{a.removeAttribute('href');a.removeAttribute('title')});
+const CFG=window.HYPO_CARD||{};
+const SPACE_URL=CFG.space||'space/',ORTHO_URL=CFG.ortho||'ortho/';
+$('#spaceLink').setAttribute('href',SPACE_URL);$('#orthoLink').setAttribute('href',ORTHO_URL);
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}}
+function tabGet(k){try{const v=sessionStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}}
+function tabPut(k,v){try{if(v==null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+/* the suite's store on the device (the same IndexedDB the 3D pages use): hand-overs to and from the 3D space analysis */
+function idb(){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('notile-suite',1)}catch(e){rej(e);return}r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function kvGet(k){try{const db=await idb();const v=await new Promise((res,rej)=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});db.close();return v===undefined?null:v}catch(e){return null}}
+async function kvPut(k,v){try{const db=await idb();await new Promise((res,rej)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)});db.close();return true}catch(e){return false}}
+async function kvDel(k){try{const db=await idb();await new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=res;t.onerror=res});db.close()}catch(e){}}
+const HAND={chart:'hypo:chart',space:'hypo:space',life:12*3600e3};
+
+/* ---------- teeth ---------- */
+const QS=['UR','UL','LR','LL'];
+const ORDER={UR:[8,7,6,5,4,3,2,1],UL:[1,2,3,4,5,6,7,8],LR:[8,7,6,5,4,3,2,1],LL:[1,2,3,4,5,6,7,8]};
+const CHART_ORDER=[...ORDER.UR.map(n=>'UR'+n),...ORDER.UL.map(n=>'UL'+n),...ORDER.LR.map(n=>'LR'+n),...ORDER.LL.map(n=>'LL'+n)];
+const PRIM={1:'A',2:'B',3:'C',4:'D',5:'E'};
+const num=c=>+c.slice(2), quad=c=>c.slice(0,2), arch=c=>c[0]==='U'?'upper':'lower';
+const prim=c=>quad(c)+PRIM[num(c)];
+const TNAME={1:'central incisor',2:'lateral incisor',3:'canine',4:'first premolar',5:'second premolar',6:'first molar',7:'second molar',8:'third molar'};
+const ST={
+  absent:{lab:'Absent',long:'Absent (developmentally)',badge:'✕',tip:'Developmentally absent'},
+  primary:{lab:'Retained primary',long:'Absent, primary tooth retained',badge:'',tip:'Permanent tooth absent; the primary tooth is still there'},
+  small:{lab:'Small / peg',long:'Small (microdont / peg)',badge:'s',tip:'Present but small: microdont or peg-shaped'},
+  unerupted:{lab:'Unerupted / impacted',long:'Unerupted / impacted',badge:'U',tip:'Present but not erupted'},
+  lost:{lab:'Extracted / lost',long:'Extracted or lost (not hypodontia)',badge:'X',tip:'Was there and has been lost: not counted as hypodontia'},
+};
+const TOOLS=[['absent','Absent'],['primary','Retained primary'],['small','Small / peg'],['unerupted','Unerupted / impacted'],['lost','Extracted / lost'],['infra','Infraoccluded (primary)'],['clear','Clear']];
+const label=c=>{const t=S.t[c];return t&&t.s==='primary'?`${c} (${prim(c)} retained)`:c};
+const uc1=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+/* the agreed plan for a site: one or more steps, in the order they were picked (older saves held one string) */
+const plansOf=c=>{const o=S.site[c]||{};return Array.isArray(o.plan)?o.plan:o.plan?[o.plan]:[]};
+
+/* options by site */
+const OPTS={
+  absent:c=>[
+    'Accept the space (no replacement)','Orthodontic space closure',...(num(c)===2&&c[0]==='U'?['Space closure with canine recontoured as lateral']:[]),
+    'Orthodontic space opening / redistribution','Resin-bonded bridge','Implant-retained crown','Conventional bridge','Removable partial denture','Autotransplantation'],
+  lost:c=>OPTS.absent(c),
+  primary:c=>['Maintain the primary tooth and monitor','Build up / restore the primary tooth','Extract and close the space orthodontically','Extract and replace','Decoronation (if ankylosed, to keep the ridge)'],
+  small:c=>['Leave as it is','Composite build-up','Veneer or crown','Orthodontic space redistribution before build-up','Extract and replace'],
+  unerupted:c=>['Monitor','Orthodontic alignment (exposure)','Removal','Autotransplantation'],
+};
+const INTERIM=['None needed','Retainer with a pontic','Removable partial denture','Resin-bonded bridge (interim)','Keep the primary tooth for now'];
+const ORTHO=/Orthodontic|canine recontoured/;
+const DEFIN=/Resin-bonded bridge$|Implant-retained crown|Conventional bridge|Removable partial denture|Composite build-up|Veneer or crown|Build up \/ restore|Autotransplantation/;
+const IMPL=/Implant-retained crown/;
+const REPLACE=/Resin-bonded bridge|Implant-retained crown|Conventional bridge|Removable partial denture|Extract and replace/;
+
+/* ---------- state (kept only in this tab) ---------- */
+const KEY='hypo:planner';
+const fresh=()=>({v:1,age:'',growth:'',bg:[],fam:'',concerns:[],t:{},xr:'',assoc:[],records:[],space:null,man:{},site:{},team:[],review:'',disc:[]});
+let S=Object.assign(fresh(),tabGet(KEY)||{});
+let tool='absent', edited=false;
+const save=()=>{tabPut(KEY,S);pushChart()};
+let chartT=0;
+function pushChart(){clearTimeout(chartT);chartT=setTimeout(()=>{const teeth={};for(const c of CHART_ORDER){const t=S.t[c];if(!t||num(c)>7)continue;if(t.s==='absent'||t.s==='lost')teeth[c]='absent';else if(t.s==='primary')teeth[c]='primary';else if(t.s==='small')teeth[c]='small'}kvPut(HAND.chart,{v:1,ts:Date.now(),teeth})},150)}
+
+/* ---------- derived ---------- */
+function derive(){
+  const D={abs:[],abs8:[],prim:[],small:[],uner:[],lost:[],infra:[],perQ:{UR:0,UL:0,LR:0,LL:0}};
+  for(const c of CHART_ORDER){const t=S.t[c];if(!t)continue;
+    if(t.s==='absent'||t.s==='primary'){if(num(c)===8)D.abs8.push(c);else{D.abs.push(c);D.perQ[quad(c)]++}}
+    if(t.s==='primary'){D.prim.push(c);if(t.infra)D.infra.push(c)}
+    if(t.s==='small')D.small.push(c);if(t.s==='unerupted')D.uner.push(c);if(t.s==='lost')D.lost.push(c)}
+  const n=D.abs.length;D.n=n;
+  D.band=n===0?'':n<=2?'mild':n<=5?'moderate':'severe (oligodontia)';
+  D.maxQ=Math.max(...Object.values(D.perQ));
+  D.iotn=n===0?'':D.maxQ>1?'5h':'4h';
+  D.sites=CHART_ORDER.filter(c=>{const t=S.t[c];return t&&num(c)<8&&OPTS[t.s]});
+  return D;
+}
+/* space figures for a tooth: from the 3D page (its site), else typed here */
+function spaceOf(c){
+  const sp=S.space;let site=null;
+  if(sp&&sp.sites)site=sp.sites.find(x=>x.teeth.includes(c));
+  const m=S.man[c]||{};
+  if(site)return{src:'3d',site,now:site.now,target:site.target,diff:site.diff,shared:site.teeth.length>1,crest:site.crest,vert:site.vert,word:site.word};
+  const now=Number.isFinite(m.now)?m.now:null,target=Number.isFinite(m.target)?m.target:null;
+  return{src:now!=null||target!=null?'typed':null,now,target,diff:now!=null&&target!=null?now-target:null};
+}
+const spaceWord=(x,kind)=>{if(x.diff==null)return'';const d=x.diff;if(kind==='small')return d<=-0.3?`${(-d).toFixed(1)} mm under target`:d>=0.3?`${d.toFixed(1)} mm over target`:'at target';return d<=-0.3?`short by ${(-d).toFixed(1)} mm`:d>=0.3?`${d.toFixed(1)} mm spare`:'about right'};
+
+/* ---------- form ---------- */
+function chips(path,opts,o={}){
+  const cur=getP(path),multi=!!o.multi;
+  return `<div class="chips"${o.label?` role="group" aria-label="${esc(o.label)}"`:''}>`+opts.map(op=>{
+    const[v,l,tt]=Array.isArray(op)?op:[op,op];const on=multi?(cur||[]).includes(v):cur===v;
+    return `<button type="button" class="chip${multi?' multi':''}" data-k="${esc(path)}" data-v="${esc(v)}"${multi?' data-m="1"':''} aria-pressed="${on}"${tt?` title="${esc(tt)}"`:''}>${esc(l)}</button>`}).join('')+'</div>';
+}
+const field=(lbl,inner)=>`<div class="field"><span class="lbl">${lbl}</span>${inner}</div>`;
+function getP(p){return p.split('.').reduce((o,k)=>o==null?undefined:o[k],S)}
+function setP(p,v){const ks=p.split('.');let o=S;for(let i=0;i<ks.length-1;i++){if(o[ks[i]]==null||typeof o[ks[i]]!=='object')o[ks[i]]={};o=o[ks[i]]}o[ks[ks.length-1]]=v}
+
+function chartHTML(){
+  const q=(id,cls)=>`<div class="qd ${cls}"><p class="qh">${id}</p><div class="trow">`+ORDER[id].map(n=>{
+    const c=id+n,t=S.t[c],st=t&&t.s,bd=st==='primary'?PRIM[n]:st?ST[st].badge:'';
+    const tt=`${c} ${TNAME[n]}${st?': '+ST[st].long+(st==='primary'?` (${prim(c)})`:'')+(t.infra?', infraoccluded':''):''}`;
+    return `<button type="button" class="tb${st?' st-'+st:''}${t&&t.infra?' infra':''}${n===8?' m8':''}" data-act="tooth" data-c="${c}" aria-pressed="${!!st}" aria-label="${esc(tt)}" title="${esc(tt)}">${n}${bd?`<span class="bd">${bd}</span>`:''}</button>`}).join('')+'</div></div>';
+  return `<div class="tq">${q('UR','q0')}${q('UL','q1')}${q('LR','q2')}${q('LL','q3')}</div>`;
+}
+
+function render(){
+  const D=derive();let h='';
+  /* patient */
+  h+=`<section class="card"><div class="cardhead"><h2>Patient</h2><span class="hint">No identifiers</span></div>
+    <div class="row2">${field('Age <small>(years)</small>',`<input type="number" min="3" max="99" step="1" class="short" data-k="age" value="${esc(S.age)}" aria-label="Age in years" title="Age in years: used for the wording of the plan only">`)}
+    ${field('Growth',chips('growth',[['growing','Still growing'],['slowing','Slowing'],['complete','Complete'],['unknown','Not assessed']]))}</div>
+    ${field('Background',chips('bg',['Non-syndromic','Ectodermal dysplasia','Cleft lip and/or palate','Down syndrome','Other syndrome'],{multi:true}))}
+    ${field('Family history of missing teeth',chips('fam',[['yes','Yes'],['no','No'],['unknown','Not known']]))}
+    ${field('Concerns',chips('concerns',['Appearance','Spacing','Retained primary teeth','Chewing','Speech','Teasing / confidence'],{multi:true}))}</section>`;
+  /* chart */
+  h+=`<section class="card"><div class="cardhead"><h2>Chart</h2><span class="hint">Pick a status, then tap the teeth</span></div>
+    <div class="chips tools" role="group" aria-label="Status to apply">${TOOLS.map(([v,l])=>`<button type="button" class="chip" data-act="tool" data-v="${v}" aria-pressed="${tool===v}" title="${esc(v==='clear'?'Tap a tooth to clear its status':v==='infra'?'Tap a retained primary tooth to mark it infraoccluded (tap again to undo)':ST[v].tip)}">${esc(l)}</button>`).join('')}</div>
+    ${chartHTML()}
+    <div class="legend"><span><b>✕</b> absent</span><span><b>A–E</b> retained primary</span><span><b>s</b> small / peg</span><span><b>U</b> unerupted</span><span><b>X</b> extracted / lost</span><span><b>▼</b> infraoccluded</span></div>
+    ${field('Absence confirmed on a radiograph',chips('xr',[['yes','Yes (OPG or other)'],['no','Not yet']]))}
+    </section>`;
+  /* summary */
+  const prQ=Object.entries(D.perQ).filter(([,v])=>v).map(([q,v])=>`${q} ${v}`).join(', ');
+  h+=`<section class="card"><div class="cardhead"><h2>Summary</h2></div>`;
+  if(!Object.keys(S.t).length)h+='<p class="empty">Chart the teeth to see the count, grading and IOTN wording.</p>';
+  else{
+    h+=`<div class="stat"><div><b>${D.n}</b><small>developmentally absent${D.abs8.length?`, plus ${D.abs8.length} third molar${D.abs8.length>1?'s':''}`:''}</small></div><div><b>${D.band?D.band.replace(' (oligodontia)',''):'—'}</b><small>${D.band.includes('oligodontia')?'oligodontia (6 or more)':'grading'}</small></div><div><b>${D.iotn||'—'}</b><small>IOTN tooth count${D.iotn?' (if orthodontics is needed)':''}</small></div></div>`;
+    const bits=[];
+    if(D.abs.length)bits.push(`<b>Absent:</b> ${D.abs.map(label).join(', ')}${prQ?` <small>(${prQ})</small>`:''}`);
+    if(D.abs8.length)bits.push(`<b>Third molars absent:</b> ${D.abs8.join(', ')} <small>(not counted)</small>`);
+    if(D.small.length)bits.push(`<b>Small / peg:</b> ${D.small.join(', ')}`);
+    if(D.uner.length)bits.push(`<b>Unerupted / impacted:</b> ${D.uner.join(', ')}`);
+    if(D.lost.length)bits.push(`<b>Extracted / lost:</b> ${D.lost.join(', ')} <small>(not counted as hypodontia)</small>`);
+    if(D.infra.length)bits.push(`<b>Infraoccluded:</b> ${D.infra.map(prim).join(', ')}`);
+    h+=`<div class="box">${bits.map(b=>`<div>${b}</div>`).join('')}</div>`;
+    if(D.iotn)h+=`<div class="box"><b>IOTN dental health component.</b> ${D.iotn==='5h'?'More than one tooth absent in a quadrant: <b>5h</b> (extensive hypodontia with restorative implications) where pre-restorative orthodontics is needed.':'One tooth absent per quadrant at most: <b>4h</b> (less extensive hypodontia) where orthodontics is needed to align before restoration or to close the space and avoid a prosthesis.'} Whether orthodontics is needed is the clinician’s call.</div>`;
+    if(S.xr!=='yes'&&D.n)h+=`<div class="box warn">Absence not yet confirmed on a radiograph: an unerupted tooth can look absent clinically.</div>`;
+    h+=`<p class="src">Grading by count of absent teeth, third molars excluded: mild 1–2, moderate 3–5, severe 6 or more (oligodontia). Definitions differ between sources.</p>`;
+  }
+  const autoAssoc=[...(D.small.length?['Small / peg teeth']:[]),...(D.infra.length?['Infraoccluded primary molars']:[])];
+  h+=field('Associated findings',chips('assoc',['Small / peg teeth','Palatally displaced canine','Infraoccluded primary molars','Delayed eruption','Transposition','Taurodontism','Enamel defects','Reduced alveolar height','Deep overbite'],{multi:true}))+(autoAssoc.filter(a=>!S.assoc.includes(a)).length?`<p class="src">Charted: ${autoAssoc.filter(a=>!S.assoc.includes(a)).join(', ')} — tick to include.</p>`:'');
+  h+='</section>';
+  /* records */
+  h+=`<section class="card"><div class="cardhead"><h2>Records</h2></div>${chips('records',['OPG','Lateral cephalogram','Intraoral scans','Study models','Clinical photographs','3D space analysis','CBCT (for a planned implant site)'],{multi:true})}
+    <p class="src">CBCT is for planning a particular site (for example an implant), not for diagnosing hypodontia (Ministry of Health Malaysia, <i>Management of Hypodontia</i>, 2nd ed., 2023).</p></section>`;
+  /* space */
+  h+=spaceCard(D);
+  /* sites */
+  for(const c of D.sites)h+=siteCard(c);
+  /* plan */
+  h+=planCard(D);
+  const a=document.activeElement,keep=a&&a.dataset&&(a.dataset.man?`[data-man="${a.dataset.man}"]`:a.dataset.k==='age'?'[data-k="age"]':null);
+  $('#form').innerHTML=h;
+  if(keep){const e=$('#form').querySelector(keep);if(e){e.focus();try{const n=e.value.length;e.setSelectionRange&&e.type!=='number'&&e.setSelectionRange(n,n)}catch(_){}}}
+  if(!edited)updateNote(D);
+  $('#mstat').textContent=D.n?`${D.n} absent${D.band?' · '+D.band.replace(' (oligodontia)',''):''}`:'Hypodontia note';
+}
+
+function spaceCard(D){
+  const sp=S.space;let h=`<section class="card"><div class="cardhead"><h2>Space</h2><div class="btns"><a class="btn ghost small" href="${esc(SPACE_URL)}" title="Measure the spaces on the patient’s intraoral scans; the chart goes with you">Open 3D space analysis</a><a class="btn ghost small" href="${esc(ORTHO_URL)}" title="Open, close or keep each space and compare two plans">Orthodontic plan</a>${sp?'<button class="btn ghost small" data-act="dropspace" title="Remove the imported figures">Clear figures</button>':''}</div></div>`;
+  if(!sp)h+=`<p class="empty">No scan figures yet. Measure on STL scans with <b>3D space analysis</b> and press <b>Send to Hypodontia Card</b> there, or type the figures under each tooth below.</p>`;
+  else{
+    h+=`<p class="hint">From the 3D space analysis at ${hm(sp.ts)} (${(sp.arches||[]).join(' and ')} scan${(sp.arches||[]).length>1?'s':''}). Contact-level widths on digital models.</p><table class="sp"><tr><th>Site</th><th class="n">Now</th><th class="n">Target</th><th class="n">±</th><th class="n">Crest</th><th class="n">Vertical</th></tr>`;
+    for(const s of sp.sites){const nm=s.kind==='small'?`${s.teeth[0]} small`:s.teeth.map(c=>s.primary.includes(c)?`${c} (${prim(c)})`:c).join(', ');
+      h+=`<tr><td><b>${esc(nm)}</b>${s.between?`<small>${esc(s.between.join(' – '))}</small>`:''}</td><td class="n">${f1(s.now)}</td><td class="n">${f1(s.target)}</td><td class="n ${s.diff!=null&&s.diff<=-0.3?'neg':s.diff!=null&&s.diff>=0.3?'pos':''}">${sgn(s.diff)}</td><td class="n">${f1(s.crest)}</td><td class="n">${f1(s.vert)}</td></tr>`}
+    h+='</table>';
+    const off=Object.entries(sp.teeth||{}).filter(([c,w])=>{const t=S.t[c];const mine=!t?null:t.s==='absent'||t.s==='lost'?'absent':t.s;return mine!==w});
+    if(off.length)h+=`<div class="box warn">The 3D page and this chart differ: ${off.map(([c,w])=>`${c} is ${w==='primary'?'a retained primary tooth':w} there, ${S.t[c]?ST[S.t[c].s].lab.toLowerCase():'not charted'} here`).join('; ')}.</div>`;
+  }
+  return h+'</section>';
+}
+
+function siteCard(c){
+  const t=S.t[c],st=t.s,opts=OPTS[st](c),x=spaceOf(c),kind=st==='small'?'small':'space',plan=plansOf(c).join('; '),D=[];
+  let h=`<section class="card site tooth" aria-label="${esc(c)}"><div class="cardhead"><h2>${esc(label(c))} <small>${TNAME[num(c)]}</small><span class="pill">${esc(ST[st].lab)}${t.infra?' · infraoccluded':''}</span></h2></div>`;
+  /* the space here */
+  if(st!=='unerupted'){
+    if(x.src==='3d'){h+=`<div class="box">${kind==='small'?`Width <b>${f1(x.now)}</b> mm against target ${f1(x.target)} mm: <b>${esc(x.word)}</b>.`:`Space <b>${f1(x.now)}</b> mm${x.shared?` (shared: ${esc(x.site.teeth.join(', '))})`:''}, target ${f1(x.target)} mm: <b>${esc(x.word)}</b>.`}${x.crest!=null?` Crest ${f1(x.crest)} mm.`:''}${x.vert!=null?` Vertical space ${f1(x.vert)} mm.`:''} <small>(3D space analysis)</small></div>`}
+    else h+=`<div class="nums"><label>${kind==='small'?'Width now':'Space now'} (mm)<input type="number" min="0" max="30" step="0.1" data-man="${c}.now" value="${S.man[c]&&Number.isFinite(S.man[c].now)?S.man[c].now:''}" title="${kind==='small'?'Measured mesio-distal width of the tooth':'Measured space at contact level'}"></label><label>Target width (mm)<input type="number" min="0" max="20" step="0.1" data-man="${c}.target" value="${S.man[c]&&Number.isFinite(S.man[c].target)?S.man[c].target:''}" title="The width the tooth or replacement should have (for example the same tooth on the other side)"></label>${x.diff!=null?`<span class="${x.diff<=-0.3?'neg':x.diff>=0.3?'pos':''}">${esc(spaceWord(x,kind))}</span>`:''}</div>`;
+  }
+  h+=field('Options discussed',chips(`site.${c}.opts`,opts,{multi:true}));
+  h+=field('Agreed plan <small>(pick the steps in order)</small>',chips(`site.${c}.plan`,opts,{multi:true}));
+  h+=field('Interim',chips(`site.${c}.interim`,INTERIM));
+  /* flags: arithmetic and timing only */
+  if(IMPL.test(plan)&&S.growth!=='complete')D.push(['warn','Implants are usually placed once growth has finished; plan an interim replacement until then.']);
+  if(REPLACE.test(plan)&&x.diff!=null&&x.diff<=-0.3&&kind!=='small')D.push(['warn',`The space is ${(-x.diff).toFixed(1)} mm short of the target width: space opening, or a narrower replacement, comes first.`]);
+  if(/space closure|close the space|canine recontoured/i.test(plan)&&x.now!=null&&kind!=='small')D.push(['',`Space to close here: ${x.now.toFixed(1)} mm.`]);
+  if(/build-up|Veneer/i.test(plan)&&kind==='small'&&x.diff!=null&&x.diff<0)D.push(['',`A build-up to target adds ${(-x.diff).toFixed(1)} mm of width; check there is room for it (the space either side).`]);
+  if(t.infra)D.push(['warn',`${prim(c)} infraoccluded: record how far below the neighbours’ marginal ridges it sits at each review.`]);
+  if(st==='primary'&&/Maintain/.test(plan))D.push(['','Primary teeth kept as long as they are useful also hold space and alveolar bone for later.']);
+  h+=D.map(([k,m])=>`<div class="box${k?' '+k:''}">${esc(m)}</div>`).join('');
+  return h+'</section>';
+}
+
+/* the sequence: built only from what was chosen above */
+function phases(D){
+  const P={now:[],ortho:[],interim:[],defin:[],maint:[]},growing=S.growth!=='complete';
+  if(D.prim.length)P.now.push(`Prevention and maintenance of the retained primary teeth (${D.prim.map(prim).join(', ')})`);
+  if(D.n&&S.xr!=='yes')P.now.push('Radiograph to confirm the absent teeth');
+  for(const c of D.sites){const o=S.site[c]||{},pl=plansOf(c);if(!pl.length)continue;
+    for(const plan of pl){
+      if(ORTHO.test(plan)||/close the space orthodontically/.test(plan))P.ortho.push(`${label(c)}: ${lc1(plan)}`);
+      else if(DEFIN.test(plan)||/Extract and replace/.test(plan)){const late=IMPL.test(plan)&&growing;P.defin.push(`${label(c)}: ${lc1(plan)}${late?' — once growth has finished':''}`)}
+      else if(/Maintain the primary|Monitor|Leave as it is|Accept the space/.test(plan))P.maint.push(`${label(c)}: ${lc1(plan)}`);
+      else P.now.push(`${label(c)}: ${lc1(plan)}`)}
+    if(o.interim&&o.interim!=='None needed')P.interim.push(`${label(c)}: ${lc1(o.interim)}`)}
+  if(D.sites.length)P.maint.push('long-term review and maintenance (restorations and retainers need maintenance and in time replacement)');
+  return P;
+}
+function planCard(D){
+  const P=phases(D);let h=`<section class="card"><div class="cardhead"><h2>MDT and sequence</h2></div>`;
+  h+=field('Team',chips('team',['Orthodontics','Restorative dentistry','Paediatric dentistry','Oral surgery / OMFS','General dental practitioner'],{multi:true}));
+  const ph=[['now','Now'],['ortho','Orthodontic phase'],['interim','Interim'],['defin','Definitive'],['maint','Monitor and maintain']].filter(([k])=>P[k].length);
+  h+=ph.length?ph.map(([k,l])=>`<div class="phase"><b>${l}</b><ul>${P[k].map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join(''):'<p class="empty">Agree a plan for each tooth above and the sequence builds here.</p>';
+  h+=field('Discussed with the patient / parent',chips('disc',['All options, including no treatment','Likely duration of each phase','Interim replacements','Maintenance and replacement over a lifetime','Risks and limits of each option','Written information given'],{multi:true}));
+  h+=field('Next',chips('review',[['3m','Review in 3 months'],['6m','Review in 6 months'],['12m','Review in 12 months'],['tx','Start treatment'],['gdp','Discharge to GDP with the plan']]));
+  h+=`<p class="src">Background: Brook PH, Shaw WC. The development of an index of orthodontic treatment priority. <i>Eur J Orthod</i> 1989;11:309–320 (IOTN 4h/5h). The general dental practitioner and hypodontia, <i>Br Dent J</i> 2023 (<a href="https://www.nature.com/articles/s41415-023-6326-3" target="_blank" rel="noopener">s41415-023-6326-3</a>). A service evaluation of the multidisciplinary team approach to hypodontia, <i>Br Dent J</i> 2023 (<a href="https://www.nature.com/articles/s41415-023-6385-5" target="_blank" rel="noopener">s41415-023-6385-5</a>). Severe hypodontia, part 1, <i>Br Dent J</i> 2013 (<a href="https://www.nature.com/articles/sj.bdj.2013.1236" target="_blank" rel="noopener">sj.bdj.2013.1236</a>).</p>`;
+  return h+'</section>';
+}
+
+/* ---------- note ---------- */
+const GROWTH={growing:'still growing',slowing:'growth slowing',complete:'growth complete',unknown:'growth not assessed'};
+const REVIEW={'3m':'Review in 3 months.','6m':'Review in 6 months.','12m':'Review in 12 months.',tx:'Start treatment as above.',gdp:'Discharged to the GDP with the plan.'};
+function noteText(D){
+  const L=[`HYPODONTIA MDT ASSESSMENT — ${today()}`];
+  const pt=[S.age?`Age ${S.age}`:'',S.growth?GROWTH[S.growth]:'',S.bg.length?listJoin(S.bg.map(lc1)):'',S.fam?`family history of missing teeth: ${S.fam==='unknown'?'not known':S.fam}`:''].filter(Boolean);
+  if(pt.length)L.push(pt.join('; ')+'.');
+  if(S.concerns.length)L.push(`Concerns: ${listJoin(S.concerns.map(lc1))}.`);
+  if(D.n||D.abs8.length||D.small.length||D.uner.length||D.lost.length){
+    L.push('');L.push('Chart:');
+    if(D.n)L.push(`- Developmentally absent (third molars excluded): ${D.abs.map(label).join(', ')} — ${D.n} in all, ${D.band} hypodontia.`);
+    if(D.abs8.length)L.push(`- Third molars absent: ${D.abs8.join(', ')}.`);
+    if(D.prim.length)L.push(`- Retained primary teeth: ${D.prim.map(c=>`${prim(c)} (${c} absent${S.t[c].infra?', infraoccluded':''})`).join(', ')}.`);
+    if(D.small.length)L.push(`- Small / peg: ${D.small.join(', ')}.`);
+    if(D.uner.length)L.push(`- Unerupted / impacted: ${D.uner.join(', ')}.`);
+    if(D.lost.length)L.push(`- Extracted / lost (not hypodontia): ${D.lost.join(', ')}.`);
+    if(D.n)L.push(`- Absence ${S.xr==='yes'?'confirmed on a radiograph':'not yet confirmed on a radiograph'}.`);
+    if(D.iotn)L.push(`- IOTN: ${D.iotn} by tooth count, if orthodontic treatment is needed.`);
+  }
+  if(S.assoc.length)L.push(`Associated findings: ${listJoin(S.assoc.map(lc1))}.`);
+  if(S.records.length)L.push(`Records: ${listJoin(S.records.map(r=>r==='OPG'?r:lc1(r)))}.`);
+  if(S.space){L.push('');L.push(`Space (3D space analysis on intraoral scans, contact level):`);for(const s of S.space.sites){const nm=s.kind==='small'?`${s.teeth[0]} small`:s.teeth.map(c=>s.primary.includes(c)?`${c} (${prim(c)} retained)`:c).join(', ');L.push(`- ${nm}${s.between?` (${s.between.join('–')})`:''}: ${s.kind==='small'?'width':'space'} ${f1(s.now)} mm, target ${f1(s.target)} mm — ${s.word}${s.crest!=null?`; crest ${f1(s.crest)} mm`:''}${s.vert!=null?`; vertical ${f1(s.vert)} mm`:''}.`)}}
+  const typed=D.sites.map(c=>[c,spaceOf(c)]).filter(([,x])=>x.src==='typed');
+  if(typed.length){L.push('');L.push('Space (measured):');for(const[c,x]of typed){const k=S.t[c].s==='small'?'small':'space';L.push(`- ${label(c)}: ${k==='small'?'width':'space'} ${f1(x.now)} mm${x.target!=null?`, target ${f1(x.target)} mm${x.diff!=null?' — '+spaceWord(x,k):''}`:''}.`)}}
+  const planned=D.sites.filter(c=>{const o=S.site[c];return o&&((o.opts&&o.opts.length)||plansOf(c).length||o.interim)});
+  if(planned.length){L.push('');L.push('By site:');for(const c of planned){const o=S.site[c],pl=plansOf(c);const b=[];if(o.opts&&o.opts.length)b.push(`Options discussed: ${o.opts.map(lc1).join('; ')}`);if(pl.length)b.push(`Agreed: ${pl.map(lc1).join(', then ')}`);if(o.interim)b.push(`Interim: ${lc1(o.interim)}`);L.push(`- ${label(c)}: ${b.join('. ')}.`)}}
+  const P=phases(D),ph=[['now','Now'],['ortho','Orthodontic phase'],['interim','Interim'],['defin','Definitive'],['maint','Monitor and maintain']].filter(([k])=>P[k].length);
+  if(planned.some(c=>plansOf(c).length)&&ph.length){L.push('');L.push('Sequence:');ph.forEach(([k,l],i)=>L.push(`${i+1}. ${l}: ${P[k].map(lc1).join('; ')}.`))}
+  const O=orthoText();if(O){L.push('');L.push(...O)}
+  if(S.team.length)L.push(`MDT: ${listJoin(S.team.map(t=>/^General/.test(t)?'GDP':lc1(t)))}.`);
+  if(S.disc.length)L.push(`Discussed: ${S.disc.map(lc1).join('; ')}.`);
+  if(S.review)L.push(REVIEW[S.review]);
+  return L.join('\n').replace(/\n{3,}/g,'\n\n');
+}
+/* the plan chosen on the orthodontic plan page (same tab), without its own heading */
+function orthoText(){const o=tabGet('hypo:ortho');if(!o||!o.summary||!o.summary.take)return null;const t=o.summary.take==='both'?o.summary.both:o.summary[o.summary.take];if(!t)return null;const L=t.split('\n');return['Orthodontic space plan (Hypodontia Card):',...L.slice(1).filter((l,i,a)=>!(l===''&&(i===0||a[i-1]==='')))]}
+function updateNote(D){$('#out').value=noteText(D||derive());$('#edbar').hidden=true}
+
+/* ---------- events ---------- */
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast._t);toast._t=setTimeout(()=>t.hidden=true,2600)}
+async function copyText(s){
+  try{await navigator.clipboard.writeText(s);return true}catch(e){
+    const ta=document.createElement('textarea');ta.value=s;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
+    let ok=false;try{ok=document.execCommand('copy')}catch(_){}ta.remove();return ok}}
+const THEMES=['auto','light','dark'];
+function applyTheme(m){if(m==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',m);$('#themeBtn').textContent='Theme: '+m}
+applyTheme(store('notile:theme')||'auto');
+
+function tapTooth(c){
+  const n=num(c),t=S.t[c];
+  if(tool==='clear'){delete S.t[c];delete S.site[c];delete S.man[c];return}
+  if(tool==='infra'){if(!t||t.s!=='primary'){toast('Infraoccluded applies to a retained primary tooth: mark it Retained primary first');return}t.infra=!t.infra;return}
+  if(tool==='primary'&&n>5){toast('Only incisors, canines and premolars have a primary tooth before them');return}
+  if(t&&t.s===tool){delete S.t[c];delete S.site[c];delete S.man[c];return}
+  S.t[c]={s:tool};if(S.site[c]){const ok=OPTS[tool](c);const o=S.site[c];o.opts=(o.opts||[]).filter(x=>ok.includes(x));o.plan=plansOf(c).filter(x=>ok.includes(x))}
+}
+let resetArm=0;
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.k&&b.dataset.v!==undefined){
+    const p=b.dataset.k,v=b.dataset.v;
+    if(b.dataset.m){const a=(getP(p)||[]).slice();const i=a.indexOf(v);if(i>=0)a.splice(i,1);else a.push(v);setP(p,a)}
+    else setP(p,getP(p)===v?'':v);
+    edited=false;save();render();return}
+  const act=b.dataset.act;if(!act)return;
+  if(act==='tool'){tool=b.dataset.v;render();return}
+  if(act==='tooth'){tapTooth(b.dataset.c);edited=false;save();render();return}
+  if(act==='theme'){const cur=store('notile:theme')||'auto';const nx=THEMES[(THEMES.indexOf(cur)+1)%3];store('notile:theme',nx);applyTheme(nx);return}
+  if(act==='reset'){const now=Date.now();if(Object.keys(S.t).length&&now-resetArm>3000){resetArm=now;toast('Tap “New patient” again to clear');return}S=fresh();edited=false;tabPut(KEY,null);tabPut('hypo:ortho',null);render();toast('Cleared');clearTimeout(chartT);await kvDel(HAND.space);await kvDel(HAND.chart);return}
+  if(act==='example'){loadExample();toast('Made-up example loaded');return}
+  if(act==='dropspace'){S.space=null;S.records=S.records.filter(r=>r!=='3D space analysis');await kvDel(HAND.space);edited=false;save();render();toast('Scan figures removed');return}
+  if(act==='copy'){const ok=await copyText($('#out').value);toast(ok?'Note copied':'Copy failed – select the note and copy');return}
+  if(act==='regen'){edited=false;updateNote();return}
+  if(act==='letter'){
+    const text=$('#out').value;
+    store('notile:letterHandoff',JSON.stringify({source:'Hypodontia Card',title:'Hypodontia MDT assessment',text,ts:Date.now()}));
+    await copyText(text);
+    if(onSite){const a=document.createElement('a');a.href='/letter-card/';a.hidden=true;document.body.appendChild(a);a.click();a.remove();return}
+    toast('Copied – paste it into Letter Card');return}
+});
+document.addEventListener('input',e=>{
+  const el=e.target;
+  if(el.id==='out'){edited=true;$('#edbar').hidden=false;return}
+  if(el.dataset.k==='age'){const v=el.value.replace(/[^\d]/g,'').slice(0,2);S.age=v;edited=false;save();updateNote();return}
+  if(el.dataset.man){const[c,k]=el.dataset.man.split('.');const v=parseFloat(el.value);S.man[c]=S.man[c]||{};if(Number.isFinite(v)&&v>=0)S.man[c][k]=Math.round(v*10)/10;else delete S.man[c][k];edited=false;save();updateNote();return}
+});
+document.addEventListener('change',e=>{if(e.target.dataset.man)setTimeout(render,0)});   // after the click that moved focus has landed, so the next box keeps it
+
+/* ---------- figures from the 3D space analysis ---------- */
+async function pullSpace(){
+  const d=await kvGet(HAND.space);
+  if(!d||!d.sites||!d.ts||Date.now()-d.ts>HAND.life||(S.space&&S.space.ts>=d.ts))return;
+  S.space={ts:d.ts,sites:d.sites,teeth:d.teeth||{},arches:d.arches||[]};
+  const added=[];for(const[c,w]of Object.entries(d.teeth||{})){if(S.t[c])continue;S.t[c]={s:w==='absent'?'absent':w==='primary'?'primary':'small'};added.push(c)}
+  if(!S.records.includes('3D space analysis'))S.records.push('3D space analysis');
+  edited=false;save();render();toast(`Space figures imported from the 3D space analysis${added.length?` (charted: ${added.join(', ')})`:''}`);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullSpace()});
+window.addEventListener('pageshow',e=>{if(e.persisted&&!edited)render();pullSpace()});
+
+function loadExample(){
+  S=fresh();
+  Object.assign(S,{age:'14',growth:'growing',bg:['Non-syndromic'],fam:'yes',concerns:['Appearance','Spacing'],xr:'yes',assoc:['Small / peg teeth','Infraoccluded primary molars'],records:['OPG','Intraoral scans','Clinical photographs'],team:['Orthodontics','Restorative dentistry','Paediatric dentistry'],review:'6m',disc:['All options, including no treatment','Interim replacements','Maintenance and replacement over a lifetime']});
+  S.t={UR2:{s:'absent'},UL2:{s:'small'},LR5:{s:'primary',infra:true},LL5:{s:'absent'},UL8:{s:'absent'},LL8:{s:'absent'}};
+  S.man={UR2:{now:4.8,target:6.4},UL2:{now:5.1,target:6.4},LL5:{now:5.6,target:7.0}};
+  S.site={UR2:{opts:['Orthodontic space opening / redistribution','Resin-bonded bridge','Implant-retained crown'],plan:['Orthodontic space opening / redistribution','Resin-bonded bridge'],interim:'Retainer with a pontic'},
+    UL2:{opts:['Composite build-up','Veneer or crown'],plan:['Composite build-up'],interim:''},
+    LR5:{opts:['Maintain the primary tooth and monitor','Extract and replace'],plan:['Maintain the primary tooth and monitor'],interim:''},
+    LL5:{opts:['Orthodontic space closure','Resin-bonded bridge','Implant-retained crown'],plan:['Orthodontic space closure'],interim:''}};
+  edited=false;save();render();
+}
+
+render();pushChart();pullSpace();
+window.HC={get S(){return S},derive,noteText:()=>noteText(derive()),render,pullSpace,kvGet,kvPut};
+})();
+</script>
+</body>
+</html>

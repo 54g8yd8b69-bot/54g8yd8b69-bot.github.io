@@ -11,7 +11,7 @@ const L = require('./lib.cjs');
   const offered = await page.evaluate(() => !document.querySelector('[data-ss=resume]').hidden); ok(offered, 'after a reload “Resume last case” is offered: ' + (await page.evaluate(() => document.querySelector('[data-ss=resume]').textContent)));
   await page.click('[data-ss=resume]'); await page.waitForTimeout(800);
   ok((await page.evaluate(() => JSON.stringify(APP.state.teeth))) === before, 'resumed with the 7 landmarks placed before the reload');
-  await page.evaluate(() => APP.shell.goto('widths')); await page.waitForTimeout(150); ok((await page.evaluate(() => document.querySelector('#wPrompt b').textContent)) === '13 — mesial contact', 'and carries on at ' + (await page.evaluate(() => document.querySelector('#wPrompt b').textContent)));
+  await page.evaluate(() => APP.shell.goto('widths')); await page.waitForTimeout(150); ok((await page.evaluate(() => document.querySelector('#wPrompt b').textContent)) === 'UR3 — mesial contact', 'and carries on at ' + (await page.evaluate(() => document.querySelector('#wPrompt b').textContent)));
   // finish, then remove the lower scan
   await L.clickAllWidths(page, L.truthPoint(truth));
   await page.evaluate(() => APP.shell.goto('load')); await page.click('.slot[data-jaw=lower] [data-act=clear]'); await page.waitForTimeout(200);

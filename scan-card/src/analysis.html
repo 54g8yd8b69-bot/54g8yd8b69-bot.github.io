@@ -25,6 +25,8 @@ button{touch-action:manipulation}
 .chart .t.miss{background:#f1f5f9;color:#94a3b8;border-style:dashed}
 .chart .t.miss b{text-decoration:line-through}
 .chart .t.skip{color:#94a3b8;border-style:dotted}
+.chart .t.prim{background:#fef3c7;border-color:#f59e0b;color:#92400e}
+.chart .t.small{box-shadow:inset 0 -3px 0 #a855f7}
 .chart .t.cur{border-color:var(--teal2);box-shadow:0 0 0 2px rgba(20,184,166,.4)}
 .chart .t.auto{border-style:dashed;border-color:#14b8a6}
 .chart .t:disabled{opacity:.35;cursor:not-allowed}
@@ -69,9 +71,21 @@ table.tbl td .x:hover{color:var(--bad)}
 <script type="module">
 import * as N from './core.js';
 const THREE = N.THREE, V3 = THREE.Vector3, $ = N.$;
-const APPNAME = 'Analysis Card', KEY = 'analysis';
+// The same page runs as Analysis Card (Scan Card's Analysis tab) and as Hypodontia Card's 3D space analysis page
+// (window.ANALYSIS = { profile: 'hypodontia', planner: '<address of the Hypodontia Card planner>' }). One engine, two step lists.
+const PROFILE = (typeof window !== 'undefined' && window.ANALYSIS) || {}, HYPO = PROFILE.profile === 'hypodontia';
+const APPNAME = HYPO ? 'Hypodontia Card' : 'Analysis Card', KEY = 'analysis';
+// Hand-over between the space analysis page and the Hypodontia Card planner (same site): the planner's chart in, this page's
+// space figures out, through the suite's own store on the device (N.stashPut / stashGet: IndexedDB 'notile-suite'). Tooth
+// codes and millimetres only, stamped with the time; a hand-over older than HANDOFF.life is ignored. If the store is missing,
+// the figures are still copied as text.
+const HANDOFF = { chart: 'hypo:chart', space: 'hypo:space', life: 12 * 3600e3 };
 
 // ───────────────────────────── norms ─────────────────────────────
+// Textbook average mesio-distal crown widths of the permanent teeth (mm), used only as a fallback target width for a
+// missing tooth when the same tooth on the other side cannot be measured. Source: Nelson SJ. Wheeler's Dental Anatomy,
+// Physiology and Occlusion (crown measurements table). Averages, not targets: every one can be overridden.
+const NORM = { upper: { 1: 8.5, 2: 6.5, 3: 7.5, 4: 7.0, 5: 6.5, 6: 10.0, 7: 9.0 }, lower: { 1: 5.0, 2: 5.5, 3: 7.0, 4: 7.0, 5: 7.0, 6: 11.0, 7: 10.5 } };
 // Every figure here is shown with its source in the Bolton step's "Sources" tip.
 const BOLTON = {
   anterior: { mean: 77.2, sd: 1.65, lo: 74.5, hi: 80.4, teeth: [3, 2, 1], label: 'Anterior ratio (3–3)' },
@@ -93,8 +107,9 @@ const neg = (v, d = 1) => (Number.isFinite(v) ? (v < 0 ? '−' : '') + Math.abs(
 // ───────────────────────────── state (all of it is saved in the case under data.analysis) ─────────────────────────────
 // Landmarks are stored in the scan's own (scanner) coordinates, so they stay on the scan if it is re-oriented later.
 const fresh = () => ({
-  v: 1, notation: 'fdi', widthMode: 'plane', include7: false,
-  teeth: {},                       // fdi → { st:'p'|'m'|'s' (present / missing / not measured), m:[x,y,z]|null, d:[x,y,z]|null }
+  v: 1, notation: 'palmer', widthMode: 'plane', include7: false,
+  teeth: {},                       // fdi → { st:'p'|'m'|'s'|'e' (present / missing / not measured / retained primary tooth in this tooth's place, successor absent), m:[x,y,z]|null, d:[x,y,z]|null, sm:true (present but small: microdont or peg) }
+  hypo: {},                        // target width of a missing or small tooth: fdi → { src:'contra'|'norm'|'bolton'|'typed', v:mm (typed) }
   substitute: false,               // Bolton: use the opposite side's width for a tooth with none
   gapTol: 0.5,                     // a gap between neighbouring teeth below this is treated as a contact
   line: { upper: null, lower: null },   // arch line: { pts:[[x,y,z]…]|null (null = fitted to the contact points), smooth:bool }
@@ -111,6 +126,11 @@ let C = null;                      // everything derived from state — see reca
 
 function archOrder(jaw, with7 = state.include7) { const [r, l] = QUADS[jaw], a = [], top = with7 ? 7 : 6; for (let n = top; n >= 1; n--) a.push(r * 10 + n); for (let n = 1; n <= top; n++) a.push(l * 10 + n); return a; }
 const tname = (f) => (state.notation === 'palmer' ? PAL[(f / 10) | 0] + (f % 10) : String(f));
+const PRIM = { 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'E' }, PRIM_FDI = { 1: 5, 2: 6, 3: 7, 4: 8 };
+/** the primary tooth standing in a permanent tooth's place (UR5 → URE, 15 → 55) */
+const pname = (f) => (f % 10 > 5 ? tname(f) : state.notation === 'palmer' ? PAL[(f / 10) | 0] + PRIM[f % 10] : String(PRIM_FDI[(f / 10) | 0] * 10 + (f % 10)));
+const absent = (st) => st === 'm' || st === 'e';                    // no permanent tooth there (missing, or a primary tooth in its place)
+const isSmall = (f) => !!(state.teeth[f] && state.teeth[f].sm && stOf(f) === 'p');
 const chartNum = (f) => (state.notation === 'palmer' ? String(f % 10) : String(f));
 const tlist = (a) => a.map(tname).join(', ');
 const tooth = (f) => state.teeth[f] || (state.teeth[f] = { st: 'p', m: null, d: null });
@@ -121,24 +141,42 @@ const KN = { m: 'mesial', d: 'distal' };
 const modeName = () => (state.widthMode === 'plane' ? 'in the occlusal plane' : 'straight 3D');
 
 // ───────────────────────────── shell ─────────────────────────────
+const HYPO_STEP = { id: 'hypo', title: 'Space for missing and small teeth', html: `
+      <p class="lead">Each missing tooth (or retained primary tooth): the space there now against the width it would need. Each small tooth: its width against a target.</p>
+      <div class="row"><label>Arch</label><div class="seg" id="hJaw"><button data-v="upper" type="button" title="The upper arch">Upper</button><button data-v="lower" type="button" title="The lower arch">Lower</button></div></div>
+      <div id="hOut"></div>
+      <div class="btns">${HYPO ? '<button class="btn pri" id="hSend" type="button" title="Take these figures to the Hypodontia Card planner (they are also copied as text)">Send to Hypodontia Card</button>' : ''}<button class="btn" id="hCopy" type="button" title="Copy these figures as plain text, ready to paste into the notes">Copy as text</button></div>
+      <p class="tip"><b>Space now.</b> For a missing tooth: the straight distance between the contact points of the teeth either side, at contact level (as under Restorative space). Two missing teeth side by side share one space. For a retained primary tooth: the space it holds — from the tooth in front of it to the tooth behind it — which is the space there would be if it were lost and nothing moved. A missing tooth with no measured tooth on one side (the end of the arch, or a neighbour not measured) has no space figure.</p>
+      <p class="tip"><b>Target width.</b> By default the same tooth on the other side, measured on this scan (not if that one is small or missing); failing that, a textbook average mesio-distal crown width (Nelson SJ, <i>Wheeler’s Dental Anatomy, Physiology and Occlusion</i>: upper 8.5, 6.5, 7.5, 7.0, 6.5, 10.0, 9.0; lower 5.0, 5.5, 7.0, 7.0, 7.0, 11.0, 10.5 mm, central to second molar). <i>Bolton share</i> appears when both arches are measured and the only teeth a Bolton ratio lacks are the missing ones: what each would need to be for Bolton’s mean ratio, if equal. Or type a width. Averages describe populations, not this patient: choose the target with the plan in mind.</p>
+      <p class="tip"><b>Difference.</b> Space now minus the target. <i>Short by</i> = space to be created (orthodontically, or by narrower replacements); <i>spare</i> = more space than the target (to close, or to share out). For a small tooth, a negative difference is the width a build-up would add. Within 0.3 mm (about clicking error) it is called about right. Arithmetic only: no option is recommended, and a surface scan shows no roots — root proximity and bone need radiographs.</p>` };
+/** the step list: Analysis Card's, or the hypodontia profile's (the hypodontia step after the teeth, restorative space beside it) */
+function arrange(list) {
+  if (!HYPO) return list;
+  const by = Object.fromEntries(list.map((x) => [x.id, x]));
+  by.widths = { ...by.widths, title: 'Teeth and widths' }; by.resto = { ...by.resto, optional: false, title: 'Crest, vertical space and implant sum' }; by.hypo = HYPO_STEP;
+  return ['load', 'orient', 'widths', 'hypo', 'resto', 'bolton', 'space', 'arch', 'measure', 'report'].map((k) => ({ ...by[k], optional: ['arch', 'measure', 'space', 'bolton'].includes(k) || by[k].optional }));
+}
 let scans;
 const shell = N.createShell({
-  name: APPNAME, tagline: 'Model analysis · tooth widths, Bolton, space, arch form', title: document.title,
+  name: APPNAME, tagline: HYPO ? '3D space analysis · missing, retained primary and small teeth' : 'Model analysis · tooth widths, Bolton, space, arch form', title: document.title,
   emptyHtml: '<div><b>No scan loaded</b>Drop an STL, PLY or OBJ scan here, or use “Load scans”.</div>',
   onDropFiles: (f) => scans.loadFiles(f),
-  steps: [
+  steps: arrange([
     { id: 'load', title: 'Load scans', html: '' },
     { id: 'orient', title: 'Check orientation', html: '<p class="tip">Everything measured “in the occlusal plane”, and overjet, overbite and the midline, use the plane and midline set here — so get the biting surfaces level and the midline on the centre line before measuring. Landmarks stay on the scan if you come back and adjust this later, and the figures are worked out again.</p>' },
     { id: 'widths', title: 'Tooth widths', html: `
       <p class="lead">Click the two contact points of each tooth, working round the arch. Two clicks per tooth.</p>
       <div class="row"><label>Arch</label><div class="seg" id="wJaw"><button data-v="upper" type="button" title="Measure the upper teeth">Upper</button><button data-v="lower" type="button" title="Measure the lower teeth">Lower</button></div></div>
-      <div class="btns"><button class="btn pri" id="wFind" type="button" title="Find and number the teeth on the scans and place each one’s two contact points for you. Check them: drag any point that is off, and tap a number on the scan to correct it">Find the teeth</button></div>
+      <div class="btns"><button class="btn pri" id="wFind" type="button" title="Find and number the teeth on the scans and place each one’s two contact points for you. Check them: drag any point that is off, and tap a number on the scan to correct it">Find the teeth</button>${HYPO ? '<button class="btn" id="wChart" type="button" title="Mark the missing, retained primary and small teeth as charted in the Hypodontia Card planner">Use the planner’s chart</button>' : ''}</div>
+      <div id="wChartNote"></div>
       <div class="chart" id="chart"></div>
       <div class="prompt" id="wPrompt"><b></b><span></span></div>
       <div class="btns">
         <button class="btn" id="wUndo" type="button" title="Take back the last click or change (Ctrl+Z)">Undo</button>
         <button class="btn" id="wMiss" type="button" title="This tooth is absent. Its space is kept and listed under Spaces.">Missing</button>
         <button class="btn" id="wSkip" type="button" title="The tooth is there but is left out of the analysis">Not measured</button>
+        <button class="btn" id="wPrim" type="button" title="The permanent tooth is absent and a primary tooth stands in its place (e.g. URE retained for UR5). Click the primary tooth’s two contact points: the space it holds is listed with the missing teeth.">Retained primary</button>
+        <button class="btn" id="wSmall" type="button" title="The tooth is there but small (microdont or peg-shaped). It is measured as usual and its width is compared with a target width.">Small / peg</button>
         <button class="btn" id="wRedo" type="button" title="Clear this tooth’s two points and click them again">Redo tooth</button>
       </div>
       <table class="tbl" id="wSums"></table>
@@ -151,6 +189,7 @@ const shell = N.createShell({
       <p class="tip"><b>What to click.</b> For each tooth click its mesial and its distal contact point — the two points furthest apart along the arch, where it touches (or would touch) its neighbours. The prompt names the next point; the order runs round the arch from the patient’s right, so on the right side the distal point comes first. The view is a true parallel (orthographic) view straight onto the biting surfaces, so what you see is to scale.</p>
       <p class="tip"><b>How the width is worked out.</b> <i>In occlusal plane</i> (default): the distance between the two points measured parallel to the occlusal plane set in step 2, like calipers held level with the biting surfaces. It ignores any height difference between your two clicks, which you cannot control well from this view. A tooth whose mesio-distal axis is tipped out of the plane measures short by the cosine of the tip (about 6% at 20°). <i>Straight 3D</i>: the true point-to-point distance — use it for a markedly tipped tooth, and turn the model to place both points at contact level.</p>
       <p class="tip"><b>Find the teeth.</b> Finds and numbers the teeth on each scan from its shape and places their contact points (dashed in the chart until you move one). Teeth skipped between two found teeth are marked missing. Points you placed yourself, and teeth you marked, are left alone. Check every point; tap a number beside the arch to renumber that tooth (the others follow) or to say it is not a tooth. Widths from points not yet moved are marked * in the summary.</p>
+      <p class="tip"><b>Retained primary and small teeth.</b> <i>Retained primary</i>: the permanent tooth is absent and a primary tooth stands in its place. Click the primary tooth’s two contact points; it is labelled with its own name (URE for UR5) and, like a missing tooth, adds nothing to the sums, but the space it holds is listed and measured — the space there would be for the permanent tooth or a replacement. <i>Small / peg</i>: a microdont or peg-shaped tooth, measured as usual; its width is set against a target under Space for missing and small teeth. Press either button again to undo it.</p>
       <p class="tip"><b>Editing.</b> Drag any point to refine it. Click a tooth in the chart to jump to it. <i>Missing</i> = tooth absent (its space is kept and measured). <i>Not measured</i> = tooth present but left out. Either way the tooth is left out of the sums, and the Bolton step says so. Third molars and separate primary teeth are not charted.</p>` },
     { id: 'bolton', title: 'Bolton analysis', html: `
       <p class="lead">Tooth-size ratios, lower to upper, set against Bolton’s values.</p>
@@ -199,12 +238,12 @@ const shell = N.createShell({
       <p class="tip"><b>Distance</b>: click two points. The list gives the straight 3D distance, and its parts in the occlusal plane and at right angles to it. <b>Angle</b>: click three points; the angle is at the second. <b>Section</b>: click two points; the scans that are showing are cut straight down through them (at right angles to the occlusal plane) and the outline appears in a panel, to scale. Click two places on the outline to measure between them — the clicks snap to the outline, and the list gives the distance with its parts along the cut and vertically. Drag any point on the model to adjust it. Measurements are saved with the case and listed in the report.</p>` },
     { id: 'report', title: 'Report', html: `
       <p class="lead">A summary of everything measured, for the notes or the lab.</p>
-      <div class="btns"><button class="btn pri" id="pCopy" type="button" title="Copy the summary as plain text, ready to paste into clinical notes">Copy as text</button><button class="btn" id="pPng" type="button" title="Save the report sheet as a PNG image">Save image</button><button class="btn" id="pCsv" type="button" title="Save every measurement and landmark as a CSV file for a spreadsheet">Save CSV</button></div>
+      <div class="btns"><button class="btn pri" id="pCopy" type="button" title="Copy the summary as plain text, ready to paste into clinical notes">Copy as text</button><button class="btn" id="pPng" type="button" title="Save the report sheet as a PNG image">Save image</button><button class="btn" id="pCsv" type="button" title="Save every measurement and landmark as a CSV file for a spreadsheet">Save CSV</button>${HYPO ? '<button class="btn" id="pSend" type="button" title="Take the space figures to the Hypodontia Card planner">Send to Hypodontia Card</button>' : ''}</div>
       <div class="btns"><button class="btn" id="pSheet" type="button" title="Show or hide the report sheet over the 3D view">Show the model</button></div>
       <div class="rep" id="pText" tabindex="0"></div>
       <div class="note">Planning and lab-communication aid — not a certified medical device. Every figure depends on the landmarks placed and on the orientation set in step 2. The report holds no patient details; add them where you file it.</div>
       <p class="tip">The text is what “Copy as text” puts on the clipboard; if copying is blocked, select it here and copy by hand. Tooth numbers follow the FDI / Palmer choice in step 3. Figures marked * rest on a landmark placed automatically and not yet moved by you. The case file (“Save case”) keeps every landmark, so the analysis reopens exactly as it is.</p>` },
-  ],
+  ]),
 });
 
 // ───────────────────────────── viewer: orthographic, so the occlusal view is true to scale ─────────────────────────────
@@ -284,7 +323,7 @@ function bolton(w, subst) {
 }
 /** if the only teeth a ratio lacks are missing teeth of one arch: what they would have to total for Bolton's mean ratio (arithmetic only) */
 function boltonRemainder(r) {
-  if (!r.lacking.length || !r.lacking.every((f) => stOf(f) === 'm')) return null; const jaw = jawOf(r.lacking[0]); if (r.lacking.some((f) => jawOf(f) !== jaw)) return null;
+  if (!r.lacking.length || !r.lacking.every((f) => absent(stOf(f)))) return null; const jaw = jawOf(r.lacking[0]); if (r.lacking.some((f) => jawOf(f) !== jaw)) return null;
   const B = BOLTON[r.kind], ideal = jaw === 'upper' ? r.lower * 100 / B.mean : r.upper * B.mean / 100;
   return { jaw, teeth: r.lacking, ideal, have: r[jaw], left: ideal - r[jaw], n: B.teeth.length * 2 - r.lacking.length, opp: r[other(jaw)] };
 }
@@ -295,9 +334,9 @@ function gapsFor(jaw) {
   for (const f of archOrder(jaw)) {
     if (C.w[f] == null) { between.push(f); continue; }
     if (prev != null) {
-      const a = facing(prev, 'next'), b = facing(f, 'prev'), miss = between.filter((x) => stOf(x) === 'm'), unk = between.filter((x) => stOf(x) !== 'm');
+      const a = facing(prev, 'next'), b = facing(f, 'prev'), miss = between.filter((x) => absent(stOf(x))), unk = between.filter((x) => !absent(stOf(x)));
       const u = dvec(midp(C.P[prev].m, C.P[prev].d), midp(C.P[f].m, C.P[f].d)); u.normalize();
-      const g = { jaw, a: prev, b: f, pa: a, pb: b, missing: miss, unknown: unk, straight: dlen(a, b), sep: dvec(a, b).dot(u), key: prev + '-' + f };
+      const g = { jaw, a: prev, b: f, pa: a, pb: b, missing: miss, primary: miss.filter((x) => stOf(x) === 'e'), unknown: unk, straight: dlen(a, b), sep: dvec(a, b).dot(u), key: prev + '-' + f };
       g.kind = unk.length ? 'unknown' : miss.length ? 'span' : g.sep >= state.gapTol ? 'gap' : 'contact';
       g.width = g.kind === 'span' ? g.straight : g.kind === 'gap' ? g.sep : null;
       out.push(g);
@@ -336,7 +375,7 @@ function spaceFor(jaw) {
   const e = lineEnds(jaw); if (!e) return { ok: false };
   const L = state.line[jaw] || {}, auto = !L.pts, smooth = L.smooth !== false, ctrl = auto ? autoLine(jaw, e) : L.pts.map((a) => toWorld(jaw, a));
   const path = smooth ? curvePts(ctrl) : ctrl; let avail = 0; for (let i = 1; i < path.length; i++) avail += dlen(path[i - 1], path[i]);
-  let req = 0; const used = [], missing = [], unknown = []; for (const f of e.teeth) { if (C.w[f] != null) { req += C.w[f]; used.push(f); } else (stOf(f) === 'm' ? missing : unknown).push(f); }
+  let req = 0; const used = [], missing = [], unknown = []; for (const f of e.teeth) { if (C.w[f] != null) { req += C.w[f]; used.push(f); } else (absent(stOf(f)) ? missing : unknown).push(f); }
   const plans = missing.map(plannedOf), planned = missing.length && plans.every((v) => v != null) ? plans.reduce((a, b) => a + b, 0) : null;
   return { ok: true, e, ctrl, path, auto, smooth, avail, req, diff: avail - req, used, missing, unknown, planned, diffPlanned: planned != null ? avail - req - planned : null };
 }
@@ -395,13 +434,13 @@ function measureList() {
   });
 }
 function recalc() {
-  C = { P: {}, w: {}, has: { upper: scans.has('upper'), lower: scans.has('lower') } };
-  for (const f in state.teeth) { const t = state.teeth[f], jaw = jawOf(+f); if (!C.has[jaw]) continue; const m = toWorld(jaw, t.m), d = toWorld(jaw, t.d); C.P[f] = { m, d }; C.w[f] = t.st === 'p' && m && d && (state.include7 || f % 10 < 7) ? dlen(m, d) : null; }
+  C = { P: {}, w: {}, pw: {}, has: { upper: scans.has('upper'), lower: scans.has('lower') } };
+  for (const f in state.teeth) { const t = state.teeth[f], jaw = jawOf(+f); if (!C.has[jaw]) continue; const m = toWorld(jaw, t.m), d = toWorld(jaw, t.d); C.P[f] = { m, d }; C.w[f] = t.st === 'p' && m && d && (state.include7 || f % 10 < 7) ? dlen(m, d) : null; C.pw[f] = t.st === 'e' && m && d ? dlen(m, d) : null; }
   for (const jaw of JAWS) for (const f of archOrder(jaw, true)) { if (!C.P[f]) C.P[f] = { m: null, d: null }; if (!(f in C.w)) C.w[f] = null; }
   C.bolton = bolton(C.w, state.substitute); for (const k in C.bolton) C.bolton[k].rem = C.has.upper && C.has.lower ? boltonRemainder(C.bolton[k]) : null;
   C.sums = {}; C.gaps = {}; C.space = {}; C.arch = {};
   for (const jaw of JAWS) { C.sums[jaw] = { a: sumOf(jaw, 3, C.w), o: sumOf(jaw, 6, C.w) }; C.gaps[jaw] = C.has[jaw] ? gapsFor(jaw) : []; C.space[jaw] = C.has[jaw] ? spaceFor(jaw) : { ok: false }; C.arch[jaw] = C.has[jaw] ? archDims(jaw) : {}; }
-  C.occ = occlusion(); C.resto = restoList(); C.meas = measureList();
+  C.occ = occlusion(); C.resto = restoList(); C.meas = measureList(); C.hypo = hypoSites();
   return C;
 }
 
@@ -453,7 +492,7 @@ const vis = (j) => !!(scans[j] && scans[j].object.visible);
 function drawTeeth(jaw, o = {}) {
   for (const f of archOrder(jaw)) {
     const P = C.P[f]; if (!P) continue; const sel = o.select && f === ui.sel, col = o.color ?? (sel ? COL.sel : COL.tooth);
-    if (P.m && P.d) { layer.line([P.m, P.d], { color: col, width: sel ? 3.5 : o.thin ? 1.5 : 2.5, opacity: o.thin ? 0.7 : 1 }); if (o.labels && C.w[f] != null) layer.label(fmt(C.w[f]), midp(P.m, P.d), { class: 'w' + (sel ? ' sel' : '') }); }
+    if (P.m && P.d) { layer.line([P.m, P.d], { color: col, width: sel ? 3.5 : o.thin ? 1.5 : 2.5, opacity: o.thin ? 0.7 : 1 }); if (o.labels && C.w[f] != null) layer.label(fmt(C.w[f]) + (isSmall(f) ? ' small' : ''), midp(P.m, P.d), { class: 'w' + (sel ? ' sel' : '') }); else if (o.labels && C.pw[f] != null) layer.label(`${pname(f)} ${fmt(C.pw[f])}`, midp(P.m, P.d), { class: 'gap' + (sel ? ' sel' : '') }); }
     if (!o.thin) for (const k of ['m', 'd']) if (P[k]) layer.dot(P[k], col, sel ? 11 : 8);
   }
 }
@@ -513,6 +552,7 @@ function draw() {
   toothNums.clear();
   if (s === 'widths') { if (vis(ui.jaw)) { drawTeeth(ui.jaw, { labels: true, select: true }); const A = autoOf(ui.jaw); if (A) toothNums.show(A.res, (p) => new V3(...p), { pinned: new Set(A.pins.filter((q) => q.fdi).map((q) => q.fdi)) }); } }
   else if (s === 'space') { if (vis(ui.jaw)) { drawTeeth(ui.jaw, { thin: true, color: COL.dim }); drawGaps(ui.jaw); drawLine(ui.jaw); } }
+  else if (s === 'hypo') { if (vis(ui.jaw)) { drawTeeth(ui.jaw, { thin: true, color: COL.dim }); drawHypo(ui.jaw); } }
   else if (s === 'arch') { if (biteView()) drawOcc(); else if (vis(ui.aview)) { drawTeeth(ui.aview, { thin: true, color: COL.dim }); drawArch(ui.aview); } }
   else if (s === 'resto') drawResto();
   else if (s === 'measure') drawMeasures();
@@ -538,13 +578,14 @@ function makeTool(cfg) {
 // ───────────────────────────── undo ─────────────────────────────
 const undo = [];
 function snap() { undo.push(JSON.stringify({ s: state, u: { jaw: ui.jaw, sel: ui.sel, cur: ui.cur } })); if (undo.length > 200) undo.shift(); }
-function undoLast() { const j = undo.pop(); if (!j) { shell.status('Nothing to undo'); return; } const o = JSON.parse(j), jawWas = ui.jaw; loadState(o.s); Object.assign(ui, o.u); if (ui.jaw !== jawWas && (ui.step === 'widths' || ui.step === 'space')) { showOnly(ui.jaw); occlusalView(ui.jaw); } changed(); shell.status('Undone'); }
+function undoLast() { const j = undo.pop(); if (!j) { shell.status('Nothing to undo'); return; } const o = JSON.parse(j), jawWas = ui.jaw; loadState(o.s); Object.assign(ui, o.u); if (ui.jaw !== jawWas && (ui.step === 'widths' || ui.step === 'space' || ui.step === 'hypo')) { showOnly(ui.jaw); occlusalView(ui.jaw); } changed(); shell.status('Undone'); }
 
 // ───────────────────────────── step 3: tooth widths ─────────────────────────────
-function seq(jaw) { const a = []; for (const f of archOrder(jaw)) { if (stOf(f) !== 'p') continue; for (const k of ptOrder(f)) a.push({ f, k }); } return a; }
+const measured = (st) => st === 'p' || st === 'e';
+function seq(jaw) { const a = []; for (const f of archOrder(jaw)) { if (!measured(stOf(f))) continue; for (const k of ptOrder(f)) a.push({ f, k }); } return a; }
 function nextOpen(jaw, after) { const s = seq(jaw); if (!s.length) return null; let i0 = after ? s.findIndex((x) => x.f === after.f && x.k === after.k) : -1; if (after && i0 < 0) { const ord = archOrder(jaw), pos = ord.indexOf(after.f); i0 = s.findIndex((x) => ord.indexOf(x.f) > pos) - 1; if (i0 < -1) i0 = s.length - 1; } for (let n = 1; n <= s.length; n++) { const c = s[(i0 + n + s.length) % s.length]; if (!hasPt(c.f, c.k)) return c; } return null; }
-function firstOpenOf(f) { if (stOf(f) !== 'p') return null; for (const k of ptOrder(f)) if (!hasPt(f, k)) return { f, k }; return null; }
-function setJaw(jaw, view = true) { if (!scans.has(jaw)) { if (scans.has(other(jaw))) jaw = other(jaw); else return; } ui.jaw = jaw; lineSel = -1; if (ui.step === 'widths' || ui.step === 'space') { showOnly(jaw); if (view) occlusalView(jaw); } }
+function firstOpenOf(f) { if (!measured(stOf(f))) return null; for (const k of ptOrder(f)) if (!hasPt(f, k)) return { f, k }; return null; }
+function setJaw(jaw, view = true) { if (!scans.has(jaw)) { if (scans.has(other(jaw))) jaw = other(jaw); else return; } ui.jaw = jaw; lineSel = -1; if (ui.step === 'widths' || ui.step === 'space' || ui.step === 'hypo') { showOnly(jaw); if (view) occlusalView(jaw); } }
 function advance(from) {
   let c = nextOpen(ui.jaw, from);
   if (!c && scans.has(other(ui.jaw))) { const o = nextOpen(other(ui.jaw), null); if (o) { const was = ui.jaw; setJaw(other(was)); c = o; shell.status(`${JN[was]} arch done — now the ${ui.jaw} arch`); } }
@@ -555,7 +596,15 @@ function placePoint(p) {
   snap(); const c = ui.cur; tooth(c.f)[c.k] = toRaw(jawOf(c.f), p); delete tooth(c.f).auto; advance(c); changed();
 }
 function selectTooth(f) { if (jawOf(f) !== ui.jaw) setJaw(jawOf(f)); ui.sel = f; ui.cur = firstOpenOf(f); changed(false); }
-function setStatus(st) { const f = ui.sel; if (f == null) return; snap(); const t = tooth(f); delete t.auto; if (t.st === st) { t.st = 'p'; ui.cur = firstOpenOf(f); } else { t.st = st; t.m = t.d = null; advance({ f, k: ptOrder(f)[1] }); if (!ui.cur) ui.sel = f; } changed(); }
+function setStatus(st) {
+  const f = ui.sel; if (f == null) return; if (st === 'e' && f % 10 > 5) { shell.status('Only incisors, canines and premolars have a primary tooth before them'); return; }
+  snap(); const t = tooth(f); delete t.auto;
+  if (t.st === st) { t.st = 'p'; ui.cur = firstOpenOf(f); }
+  else if (st === 'e' || t.st === 'e') { t.st = st; delete t.sm; if (st !== 'e' && st !== 'p') t.m = t.d = null; ui.cur = firstOpenOf(f); if (!ui.cur) advance({ f, k: ptOrder(f)[1] }); if (!ui.cur) ui.sel = f; }   // the primary tooth's points are its own: kept when it is marked as one
+  else { t.st = st; t.m = t.d = null; delete t.sm; advance({ f, k: ptOrder(f)[1] }); if (!ui.cur) ui.sel = f; }
+  changed();
+}
+function toggleSmall() { const f = ui.sel; if (f == null) return; if (stOf(f) !== 'p') { shell.status('Mark a tooth that is there as small'); return; } snap(); const t = tooth(f); delete t.auto; if (t.sm) delete t.sm; else t.sm = true; changed(); shell.status(t.sm ? `${tname(f)} marked small (microdont or peg) — its width is compared with a target under “Space for missing and small teeth”` : `${tname(f)} no longer marked small`); }
 function redoTooth() { const f = ui.sel; if (f == null) return; snap(); const t = tooth(f); delete t.auto; t.st = 'p'; t.m = t.d = null; ui.cur = firstOpenOf(f); changed(); }
 function clearArch(jaw) { snap(); dropJaw(jaw); ui.cur = nextOpen(jaw, null); ui.sel = ui.cur ? ui.cur.f : null; changed(); }
 const widthTool = makeTool({
@@ -577,9 +626,10 @@ function renderWidths() {
     order.forEach((f, idx) => {
       const t = state.teeth[f] || {}, st = t.st || 'p', w = C.w[f], cls = ['t'];
       if (st === 'm') cls.push('miss'); else if (st === 's') cls.push('skip'); else if (t.m && t.d) cls.push('done'); else if (t.m || t.d) cls.push('half');
-      if (f === ui.sel) cls.push('cur'); if (t.auto) cls.push('auto');
-      const sub = st === 'm' ? '✕' : st === 's' ? '–' : w != null ? w.toFixed(1) : '', tt = `${tname(f)}: ${st === 'm' ? 'missing' : st === 's' ? 'not measured' : w != null ? w.toFixed(2) + ' mm' : t.m || t.d ? 'one point placed' : 'to do'}${t.auto ? ' (found automatically — check it)' : ''}`;
-      h += `<button type="button" class="${cls.join(' ')}" data-f="${f}" title="${tt}"${has ? '' : ' disabled'}><b>${chartNum(f)}</b><i>${sub}</i></button>`;
+      if (st === 'e') cls.push('prim'); if (t.sm && st === 'p') cls.push('small'); if (f === ui.sel) cls.push('cur'); if (t.auto) cls.push('auto');
+      const pw = C.pw[f], sub = st === 'm' ? '✕' : st === 's' ? '–' : st === 'e' ? (pw != null ? pw.toFixed(1) : '') : w != null ? w.toFixed(1) : '';
+      const tt = `${tname(f)}: ${st === 'm' ? 'missing' : st === 's' ? 'not measured' : st === 'e' ? `absent, ${pname(f)} retained${pw != null ? ' (' + pw.toFixed(2) + ' mm)' : t.m || t.d ? ' — one point placed' : ' — click its two contact points'}` : w != null ? w.toFixed(2) + ' mm' : t.m || t.d ? 'one point placed' : 'to do'}${t.sm && st === 'p' ? ' · small (microdont or peg)' : ''}${t.auto ? ' (found automatically — check it)' : ''}`;
+      h += `<button type="button" class="${cls.join(' ')}" data-f="${f}" title="${tt}"${has ? '' : ' disabled'}><b>${st === 'e' ? (state.notation === 'palmer' ? PRIM[f % 10] : pname(f)) : chartNum(f)}</b><i>${sub}</i></button>`;
       if (idx === order.length / 2 - 1) h += '<span class="mid"></span>';
     });
     h += '</div>';
@@ -588,7 +638,8 @@ function renderWidths() {
   const pr = $('wPrompt'), has = scans.has('upper') || scans.has('lower'), on = JAWS.filter((j) => scans.has(j)), total = on.reduce((s, j) => s + seq(j).length, 0), placed = on.reduce((s, j) => s + seq(j).filter((c) => hasPt(c.f, c.k)).length, 0);
   let msg, hint = ''; const sub = total ? `${placed} of ${total} points` : '';
   if (!has) msg = 'Load a scan first';
-  else if (ui.cur) { msg = `${tname(ui.cur.f)} — ${KN[ui.cur.k]} contact`; hint = `<b>Click the ${KN[ui.cur.k]} contact point of ${tname(ui.cur.f)}</b><br>Drag a point to adjust it · scroll or pinch to zoom`; }
+  else if (ui.cur) { const nm = stOf(ui.cur.f) === 'e' ? pname(ui.cur.f) + ' (retained primary)' : tname(ui.cur.f); msg = `${nm} — ${KN[ui.cur.k]} contact`; hint = `<b>Click the ${KN[ui.cur.k]} contact point of ${stOf(ui.cur.f) === 'e' ? pname(ui.cur.f) : tname(ui.cur.f)}</b><br>Drag a point to adjust it · scroll or pinch to zoom`; }
+  else if (ui.sel != null && stOf(ui.sel) === 'e') { msg = `${tname(ui.sel)} absent — ${pname(ui.sel)} retained${C.pw[ui.sel] != null ? ', ' + fmt(C.pw[ui.sel], 2) + ' mm' : ''}`; hint = 'Drag a point to adjust it · press Retained primary again to undo'; }
   else if (ui.sel != null && stOf(ui.sel) !== 'p') { msg = `${tname(ui.sel)} — ${stOf(ui.sel) === 'm' ? 'missing' : 'not measured'}`; hint = 'Press the button again to put the tooth back'; }
   else if (total && placed >= total) { msg = 'All teeth measured'; hint = 'Drag any point to adjust it, or go on to the Bolton analysis'; }
   else if (ui.sel != null && C.w[ui.sel] != null) { msg = `${tname(ui.sel)} — ${fmt(C.w[ui.sel], 2)} mm`; hint = 'Drag a point to adjust it, or press Redo tooth'; }
@@ -596,12 +647,14 @@ function renderWidths() {
   pr.querySelector('b').textContent = msg; pr.querySelector('span').textContent = sub; pr.classList.toggle('done', !!total && placed >= total);
   if (ui.step === 'widths') shell.hint(hint);
   const sel = ui.sel, st = sel != null ? stOf(sel) : 'p';
-  $('wMiss').classList.toggle('on', st === 'm'); $('wSkip').classList.toggle('on', st === 's');
+  $('wMiss').classList.toggle('on', st === 'm'); $('wSkip').classList.toggle('on', st === 's'); $('wPrim').classList.toggle('on', st === 'e'); $('wSmall').classList.toggle('on', sel != null && isSmall(sel));
   $('wMiss').disabled = $('wSkip').disabled = $('wRedo').disabled = sel == null; $('wUndo').disabled = !undo.length;
+  $('wPrim').disabled = sel == null || sel % 10 > 5; $('wSmall').disabled = sel == null || st !== 'p';
   const row = (lab, k) => `<tr><td class="k">${lab}</td>${JAWS.map((j) => { const s = C.sums[j][k]; return `<td class="num">${s.n ? s.sum.toFixed(1) : '–'}${s.n && s.n < s.of ? ` <span class="flag">${s.n}/${s.of}</span>` : ''}</td>`; }).join('')}</tr>`;
   $('wSums').innerHTML = `<tr><th>Sum of widths (mm)</th><th class="num">Upper</th><th class="num">Lower</th></tr>${row('Front six (3–3)', 'a')}${row('Molar to molar (6–6)', 'o')}`;
   for (const [id, v] of [['wNot', state.notation], ['wMode', state.widthMode]]) $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   $('w7').checked = state.include7; $('wLock').checked = ui.lock;
+  renderChartNote();
 }
 
 // ───────────────────────────── step 3: finding the teeth automatically (N.findTeeth) ─────────────────────────────
@@ -654,8 +707,8 @@ function renderBolton() {
     <tr><td class="k">Or shortfall</td>${cell((r) => (has(r) ? `${JN[r.altArch]} ${r.alt.toFixed(1)}` : '–'))}</tr></table>`;
   if (!(C.has.upper && C.has.lower)) h += '<div class="note warn">Bolton’s ratios compare the lower teeth with the upper teeth, so both scans are needed.</div>';
   else for (const k of ['anterior', 'overall']) {
-    const r = B[k], miss = r.lacking.filter((f) => stOf(f) === 'm'), skip = r.lacking.filter((f) => stOf(f) === 's'), rest = r.lacking.filter((f) => stOf(f) === 'p');
-    if (r.lacking.length) h += `<div class="note warn"><b>${BOLTON[k].label} not calculated.</b> ${[miss.length ? 'Missing: ' + tlist(miss) : '', skip.length ? 'Not measured: ' + tlist(skip) : '', rest.length ? 'Still to measure: ' + tlist(rest) : ''].filter(Boolean).join('. ')}.</div>`;
+    const r = B[k], miss = r.lacking.filter((f) => stOf(f) === 'm'), prim = r.lacking.filter((f) => stOf(f) === 'e'), skip = r.lacking.filter((f) => stOf(f) === 's'), rest = r.lacking.filter((f) => stOf(f) === 'p');
+    if (r.lacking.length) h += `<div class="note warn"><b>${BOLTON[k].label} not calculated.</b> ${[miss.length ? 'Missing: ' + tlist(miss) : '', prim.length ? 'Absent, primary tooth retained: ' + tlist(prim) : '', skip.length ? 'Not measured: ' + tlist(skip) : '', rest.length ? 'Still to measure: ' + tlist(rest) : ''].filter(Boolean).join('. ')}.</div>`;
     else if (r.subs.length) h += `<div class="note warn"><b>${BOLTON[k].label} is an estimate.</b> ${r.subs.map((f) => `${tname(f)} taken as ${tname(contra(f))} (${C.w[contra(f)].toFixed(1)} mm)`).join('; ')}.</div>`;
     if (r.rem && (k === 'anterior' || !B.anterior.rem)) h += `<div class="note">${remText(r)}</div>`;
   }
@@ -664,7 +717,7 @@ function renderBolton() {
 
 // ───────────────────────────── step 5: spaces and space analysis ─────────────────────────────
 let lineSel = -1;
-const gapWhat = (g) => (g.kind === 'span' ? `${tlist(g.missing)} missing` : g.kind === 'gap' ? 'space' : g.kind === 'unknown' ? `${tlist(g.unknown)} not measured` : 'contact');
+const gapWhat = (g) => (g.kind === 'span' ? [g.missing.length > g.primary.length ? `${tlist(g.missing.filter((f) => stOf(f) !== 'e'))} missing` : '', g.primary.length ? `${g.primary.map(pname).join(', ')} retained` : ''].filter(Boolean).join('; ') : g.kind === 'gap' ? 'space' : g.kind === 'unknown' ? `${tlist(g.unknown)} not measured` : 'contact');
 function renderSpace() {
   $('sJaw').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.v === ui.jaw); b.disabled = !scans.has(b.dataset.v); });
   const G = C.gaps[ui.jaw], listed = G.filter((g) => g.kind !== 'contact'), contacts = G.length - listed.length, total = G.reduce((s, g) => s + (g.width || 0), 0);
@@ -841,6 +894,171 @@ function renderResto() {
   if (ui.step === 'resto') shell.hint(ui.rarm === 'crest' ? `<b>Click the gum margin of ${half ? 'the tooth on the other side' : 'a tooth beside the space'}</b>` : ui.rarm === 'ridge' ? '<b>Click the ridge where the vertical space should be read</b>' : '<b>Drag a point to adjust it</b><br>Pink = ridge point · blue = crest-level points');
 }
 
+// ───────────────────────────── hypodontia: space for missing and small teeth ─────────────────────────────
+// A "site" is one space (one or more absent teeth between two measured teeth, a retained primary tooth counting as absent),
+// one small tooth, or the absent teeth that have no measured tooth on one side ("open"). Each tooth in it has a target width.
+const HSRC = { contra: 'other side', norm: 'average', bolton: 'Bolton share', typed: 'typed' }, HTOL = 0.3;
+function targetOpts(f) {
+  const o = {}, c = contra(f), jaw = jawOf(f), nv = NORM[jaw][f % 10];
+  if (C.w[c] != null && !isSmall(c)) o.contra = { v: C.w[c], label: `${tname(c)} ${C.w[c].toFixed(1)}` };
+  if (nv) o.norm = { v: nv, label: `average ${nv.toFixed(1)}` };
+  if (absent(stOf(f))) for (const k of ['anterior', 'overall']) { const r = C.bolton[k] && C.bolton[k].rem; if (!o.bolton && r && r.teeth.includes(f) && r.left > 0) o.bolton = { v: r.left / r.teeth.length, label: `Bolton ${(r.left / r.teeth.length).toFixed(1)}` }; }
+  return o;
+}
+function targetOf(f) {
+  const o = targetOpts(f), h = state.hypo[f];
+  if (h && h.src === 'typed') return { f, v: Number.isFinite(h.v) ? h.v : null, src: 'typed', opts: o };
+  if (h && o[h.src]) return { f, v: o[h.src].v, src: h.src, opts: o };
+  const src = o.contra ? 'contra' : o.norm ? 'norm' : null;          // default: the same tooth on the other side, else the average
+  return { f, v: src ? o[src].v : null, src, opts: o, dflt: true, lost: !!(h && h.src !== 'typed') };
+}
+function hypoSites() {
+  const out = [];
+  for (const jaw of JAWS) {
+    if (!C.has[jaw]) continue;
+    const inSpan = new Set();
+    for (const g of C.gaps[jaw]) {
+      if (g.kind !== 'span') continue; g.missing.forEach((f) => inSpan.add(f));
+      const T = g.missing.map(targetOf), target = T.every((t) => t.v != null) ? T.reduce((a, t) => a + t.v, 0) : null;
+      out.push({ kind: 'space', jaw, key: g.key, teeth: g.missing, primary: g.primary, g, now: g.straight, held: g.primary.reduce((a, f) => a + (C.pw[f] || 0), 0), T, target, diff: target != null ? g.straight - target : null });
+    }
+    const loose = archOrder(jaw).filter((f) => absent(stOf(f)) && !inSpan.has(f));
+    if (loose.length) out.push({ kind: 'open', jaw, key: jaw + '-open', teeth: loose, primary: loose.filter((f) => stOf(f) === 'e'), now: null, T: loose.map(targetOf), target: null, diff: null });
+    for (const f of archOrder(jaw)) if (isSmall(f) && C.w[f] != null) { const t = targetOf(f); out.push({ kind: 'small', jaw, key: 's' + f, teeth: [f], primary: [], now: C.w[f], T: [t], target: t.v, diff: t.v != null ? C.w[f] - t.v : null }); }
+  }
+  return out;
+}
+const siteName = (r) => (r.kind === 'small' ? `${tname(r.teeth[0])} small` : r.teeth.map((f) => (stOf(f) === 'e' ? `${tname(f)} (${pname(f)} retained)` : tname(f))).join(', ') + (r.kind === 'open' ? '' : ' space'));
+function siteWord(r) {
+  if (r.diff == null) return r.kind === 'open' ? 'no measured tooth on one side' : 'no target';
+  if (r.kind === 'small') return r.diff <= -HTOL ? `${(-r.diff).toFixed(1)} mm under target` : r.diff >= HTOL ? `${r.diff.toFixed(1)} mm over target` : 'at target';
+  return r.diff <= -HTOL ? `short by ${(-r.diff).toFixed(1)} mm` : r.diff >= HTOL ? `${r.diff.toFixed(1)} mm spare` : 'about right';
+}
+function hypoTotals(jaw) {
+  const S = C.hypo.filter((r) => r.jaw === jaw && r.diff != null), t = { short: 0, spare: 0, build: 0, closeNow: 0, n: 0 };
+  for (const r of S) { if (r.kind === 'small') { if (r.diff < -HTOL) t.build -= r.diff; continue; } t.n++; t.closeNow += r.now; if (r.diff < -HTOL) t.short -= r.diff; else if (r.diff > HTOL) t.spare += r.diff; }
+  return t;
+}
+const tgtText = (t) => (t.v == null ? 'no target' : `${tname(t.f)} ${t.v.toFixed(1)} (${t.src === 'contra' ? 'as ' + tname(contra(t.f)) : HSRC[t.src]})`);
+function hypoLines(jaws = JAWS) {
+  const L = [];
+  for (const jaw of jaws) {
+    const R = C.hypo.filter((r) => r.jaw === jaw); if (!R.length) continue;
+    L.push(`${JN[jaw]} arch:`);
+    for (const r of R) {
+      if (r.kind === 'open') { L.push(`  ${siteName(r)}: no space figure (no measured tooth on one side).`); continue; }
+      if (r.kind === 'small') { L.push(`  ${siteName(r)}: ${r.now.toFixed(1)} mm against target ${r.T[0].v != null ? tgtText(r.T[0]) : '–'} — ${siteWord(r)}.`); continue; }
+      L.push(`  ${siteName(r)} (${tname(r.g.a)}–${tname(r.g.b)}): ${r.now.toFixed(1)} mm at contact level${r.primary.length && r.held ? ` (${r.primary.map(pname).join(', ')} ${r.primary.map((f) => fmt(C.pw[f])).join(', ')} mm)` : ''}; target ${r.T.map(tgtText).join(' + ')}${r.T.length > 1 && r.target != null ? ' = ' + r.target.toFixed(1) : ''} — ${siteWord(r)}.`);
+    }
+    const t = hypoTotals(jaw), bits = [];
+    if (t.n) bits.push(t.short ? `space to create ${t.short.toFixed(1)} mm` : 'no space to create', t.spare ? `spare ${t.spare.toFixed(1)} mm` : '', `space now at these sites ${t.closeNow.toFixed(1)} mm (what closing them would take up)`);
+    if (t.build) bits.push(`build-up of small teeth ${t.build.toFixed(1)} mm in all`);
+    if (bits.filter(Boolean).length) L.push(`  Totals: ${bits.filter(Boolean).join('; ')}.`);
+  }
+  return L;
+}
+function hypoText() {
+  const L = [`HYPODONTIA SPACE ANALYSIS — ${today()} (${APPNAME}, digital models)`];
+  const hl = hypoLines(); if (hl.length) L.push(...hl); else L.push('No missing, retained primary or small teeth marked.');
+  for (const r of C.resto) if (r.crest != null || r.vert != null) L.push(`${r.name}: ${[r.crest != null ? `crest level ${r.crest.toFixed(1)} mm` : '', r.vert != null ? `vertical space ${r.vert.toFixed(1)} mm${vmark(r)}` : '', r.impNeed != null ? `implant sum ${r.impNeed.toFixed(1)} mm — ${r.impSpare >= 0 ? 'spare ' : 'short by '}${Math.abs(r.impSpare).toFixed(1)} mm at ${r.impAt} level` : ''].filter(Boolean).join('; ')}.`);
+  for (const k of ['anterior', 'overall']) { const r = C.bolton[k], b = BOLTON[k]; if (r.ratio != null) L.push(`${b.label}: ${r.ratio.toFixed(1)}% (Bolton mean ${b.mean}%); ${r.arch} excess ${r.excess.toFixed(1)} mm.`); }
+  const o = C.occ; if (o.can && o.mid != null) L.push(Math.abs(o.mid) < 0.05 ? 'Dental midlines coincident.' : `Lower dental midline ${Math.abs(o.mid).toFixed(1)} mm to the patient’s ${o.mid > 0 ? 'left' : 'right'} of the upper.`);
+  L.push('Contact-level widths between user-checked contact points on surface scans: no roots or bone. Targets are arithmetic, not recommendations. Planning aid, not a certified medical device.');
+  return L.join('\n');
+}
+/** what the Hypodontia Card planner takes: per tooth, the space figure of its site and its target */
+function hypoHandoff() {
+  const sites = C.hypo.filter((r) => r.kind !== 'open').map((r) => ({ kind: r.kind, jaw: r.jaw, teeth: r.teeth.map((f) => PAL[(f / 10) | 0] + (f % 10)), primary: r.primary.map((f) => PAL[(f / 10) | 0] + (f % 10)), between: r.g ? [PAL[(r.g.a / 10) | 0] + (r.g.a % 10), PAL[(r.g.b / 10) | 0] + (r.g.b % 10)] : null,
+    now: r.now != null ? +r.now.toFixed(1) : null, target: r.target != null ? +r.target.toFixed(1) : null, diff: r.diff != null ? +r.diff.toFixed(1) : null, word: siteWord(r),
+    crest: (() => { const x = r.g && C.resto.find((q) => q.key === r.g.key); return x && x.crest != null ? +x.crest.toFixed(1) : null; })(),
+    vert: (() => { const x = r.g && C.resto.find((q) => q.key === r.g.key); return x && x.vert != null && !(x.beyond > 5) ? +x.vert.toFixed(1) : null; })() }));
+  const teeth = {}; for (const jaw of JAWS) if (C.has[jaw]) for (const f of archOrder(jaw, true)) { const st = stOf(f), p = PAL[(f / 10) | 0] + (f % 10); if (st === 'm') teeth[p] = 'absent'; else if (st === 'e') teeth[p] = 'primary'; else if (isSmall(f)) teeth[p] = 'small'; }
+  // the whole arch for the orthodontic plan: every position in arch order (patient's right distal → left distal) with its width,
+  // and each pair of neighbouring measured teeth with the space between them (contact level; negative = overlap)
+  const P = (f) => PAL[(f / 10) | 0] + (f % 10), layout = {};
+  for (const jaw of JAWS) {
+    if (!C.has[jaw]) continue;
+    layout[jaw] = { seq: archOrder(jaw).map((f) => ({ c: P(f), st: stOf(f), w: C.w[f] != null ? +C.w[f].toFixed(2) : null, pw: C.pw[f] != null ? +C.pw[f].toFixed(2) : null, sm: isSmall(f) || undefined })),
+      gaps: C.gaps[jaw].map((g) => ({ a: P(g.a), b: P(g.b), kind: g.kind, mm: +(g.kind === 'span' || g.kind === 'unknown' ? g.straight : g.sep).toFixed(2), absent: g.missing.map(P), unknown: g.unknown.map(P) })) };
+  }
+  const o = C.occ, occ = o && o.can ? { mid: o.mid != null ? +o.mid.toFixed(2) : null, overjet: o.overjet != null ? +o.overjet.toFixed(1) : null, overbite: o.overbite != null ? +o.overbite.toFixed(1) : null } : null;
+  return { v: 2, ts: Date.now(), source: '3D space analysis', text: hypoText(), sites, teeth, arches: JAWS.filter((j) => C.has[j]), layout, occ };
+}
+let hsel = null;
+function renderHypo() {
+  if (!$('hOut')) return;
+  $('hJaw').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.v === ui.jaw); b.disabled = !scans.has(b.dataset.v); });
+  const any = scans.has('upper') || scans.has('lower'), R = C.hypo.filter((r) => r.jaw === ui.jaw);
+  let h = '';
+  if (!any) h = '<div class="note">Load a scan first.</div>';
+  else if (!C.hypo.length) h = '<div class="note">No missing, retained primary or small teeth marked yet. In step 3 (Teeth and widths) mark them with <b>Missing</b>, <b>Retained primary</b> or <b>Small / peg</b>, and measure the teeth either side of each space.</div>';
+  else if (!R.length) h = `<div class="note">Nothing marked in the ${ui.jaw} arch.${C.hypo.length ? ` See the ${other(ui.jaw)} arch.` : ''}</div>`;
+  else {
+    h = '<table class="tbl"><tr><th>Site (mm)</th><th class="num">Now</th><th class="num">Target</th><th class="num">±</th></tr>';
+    for (const r of R) {
+      const sub = r.kind === 'small' ? 'microdont / peg' : r.kind === 'open' ? 'no measured tooth on one side' : `${tname(r.g.a)} – ${tname(r.g.b)}${r.primary.length ? ` · ${r.primary.map((f) => `${pname(f)} ${fmt(C.pw[f])}`).join(', ')}` : ''}`;
+      h += `<tr class="pick${r.key === hsel ? ' sel' : ''}" data-hs="${r.key}" title="Show this site"><td><b>${r.kind === 'small' ? tname(r.teeth[0]) : r.teeth.map((f) => (stOf(f) === 'e' ? pname(f) : tname(f))).join(', ')}</b><small>${sub}</small></td><td class="num">${r.now != null ? r.now.toFixed(1) : '–'}</td><td class="num">${r.target != null ? r.target.toFixed(1) : '–'}</td><td class="num">${r.diff != null ? sgn(r.diff) : '–'}</td></tr>`;
+      h += `<tr><td colspan="4" class="k"><small>${siteWord(r)}</small>`;
+      for (const t of r.T) {
+        const opts = Object.entries(t.opts).map(([k, o]) => `<option value="${k}"${t.src === k ? ' selected' : ''}>${o.label}</option>`).join('') + `<option value="typed"${t.src === 'typed' ? ' selected' : ''}>type a width</option>`;
+        h += `<div class="row"><label>Target ${tname(t.f)}</label><select data-ht="${t.f}" title="Where the target width for ${tname(t.f)} comes from">${opts}</select>${t.src === 'typed' ? `<input type="number" class="sm" data-hv="${t.f}" min="1" max="15" step="0.1" value="${Number.isFinite(t.v) ? t.v : ''}" title="Target width of ${tname(t.f)}"><span class="unit">mm</span>` : ''}</div>`;
+      }
+      h += '</td></tr>';
+    }
+    h += '</table>';
+    const t = hypoTotals(ui.jaw);
+    if (t.n || t.build) h += `<table class="tbl">${t.n ? `<tr class="sum"><td>Space to create</td><td class="num">${t.short.toFixed(1)}</td></tr><tr><td class="k">Spare at other sites</td><td class="num">${t.spare.toFixed(1)}</td></tr><tr><td class="k">Space now at these sites<small>what closing them would take up</small></td><td class="num">${t.closeNow.toFixed(1)}</td></tr>` : ''}${t.build ? `<tr><td class="k">Build-up of small teeth<small>to reach their targets, in all</small></td><td class="num">${t.build.toFixed(1)}</td></tr>` : ''}</table>`;
+    if (R.some((r) => r.T.some((x) => x.lost))) h += '<div class="note warn">A target source chosen earlier is no longer available (the tooth it came from changed); the default is used.</div>';
+    if (R.some((r) => r.T.some((x) => x.src === 'norm'))) h += '<p class="fine">“average” = textbook average crown width (see the tip ?).</p>';
+  }
+  const act = document.activeElement, keep = act && $('hOut').contains(act) && act.dataset.hv ? `[data-hv="${act.dataset.hv}"]` : null;
+  $('hOut').innerHTML = h; if (keep) { const e = $('hOut').querySelector(keep); if (e) e.focus(); }
+  if ($('hSend')) $('hSend').disabled = !any; $('hCopy').disabled = !any;
+  if (ui.step === 'hypo') shell.hint(R.length ? '<b>Dashed amber = space now</b><br>Click a row to show it · targets are set in the list' : '');
+}
+function drawHypo(jaw) {
+  for (const r of C.hypo) {
+    if (r.jaw !== jaw) continue; const on = r.key === hsel;
+    if (r.kind === 'space') { layer.line([r.g.pa, r.g.pb], { color: COL.gap, width: on ? 3.5 : 2.5, dashed: true }); layer.label(`${r.now.toFixed(1)}${r.target != null ? ' / ' + r.target.toFixed(1) : ''}`, midp(r.g.pa, r.g.pb), { class: on ? 'sel' : 'gap', dy: -14 }); }
+    else if (r.kind === 'small') { const P = C.P[r.teeth[0]]; if (P.m && P.d) { layer.line([P.m, P.d], { color: COL.sel, width: on ? 3.5 : 2.5 }); layer.label(`${tname(r.teeth[0])} ${r.now.toFixed(1)}${r.target != null ? ' / ' + r.target.toFixed(1) : ''}`, midp(P.m, P.d), { class: 'sel', dy: 14 }); } }
+  }
+  for (const f of archOrder(jaw)) if (stOf(f) === 'e' && C.P[f] && C.P[f].m && C.P[f].d) layer.label(pname(f), midp(C.P[f].m, C.P[f].d), { class: 'tag', dy: 14 });
+}
+function selectSite(key) {
+  hsel = key === hsel ? null : key; const r = C.hypo.find((x) => x.key === hsel);
+  if (r && r.kind !== 'open') { const P = r.kind === 'small' ? C.P[r.teeth[0]] : { m: r.g.pa, d: r.g.pb }; if (P.m && P.d) frame(new THREE.Box3().setFromCenterAndSize(midp(P.m, P.d), new V3(40, 30, 8)), OCC_DIR[r.jaw], { t: 30, b: 50 }); }
+  else occlusalView(ui.jaw);
+  draw(); renderHypo();
+}
+/** the planner's chart: Palmer codes → statuses. A tooth the user has already marked (or measured by hand) is left alone. */
+function applyPlannerChart(ch) {
+  if (!ch || !ch.teeth) return 0; snap(); let n = 0; const P2F = (c) => { const q = { UR: 1, UL: 2, LL: 3, LR: 4 }[c.slice(0, 2)], k = +c.slice(2); return q && k >= 1 && k <= 7 ? q * 10 + k : null; };
+  for (const [code, what] of Object.entries(ch.teeth)) {
+    const f = P2F(code); if (f == null || !scans.has(jawOf(f))) continue; const t = state.teeth[f];
+    const hand = t && !t.auto && (t.st !== 'p' || t.m || t.d || t.sm);
+    if (hand) continue;
+    if (what === 'absent') { state.teeth[f] = { st: 'm', m: null, d: null }; n++; }
+    else if (what === 'primary' && f % 10 <= 5) { state.teeth[f] = { st: 'e', m: t ? t.m : null, d: t ? t.d : null }; n++; }
+    else if (what === 'small') { state.teeth[f] = { st: 'p', m: t ? t.m : null, d: t ? t.d : null, sm: true }; n++; }
+  }
+  ui.cur = nextOpen(ui.jaw, null); ui.sel = ui.cur ? ui.cur.f : null; changed(); return n;
+}
+let plannerChart = null;
+async function loadPlannerChart() { if (!HYPO) return; const c = await N.stashGet(HANDOFF.chart); plannerChart = c && c.teeth && Date.now() - (c.ts || 0) < HANDOFF.life ? c : null; renderChartNote(); }
+function renderChartNote() {
+  const el = $('wChartNote'); if (!el) return; const ch = plannerChart;
+  if ($('wChart')) $('wChart').disabled = !(ch && ch.teeth && Object.keys(ch.teeth).length) || !(scans.has('upper') || scans.has('lower'));
+  el.innerHTML = ch && ch.teeth && Object.keys(ch.teeth).length ? `<p class="fine">Planner chart: ${Object.entries(ch.teeth).map(([c, w]) => `${c} ${w === 'absent' ? 'absent' : w === 'primary' ? 'primary retained' : 'small'}`).join(', ')}. Press “Use the planner’s chart” after “Find the teeth” to mark them.</p>` : '';
+}
+async function sendToPlanner() {
+  const d = hypoHandoff(); await N.stashPut(HANDOFF.space, d);
+  try { await navigator.clipboard.writeText(d.text); } catch (_) {}
+  const home = PROFILE.planner || '../';
+  if (N.EMBED || window.parent !== window) { shell.status('Figures ready for the planner (and copied as text): open Hypodontia Card'); return; }
+  location.href = home;
+}
+async function copyHypo() { let ok = false; try { await navigator.clipboard.writeText(hypoText()); ok = true; } catch (_) {} shell.status(ok ? 'Copied — paste it into the notes' : 'Could not copy here — use the Report step', !ok); }
+
 // ───────────────────────────── step 8: measure ─────────────────────────────
 const MT = { d: 'D', a: 'A', s: 'S' }, MNAME = { d: 'Distance', a: 'Angle', s: 'Section' };
 const measureTool = makeTool({
@@ -925,9 +1143,10 @@ const today = () => { const d = new Date(); return `${d.getDate()} ${MON[d.getMo
 const QN = { 1: 'Upper right', 2: 'Upper left', 3: 'Lower left', 4: 'Lower right' };
 function reportText() {
   const L = [], top = state.include7 ? 7 : 6, B = C.bolton, has = JAWS.filter((j) => C.has[j]);
-  L.push(`MODEL ANALYSIS — ${today()} (Analysis Card)`);
+  L.push(`${HYPO ? 'HYPODONTIA SPACE ANALYSIS' : 'MODEL ANALYSIS'} — ${today()} (${APPNAME})`);
   L.push(`Tooth widths, mm (measured ${modeName()}):`); let autoW = false;
-  for (const q of [1, 2, 4, 3]) { if (!C.has[jawOf(q * 10 + 1)]) continue; const a = []; for (let n = 1; n <= top; n++) { const f = q * 10 + n, st = stOf(f); const au = !!(state.teeth[f] && state.teeth[f].auto); if (au && (st === 'm' || C.w[f] != null)) autoW = true; a.push(`${tname(f)} ${st === 'm' ? 'missing' + (au ? '*' : '') : C.w[f] != null ? C.w[f].toFixed(1) + (au ? '*' : '') : st === 's' ? 'not measured' : '–'}`); } L.push(`  ${QN[q]}: ${a.join(', ')}`); }
+  for (const q of [1, 2, 4, 3]) { if (!C.has[jawOf(q * 10 + 1)]) continue; const a = []; for (let n = 1; n <= top; n++) { const f = q * 10 + n, st = stOf(f); const au = !!(state.teeth[f] && state.teeth[f].auto); if (au && (st === 'm' || C.w[f] != null)) autoW = true; a.push(`${tname(f)} ${st === 'm' ? 'missing' + (au ? '*' : '') : st === 'e' ? `absent, ${pname(f)} retained${C.pw[f] != null ? ' ' + C.pw[f].toFixed(1) : ''}` : C.w[f] != null ? C.w[f].toFixed(1) + (au ? '*' : '') + (isSmall(f) ? ' (small)' : '') : st === 's' ? 'not measured' : '–'}`); } L.push(`  ${QN[q]}: ${a.join(', ')}`); }
+  if (C.hypo.length) { L.push('Space for missing and small teeth (contact level; target from the other side, an average, Bolton or typed):'); L.push(...hypoLines().map((x) => '  ' + x)); }
   for (const k of ['anterior', 'overall']) {
     const r = B[k], b = BOLTON[k];
     if (r.ratio != null) L.push(`${b.label}: ${r.ratio.toFixed(1)}%${r.subs.length ? ' (estimate: ' + r.subs.map((f) => `${tname(f)} taken as ${tname(contra(f))}`).join(', ') + ')' : ''} — lower ${r.lower.toFixed(1)} / upper ${r.upper.toFixed(1)} mm; Bolton mean ${b.mean}% (SD ${b.sd}); ${r.arch} excess ${r.excess.toFixed(1)} mm.`);
@@ -953,7 +1172,8 @@ function reportText() {
 function reportCsv() {
   const rows = [['section', 'item', 'value', 'unit', 'x', 'y', 'z', 'note']], q = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v)), add = (...a) => rows.push(a), n = (v, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '');
   add('info', 'date', today(), '', '', '', '', APPNAME); add('info', 'width definition', modeName(), '', '', '', '', ''); add('info', 'tooth numbering', state.notation === 'palmer' ? 'Palmer' : 'FDI', '', '', '', '', 'coordinates are in the case frame: x to patient’s left, y posterior, z up');
-  for (const jaw of JAWS) { if (!C.has[jaw]) continue; for (const f of archOrder(jaw)) { const st = stOf(f); add('tooth width', tname(f), n(C.w[f]), 'mm', '', '', '', st === 'm' ? 'missing' : st === 's' ? 'not measured' : C.w[f] == null ? 'not measured yet' : ''); } }
+  for (const jaw of JAWS) { if (!C.has[jaw]) continue; for (const f of archOrder(jaw)) { const st = stOf(f); add('tooth width', tname(f), n(st === 'e' ? C.pw[f] : C.w[f]), 'mm', '', '', '', st === 'm' ? 'missing' : st === 'e' ? `absent; width of ${pname(f)} (retained primary)` : st === 's' ? 'not measured' : C.w[f] == null ? 'not measured yet' : isSmall(f) ? 'small (microdont or peg)' : ''); } }
+  for (const r of C.hypo) { if (r.kind === 'open') continue; add('missing and small teeth', `${siteName(r)} now`, n(r.now), 'mm', '', '', '', r.g ? `${tname(r.g.a)}-${tname(r.g.b)}` : ''); add('missing and small teeth', `${siteName(r)} target`, n(r.target), 'mm', '', '', '', r.T.map(tgtText).join(' + ')); add('missing and small teeth', `${siteName(r)} difference`, n(r.diff), 'mm', '', '', '', siteWord(r)); }
   for (const jaw of JAWS) { if (!C.has[jaw]) continue; add('sum', `${jaw} 3-3`, n(C.sums[jaw].a.sum), 'mm', '', '', '', `${C.sums[jaw].a.n} of 6 teeth`); add('sum', `${jaw} 6-6`, n(C.sums[jaw].o.sum), 'mm', '', '', '', `${C.sums[jaw].o.n} of 12 teeth`); }
   for (const k of ['anterior', 'overall']) { const r = C.bolton[k], b = BOLTON[k]; add('bolton', `${k} ratio`, n(r.ratio), '%', '', '', '', r.ratio == null ? 'not calculated: no width for ' + tlist(r.lacking) : r.subs.length ? 'estimate: ' + r.subs.map((f) => `${tname(f)} taken as ${tname(contra(f))}`).join('; ') : ''); add('bolton', `${k} Bolton mean`, b.mean, '%', '', '', '', `SD ${b.sd}; range ${b.lo}-${b.hi} (Bolton 1958)`); if (r.rem) add('bolton', `${k}: total left for ${tlist(r.rem.teeth)} at Bolton mean`, n(r.rem.left), 'mm', '', '', '', `${r.rem.jaw} ideal sum ${n(r.rem.ideal)}; measured ${n(r.rem.have)}; arithmetic only`); if (r.ratio != null) { add('bolton', `${k} difference from mean`, n(r.diff), '%', '', '', '', `${n(r.sd)} SD`); add('bolton', `${k} excess`, n(r.excess), 'mm', '', '', '', `${r.arch} arch`); add('bolton', `${k} shortfall`, n(r.alt), 'mm', '', '', '', `${r.altArch} arch (the same discrepancy seen from the other arch)`); } }
   for (const jaw of JAWS) for (const g of C.gaps[jaw]) add('space', `${tname(g.a)}-${tname(g.b)}`, n(g.width != null ? g.width : g.kind === 'contact' ? g.sep : NaN), 'mm', '', '', '', gapWhat(g));
@@ -992,7 +1212,7 @@ function drawArchImage(g, jaw, X, Y, W, H) {
     const sc = (p) => { const v = p.clone().project(cam); return [X + (v.x * 0.5 + 0.5) * W, Y + (-v.y * 0.5 + 0.5) * H]; }, ac = archCentre(jaw), cc = sc(new V3(ac.x, ac.y, 0));
     const pill = (txt, x, y, bg, fg = '#fff', font = `600 15px ${FONT}`) => { g.font = font; const w = g.measureText(txt).width + 12; g.fillStyle = bg; rrect(g, x - w / 2, y - 11, w, 22, 6); g.fill(); text(txt, x, y + 1, font, fg, 'center'); };
     const out = (x, y, dpx) => { const dx = x - cc[0], dy = y - cc[1], l = Math.hypot(dx, dy) || 1; return [x + dx / l * dpx, y + dy / l * dpx]; };
-    for (const gp of C.gaps[jaw]) { if (gp.width == null) continue; const A = sc(gp.pa), B = sc(gp.pb), m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; g.strokeStyle = '#f59e0b'; g.lineWidth = 3; g.setLineDash(gp.kind === 'span' ? [7, 5] : []); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); g.setLineDash([]); if (gp.kind === 'span') { pill(gp.width.toFixed(1), m[0], m[1], '#b45309'); const o2 = out(m[0], m[1], 40); pill(tlist(gp.missing) + ' missing', o2[0], o2[1], 'rgba(120,53,15,.9)', '#fde68a', `600 14px ${FONT}`); } else { const o2 = out(m[0], m[1], -30); g.strokeStyle = '#f59e0b'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(o2[0], o2[1]); g.stroke(); pill(gp.width.toFixed(1), o2[0], o2[1], '#b45309'); } }
+    for (const gp of C.gaps[jaw]) { if (gp.width == null) continue; const A = sc(gp.pa), B = sc(gp.pb), m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2]; g.strokeStyle = '#f59e0b'; g.lineWidth = 3; g.setLineDash(gp.kind === 'span' ? [7, 5] : []); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); g.setLineDash([]); if (gp.kind === 'span') { pill(gp.width.toFixed(1), m[0], m[1], '#b45309'); const o2 = out(m[0], m[1], 40); pill(gapWhat(gp), o2[0], o2[1], 'rgba(120,53,15,.9)', '#fde68a', `600 14px ${FONT}`); } else { const o2 = out(m[0], m[1], -30); g.strokeStyle = '#f59e0b'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(m[0], m[1]); g.lineTo(o2[0], o2[1]); g.stroke(); pill(gp.width.toFixed(1), o2[0], o2[1], '#b45309'); } }
     for (const f of archOrder(jaw)) {
       const P = C.P[f]; if (!P || !P.m || !P.d || C.w[f] == null) continue; const A = sc(P.m), B = sc(P.d), m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
       g.strokeStyle = '#2dd4bf'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke();
@@ -1012,7 +1232,7 @@ function reportCanvas() {
   const W = 1600, PAD = 40, cv = document.createElement('canvas'); cv.width = W; cv.height = 4200; const g = cv.getContext('2d'), F = FONT;
   g.fillStyle = '#fff'; g.fillRect(0, 0, W, cv.height);
   g.fillStyle = '#0f2a44'; g.fillRect(0, 0, W, 86); const tg = g.createLinearGradient(PAD, 26, PAD + 34, 60); tg.addColorStop(0, '#14b8a6'); tg.addColorStop(1, '#5eead4'); g.fillStyle = tg; rrect(g, PAD, 26, 34, 34, 9); g.fill();
-  g.fillStyle = '#fff'; g.font = `700 28px ${F}`; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText('Model analysis', PAD + 48, 44); g.font = `400 18px ${F}`; g.fillStyle = '#9fb6cf'; g.textAlign = 'right'; g.fillText(`${today()}  ·  ${APPNAME}  ·  widths ${modeName()}`, W - PAD, 44);
+  g.fillStyle = '#fff'; g.font = `700 28px ${F}`; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(HYPO ? 'Hypodontia space analysis' : 'Model analysis', PAD + 48, 44); g.font = `400 18px ${F}`; g.fillStyle = '#9fb6cf'; g.textAlign = 'right'; g.fillText(`${today()}  ·  ${APPNAME}  ·  widths ${modeName()}`, W - PAD, 44);
   const clip = JAWS.map((j) => scans[j] && scans[j].object.material.clippingPlanes); JAWS.forEach((j) => { if (scans[j]) scans[j].object.material.clippingPlanes = null; });
   layer.clear(); const iw = (W - 2 * PAD - 24) / 2, ih = 600; drawArchImage(g, 'upper', PAD, 110, iw, ih); drawArchImage(g, 'lower', PAD + iw + 24, 110, iw, ih);
   JAWS.forEach((j, i) => { if (scans[j]) scans[j].object.material.clippingPlanes = clip[i]; }); draw(); viewer.invalidate();
@@ -1028,8 +1248,9 @@ function reportCanvas() {
     colY[k] = y + 28;
   };
   const top = state.include7 ? 7 : 6, nums = Array.from({ length: top }, (_, i) => String(i + 1)), wr = [];
-  for (const q of [1, 2, 4, 3]) { if (!C.has[jawOf(q * 10 + 1)]) continue; const cells = [QN[q]]; for (let n = 1; n <= top; n++) { const f = q * 10 + n; cells.push(stOf(f) === 'm' ? 'miss.' : C.w[f] != null ? C.w[f].toFixed(1) : '–'); } wr.push(cells); }
-  table('Tooth widths (mm)', ['Tooth'].concat(nums), wr, [0.22].concat(nums.map(() => 0.78 / top)), `Measured ${modeName()} between the mesial and distal contact points placed by the user.`);
+  for (const q of [1, 2, 4, 3]) { if (!C.has[jawOf(q * 10 + 1)]) continue; const cells = [QN[q]]; for (let n = 1; n <= top; n++) { const f = q * 10 + n; cells.push(stOf(f) === 'm' ? 'miss.' : stOf(f) === 'e' ? (C.pw[f] != null ? PRIM[n] + ' ' + C.pw[f].toFixed(1) : PRIM[n]) : C.w[f] != null ? C.w[f].toFixed(1) + (isSmall(f) ? 's' : '') : '–'); } wr.push(cells); }
+  table('Tooth widths (mm)', ['Tooth'].concat(nums), wr, [0.22].concat(nums.map(() => 0.78 / top)), `Measured ${modeName()} between the mesial and distal contact points placed by the user.` + (JAWS.some((j) => archOrder(j).some((f) => stOf(f) === 'e')) ? ' A–E = retained primary tooth (its own width) in place of an absent tooth.' : '') + (JAWS.some((j) => archOrder(j).some(isSmall)) ? ' s = small (microdont or peg).' : ''));
+  if (C.hypo.some((r) => r.kind !== 'open')) table('Space for missing and small teeth (mm)', ['Site', 'Now', 'Target', '±'], C.hypo.filter((r) => r.kind !== 'open').map((r) => [r.kind === 'small' ? `${tname(r.teeth[0])} small` : `${r.teeth.map((f) => (stOf(f) === 'e' ? pname(f) : tname(f))).join(', ')} (${tname(r.g.a)}–${tname(r.g.b)})`, r.now.toFixed(1), fmt(r.target), r.diff != null ? sgn(r.diff) : '–']), [0.52, 0.16, 0.16, 0.16], 'Now = contact level (a retained primary tooth: the space it holds). Target: ' + [...new Set(C.hypo.flatMap((r) => r.T).filter((t) => t.v != null).map(tgtText))].join('; ') + '. Arithmetic only.');
   const B = C.bolton, bc = (f) => ['anterior', 'overall'].map((k) => f(B[k], BOLTON[k])), ok = (r) => r.ratio != null, bn = [];
   for (const k of ['anterior', 'overall']) { const r = B[k]; if (r.lacking.length) bn.push(`${BOLTON[k].label} not calculated: no width for ${tlist(r.lacking)}.` + (r.rem && (k === 'anterior' || !B.anterior.rem) ? ` At Bolton’s mean ${k} ratio that would leave ${r.rem.left.toFixed(1)} mm for ${tlist(r.rem.teeth)}.` : '')); else if (r.subs.length) bn.push(`${BOLTON[k].label} is an estimate: ${r.subs.map((f) => `${tname(f)} taken as ${tname(contra(f))}`).join(', ')}.`); }
   if (C.has.upper && C.has.lower) table('Bolton analysis', ['', 'Anterior 3–3', 'Overall 6–6'], [
@@ -1080,9 +1301,10 @@ function loadState(src) {
   const s = src && typeof src === 'object' ? src : {};
   for (const k of Object.keys(state)) delete state[k];
   Object.assign(state, fresh());
-  if (s.notation === 'palmer') state.notation = 'palmer'; if (s.widthMode === '3d') state.widthMode = '3d';
+  if (s.notation === 'fdi') state.notation = 'fdi'; if (s.widthMode === '3d') state.widthMode = '3d';
   state.include7 = !!s.include7; state.substitute = !!s.substitute; if (Number.isFinite(s.gapTol)) state.gapTol = N.clamp(s.gapTol, 0, 3); state.prop = num(s.prop);
-  for (const k in s.teeth || {}) { const t = s.teeth[k], f = +k; if (!t || !(f >= 11 && f <= 47) || f % 10 < 1 || f % 10 > 7) continue; state.teeth[f] = { st: ['p', 'm', 's'].includes(t.st) ? t.st : 'p', m: isPt(t.m) ? t.m : null, d: isPt(t.d) ? t.d : null }; if (t.auto) state.teeth[f].auto = true; }
+  for (const k in s.teeth || {}) { const t = s.teeth[k], f = +k; if (!t || !(f >= 11 && f <= 47) || f % 10 < 1 || f % 10 > 7) continue; state.teeth[f] = { st: ['p', 'm', 's'].includes(t.st) || (t.st === 'e' && f % 10 <= 5) ? t.st : 'p', m: isPt(t.m) ? t.m : null, d: isPt(t.d) ? t.d : null }; if (t.auto) state.teeth[f].auto = true; if (t.sm && state.teeth[f].st === 'p') state.teeth[f].sm = true; }
+  for (const k in s.hypo || {}) { const h = s.hypo[k], f = +k; if (!h || !(f >= 11 && f <= 47) || f % 10 < 1 || f % 10 > 7 || !['contra', 'norm', 'bolton', 'typed'].includes(h.src)) continue; state.hypo[f] = { src: h.src }; if (h.src === 'typed' && Number.isFinite(h.v) && h.v > 0) state.hypo[f].v = h.v; }
   for (const j of JAWS) { const L = s.line && s.line[j]; if (L) state.line[j] = { pts: Array.isArray(L.pts) && L.pts.length >= 2 && L.pts.every(isPt) ? L.pts : null, smooth: L.smooth !== false }; }
   for (const k in s.tips || {}) { const t = s.tips[k]; if (/^t[1-4][36]$/.test(k) && t && isPt(t.p)) state.tips[k] = { p: t.p, auto: !!t.auto }; }
   if (s.occ) state.occ = { u: isPt(s.occ.u) ? s.occ.u : null, uAuto: s.occ.uAuto !== false, l: isPt(s.occ.l) ? s.occ.l : null, lAuto: s.occ.lAuto !== false };
@@ -1095,6 +1317,7 @@ function dropJaw(jaw) {
   for (const f of archOrder(jaw, true)) { delete state.teeth[f]; delete state.tips['t' + f]; }
   state.line[jaw] = null; if (jaw === 'upper') { state.occ.u = null; state.occ.uAuto = true; if (state.occ.lAuto) state.occ.l = null; } else { state.occ.l = null; state.occ.lAuto = true; }
   for (const k of Object.keys(state.resto)) if (jawOf(+k.slice(0, 2)) === jaw) delete state.resto[k];
+  for (const k of Object.keys(state.hypo)) if (jawOf(+k) === jaw) delete state.hypo[k];
 }
 /** after the scans change: landmarks only make sense on the scan they were picked on */
 function checkScans() {
@@ -1115,8 +1338,8 @@ let stashT = 0;
 function saveSoon() { clearTimeout(stashT); stashT = setTimeout(() => { if (scans.upper || scans.lower) N.stashCase(scans.toCase(), APPNAME); }, 2500); }
 
 // ───────────────────────────── wiring ─────────────────────────────
-const RENDER = { widths: renderWidths, bolton: renderBolton, space: renderSpace, arch: renderArch, resto: renderResto, measure: renderMeasure, report: renderReport };
-const VIEWSTEPS = ['widths', 'space', 'arch', 'resto'];
+const RENDER = { widths: renderWidths, hypo: renderHypo, bolton: renderBolton, space: renderSpace, arch: renderArch, resto: renderResto, measure: renderMeasure, report: renderReport };
+const VIEWSTEPS = ['widths', 'hypo', 'space', 'arch', 'resto'];
 let measBtn = null;
 function changed(save = true) {
   recalc();
@@ -1128,6 +1351,7 @@ function changed(save = true) {
   shell.markDone('bolton', C.bolton.anterior.ratio != null && C.bolton.overall.ratio != null);
   shell.markDone('space', JAWS.some((j) => C.space[j].ok)); shell.markDone('arch', JAWS.some((j) => C.arch[j].icw != null || C.arch[j].imw != null));
   shell.markDone('resto', C.resto.some((r) => r.crest != null || r.planTotal != null)); shell.markDone('measure', C.meas.length > 0);
+  if (HYPO) shell.markDone('hypo', C.hypo.some((r) => r.diff != null));
   if (save) saveSoon();
 }
 function onScans(what) {
@@ -1146,6 +1370,7 @@ function enterStep(id, prev, save = false) {
   if (id === 'load' || id === 'orient') { showOnly('both'); if (id === 'load') viewer.setTool(null); if (prev === null || VIEWSTEPS.includes(prev)) isoView(); }
   else if (id === 'widths') { setJaw(ui.jaw); viewer.controls.enableRotate = !ui.lock; viewer.setTool(widthTool); if (!ui.cur) { ui.cur = ui.sel != null ? firstOpenOf(ui.sel) : null; if (!ui.cur) advance(null); } }
   else if (id === 'space') { setJaw(ui.jaw); viewer.controls.enableRotate = !ui.lock; viewer.setTool(lineTool); }
+  else if (id === 'hypo') { hsel = null; setJaw(ui.jaw); viewer.controls.enableRotate = !ui.lock; viewer.setTool(null); }
   else if (id === 'arch') { autoLandmarks(); recalc(); viewer.setTool(archTool); setArchView(ui.aview); }
   else if (id === 'resto') { viewer.setTool(restoTool); if (!C.resto.find((r) => r.key === ui.span)) ui.span = C.resto.length ? C.resto[0].key : null; if (ui.span) selectSpan(ui.span); else { showOnly('both'); isoView(); } }
   else if (id === 'measure') viewer.setTool(measureTool);                 // the view and what is shown stay as they were, so you measure what you were looking at
@@ -1157,6 +1382,18 @@ measBtn = shell.topButton('Measure', 'Measure a distance or an angle on the scan
 
 N.segBind($('wJaw'), (v) => { setJaw(v); ui.cur = nextOpen(ui.jaw, null); ui.sel = ui.cur ? ui.cur.f : null; changed(false); });
 N.segBind($('sJaw'), (v) => { setJaw(v); changed(false); });
+if ($('hJaw')) {
+  N.segBind($('hJaw'), (v) => { hsel = null; setJaw(v); changed(false); });
+  $('hOut').addEventListener('click', (e) => { if (e.target.closest('select,input')) return; const r = e.target.closest('tr[data-hs]'); if (r) selectSite(r.dataset.hs); });
+  $('hOut').addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.ht) { snap(); const f = +t.dataset.ht, old = state.hypo[f]; state.hypo[f] = t.value === 'typed' ? { src: 'typed', v: old && old.src === 'typed' ? old.v : (C.hypo.flatMap((r) => r.T).find((x) => x.f === f) || {}).v ?? null } : { src: t.value }; if (state.hypo[f].v == null) delete state.hypo[f].v; changed(); }
+    else if (t.dataset.hv) { const f = +t.dataset.hv, v = parseFloat(t.value); snap(); state.hypo[f] = { src: 'typed' }; if (Number.isFinite(v) && v > 0) state.hypo[f].v = N.clamp(v, 0.5, 20); changed(); }
+  });
+  $('hCopy').addEventListener('click', copyHypo); if ($('hSend')) $('hSend').addEventListener('click', sendToPlanner);
+}
+if ($('wChart')) $('wChart').addEventListener('click', () => { const n = applyPlannerChart(plannerChart); shell.status(n ? `${n} tooth status${n === 1 ? '' : 'es'} taken from the planner’s chart — measure the teeth either side of each space` : 'Nothing to take: those teeth are already marked by hand, or that arch has no scan'); });
+if ($('pSend')) $('pSend').addEventListener('click', sendToPlanner);
 N.segBind($('wNot'), (v) => { state.notation = v; changed(); });
 N.segBind($('wMode'), (v) => { snap(); state.widthMode = v; changed(); });
 N.segBind($('sSmooth'), (v) => { snap(); if (!state.line[ui.jaw]) state.line[ui.jaw] = { pts: null, smooth: true }; state.line[ui.jaw].smooth = v === '1'; changed(); });
@@ -1165,6 +1402,7 @@ N.segBind($('mTool'), (v) => { ui.mtool = v; ui.pend = []; draw(); renderMeasure
 $('chart').addEventListener('click', (e) => { const b = e.target.closest('button[data-f]'); if (b && !b.disabled) selectTooth(+b.dataset.f); });
 for (const id of ['wUndo', 'sUndo', 'aUndo']) $(id).addEventListener('click', undoLast);
 $('wMiss').addEventListener('click', () => setStatus('m')); $('wSkip').addEventListener('click', () => setStatus('s'));
+$('wPrim').addEventListener('click', () => setStatus('e')); $('wSmall').addEventListener('click', toggleSmall);
 $('wRedo').addEventListener('click', redoTooth); $('wFind').addEventListener('click', findTeeth); $('wClear').addEventListener('click', () => clearArch(ui.jaw));
 $('w7').addEventListener('change', (e) => { snap(); state.include7 = e.target.checked; ui.cur = nextOpen(ui.jaw, null); if (ui.cur) ui.sel = ui.cur.f; changed(); });
 $('wLock').addEventListener('change', (e) => { ui.lock = e.target.checked; viewer.controls.enableRotate = !ui.lock; if (ui.lock) occlusalView(ui.jaw); });
@@ -1197,5 +1435,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && (sc
 
 recalc();
 shell.goto(0);
-window.APP = { N, THREE, shell, viewer, scans, state, ui, AUTO, findTeeth, renumber, toothNums, get calc() { return C; }, get sec() { return secMap; }, recalc, changed, bolton, BOLTON, frame, occlusalView, tname, archOrder, undoLast, loadState, reportText, reportCsv, reportCanvas, autoLandmarks, findCusp, toWorld };
+loadPlannerChart(); document.addEventListener('visibilitychange', () => { if (!document.hidden) loadPlannerChart(); });
+window.APP = { N, THREE, shell, viewer, scans, state, ui, AUTO, findTeeth, renumber, toothNums, get calc() { return C; }, get sec() { return secMap; }, recalc, changed, bolton, BOLTON, frame, occlusalView, tname, archOrder, undoLast, loadState, reportText, reportCsv, reportCanvas, autoLandmarks, findCusp, toWorld, HYPO, hypoText, hypoHandoff, applyPlannerChart, loadPlannerChart, setStatus, toggleSmall, sendToPlanner, HANDOFF };
 </script></body></html>

@@ -52,6 +52,7 @@ ap.add_argument('--deps', required=True, help='folder where the npm packages abo
 ap.add_argument('--artifact', help='also write the artifact copy into this folder')
 ap.add_argument('--tray', help='folder with the Tray Card artifact files, for the artifact copy')
 ap.add_argument('--wax', help='folder with the Wax Card artifact files, for the artifact copy')
+ap.add_argument('--hypo-artifact', help='also write the Hypodontia Card artifact copy (planner + 3D space analysis) into this folder')
 a = ap.parse_args()
 site, deps = Path(__file__).resolve().parents[1], Path(a.deps).resolve()
 src, out = site / 'scan-card' / 'src', site / 'scan-card'
@@ -91,7 +92,13 @@ PAGES = [
      'Obturator Card, part of Scan Card: a palatal plate with a hollow bulb for a maxillectomy defect, or a surgical obturator, designed on a scan. Runs on your own device.'),
     ('cbct.html', 'cbct/index.html', True, {'NOTILE': {'fonts': False, 'family': FONT, 'home': '../', 'homeTitle': 'Scan Card'}},
      'CBCT Card, part of Scan Card: open a CBCT in the browser (slices, 3D, a panoramic with cross-sections, measurements), plan Straumann implants with sleeves and a surgical guide, and make a printable donor-tooth replica. Nothing leaves your device.'),
+    # Hypodontia Card's 3D space analysis: the Analysis page run with the hypodontia profile, beside the planner at /hypodontia-card/
+    ('analysis.html', '../hypodontia-card/space/index.html', False,
+     {'NOTILE': {'fonts': False, 'family': FONT, 'home': '../', 'homeTitle': 'Hypodontia Card planner'}, 'ANALYSIS': {'profile': 'hypodontia', 'planner': '../'}},
+     'Hypodontia Card: 3D space analysis of intraoral scans — the space at each missing or retained primary tooth and each small tooth against a target width. Runs on your own device.',
+     {'title': 'Hypodontia Card — 3D space analysis', 'app': 'Hypodontia Card'}),
 ]
+HYPO_TITLE = ('<title>Analysis Card — model analysis</title>', '<title>Hypodontia Card — 3D space analysis</title>')
 wasm_js = 'window.MANIFOLD_WASM_B64="' + base64.b64encode((deps / 'node_modules/manifold-3d/manifold.wasm').read_bytes()).decode() + '";\n'
 
 work = deps / '.scan-card-build'
@@ -112,9 +119,12 @@ assert 'cdn.jsdelivr' not in wk and 'InferenceSession' in wk, 'the worker bundle
 print('wrote', (pack / 'worker.js').relative_to(site), len(wk.encode()), 'bytes')
 WASM_PAGES = {'cbct.html'}        # pages that run WebAssembly other than the solid engine (the tooth model's engine, in its worker)
 
-for name, target, solid, settings, desc in PAGES:
+for name, target, solid, settings, desc, *extra in PAGES:
     doc = (src / name).read_text(encoding='utf-8')
     hub = name == 'index.html'
+    extra = extra[0] if extra else {}
+    if extra.get('title'):
+        doc = sub1(re.escape(HYPO_TITLE[0]), HYPO_TITLE[1], doc)
     # ---- bundle the module script ----
     m = re.search(r'<script type="module">([\s\S]*?)</script>', doc)
     code = m.group(1)
@@ -147,7 +157,7 @@ for name, target, solid, settings, desc in PAGES:
 <meta name="theme-color" content="#0B2E4A">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<meta name="apple-mobile-web-app-title" content="{app if hub else 'Scan Card'}">
+<meta name="apple-mobile-web-app-title" content="{extra.get('app') or (app if hub else 'Scan Card')}">
 {conf}
 '''
     doc = sub1(r'<meta charset="utf-8">\n', '<meta charset="utf-8">\n' + head_add, doc)
@@ -193,3 +203,30 @@ if a.artifact:
             else:
                 shutil.copy(Path(folder) / f, art / name / f)
     print('artifact copy in', art)
+
+if a.hypo_artifact:
+    # Hypodontia Card as a Claude artifact: the planner (index.html) and the 3D page (space.html, the source Analysis page with
+    # the profile set, libraries from jsdelivr) with core.js beside it. The two find each other by these settings.
+    art = Path(a.hypo_artifact)
+    art.mkdir(parents=True, exist_ok=True)
+    shutil.copy(src / 'core.js', art / 'core.js')
+    doc = (src / 'analysis.html').read_text(encoding='utf-8')
+    doc = sub1(re.escape(HYPO_TITLE[0]), HYPO_TITLE[1], doc)
+    conf = '<script>window.ANALYSIS={"profile":"hypodontia","planner":"index.html"};window.NOTILE={"home":"index.html","homeTitle":"Hypodontia Card planner"}</script>\n'
+    (art / 'space.html').write_text(sub1(r'<script type="importmap">', conf + '<script type="importmap">', doc), encoding='utf-8')
+    def plain(page, conf):          # a plain Hypodontia Card page without the site's head lines (the artifact has its own CSP)
+        doc = page.read_text(encoding='utf-8')
+        doc = sub1(r'<link rel="manifest" href="[./]*manifest.webmanifest">\n', '', doc)
+        doc = sub1(r'<link rel="stylesheet" href="/fonts/fonts.css">\n', '', doc)
+        doc = sub1(r'<link rel="icon" href="/icons/icon-192.png">\n<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">\n', '', doc)
+        doc = sub1(r'<meta http-equiv="Content-Security-Policy"[^>]*>\n', '', doc)
+        return sub1(r'<script>\n\(\(\)=>\{', '<script>window.HYPO_CARD=' + json.dumps(conf) + '</script>\n<script>\n(()=>{', doc)
+    (art / 'ortho.html').write_text(plain(site / 'hypodontia-card' / 'ortho' / 'index.html', {'planner': 'index.html', 'space': 'space.html'}), encoding='utf-8')
+    plan = (site / 'hypodontia-card' / 'index.html').read_text(encoding='utf-8')
+    plan = sub1(r'<link rel="manifest" href="manifest.webmanifest">\n', '', plan)
+    plan = sub1(r'<link rel="stylesheet" href="/fonts/fonts.css">\n', '', plan)
+    plan = sub1(r'<link rel="icon" href="/icons/icon-192.png">\n<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">\n', '', plan)
+    plan = sub1(r'<meta http-equiv="Content-Security-Policy"[^>]*>\n', '', plan)
+    plan = sub1(r'<script>\n\(\(\)=>\{', '<script>window.HYPO_CARD={"space":"space.html","ortho":"ortho.html"}</script>\n<script>\n(()=>{', plan)
+    (art / 'index.html').write_text(plan, encoding='utf-8')
+    print('Hypodontia Card artifact copy in', art)
