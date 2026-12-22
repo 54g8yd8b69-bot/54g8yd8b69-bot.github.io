@@ -12,7 +12,7 @@
 // Every other route needs  Authorization: Bearer <token>  (the token lives in D1 config, key 'token').
 import { norm, merge, blank, IDRX, aiRequest, toItem, confirmText, dueReminders, digest, london, counts } from './core.js';
 import { sendPush } from './push.js';
-import { ROUTES, board } from './trains.js';
+import { ROUTES, board, addExpected, learn } from './trains.js';
 
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const ORIGINS = ['https://notile.co.uk', 'https://www.notile.co.uk', 'https://54g8yd8b69-bot.github.io', 'http://localhost:8765'];
@@ -96,6 +96,7 @@ export default {
       const hit = ROUTES[dir] && cache ? await cache.match(ckey) : null;
       if (hit) return hit;
       const { status, body } = await board(env, dir);
+      if (status === 200) try { body.trains = await addExpected(env, dir, body.trains, london(Date.now())); } catch (e) { /* the live board still goes out */ }
       const res = new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': status === 200 ? 'public, max-age=60' : 'no-store' } });
       if (status === 200 && cache && ctx) ctx.waitUntil(cache.put(ckey, res.clone()));
       return res;
@@ -128,5 +129,5 @@ export default {
       return json(req, { error: 'Not found' }, 404);
     } catch (e) { return json(req, { error: 'Server error' }, 500); }
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(tick(env, Date.now())); }
+  async scheduled(event, env, ctx) { const now = Date.now(); ctx.waitUntil(tick(env, now)); ctx.waitUntil(learn(env, london(now)).catch(e => console.error('platforms', e && e.message))); }
 };
