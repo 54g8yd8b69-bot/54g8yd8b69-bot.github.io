@@ -51,19 +51,29 @@ function show(){const b=st.book,p=st.pages[st.i],n=st.pages.length;
   if(!stage)$('#nogl').innerHTML='<b>'+b.emoji+'</b><span>The moving pictures need 3D graphics, which this computer has switched off. The story still works.</span>';
   play();say(speech(p))}
 const speech=p=>(p.h?p.h+'. ':'')+p.text+(p.ask?' '+p.ask:'')+(p.tip?' Good to know: '+p.tip:'');
-function play(){st.t0=performance.now();st.fixed=reduced?7:null;if(stage)stage.boopAt=-9}
+function play(){st.t0=performance.now();st.fixed=reduced?7:null;if(stage)stage.boopAt=-9;const p=st.pages[st.i];$('#seek').max=p.dur||8;ppSync()}
+/* the 9 to 12 guides get a play/pause button and a slider to move through the animation */
+const pageT=()=>st.fixed!==null?st.fixed:(performance.now()-st.t0)/1000;
+function ppSync(){const paused=st.fixed!==null;$('#ppIcon').setAttribute('d',paused?'M8 5l11 7-11 7z':'M8 5v14M16 5v14');$('#ppBtn').setAttribute('aria-label',paused?'Play':'Pause');if(paused)$('#seek').value=st.fixed}
+$('#ppBtn').addEventListener('click',()=>{if(st.fixed!==null){const from=st.fixed>=+$('#seek').max-.05?0:st.fixed;st.t0=performance.now()-from*1000;st.fixed=null}else st.fixed=Math.min(pageT(),+$('#seek').max);ppSync()});
+$('#seek').addEventListener('input',()=>{st.fixed=+$('#seek').value;ppSync()});
+/* labels that point at parts of the picture */
+const labBox=$('#labels'),labSvg=labBox.querySelector('svg'),SVGNS='http://www.w3.org/2000/svg';
+function syncLabels(){const L=stage&&st.book?stage.labelsOut:[];while(labBox.children.length-1<L.length){labBox.appendChild(el('span','lab'));const g=document.createElementNS(SVGNS,'g');g.appendChild(document.createElementNS(SVGNS,'line'));const c=document.createElementNS(SVGNS,'circle');c.setAttribute('r','1.1');g.appendChild(c);labSvg.appendChild(g)}
+  for(let i=0;i<labBox.children.length-1;i++){const sp=labBox.children[i+1],g=labSvg.children[i],l=L[i];if(!l){sp.style.display='none';g.style.display='none';continue}sp.style.display='';g.style.display='';if(sp.textContent!==l.text)sp.textContent=l.text;
+    const ax=l.x*100,ay=l.y*100,px=(l.x+l.ox)*100,py=(l.y+l.oy)*100;sp.style.left=px+'%';sp.style.top=py+'%';sp.style.opacity=l.a;g.style.opacity=l.a;const ln=g.firstChild,c=g.lastChild;ln.setAttribute('x1',ax);ln.setAttribute('y1',ay);ln.setAttribute('x2',px);ln.setAttribute('y2',py);c.setAttribute('cx',ax);c.setAttribute('cy',ay)}}
 function go(i,quick){if(!st.book||st.turning)return;i=Math.max(0,Math.min(st.pages.length-1,i));if(i===st.i)return;const dir=i>st.i?'next':'prev';
   if(quick||reduced||reader.classList.contains('stacked')){st.i=i;show();return}
   st.turning=true;const leaf=$('#leaf');leaf.className='leaf '+dir;scene.classList.add('fade');
   setTimeout(()=>{st.i=i;show();scene.classList.remove('fade')},240);setTimeout(()=>{leaf.className='leaf';st.turning=false},510)}
 function open(id){const b=byId[id];if(!b)return close();st.book=b;st.pages=pagesFor(b);st.i=0;setBand(bandOf(b));const older=band==='older';if(stage){stage.kind=b.kind;stage.plain=older}
-  reader.classList.toggle('older',older);$('#grownLbl').textContent=older?'For parents':'For grown-ups';$('#another').textContent=older?'Choose another guide':'Choose another story';
+  reader.classList.toggle('older',older);$('#scrub').hidden=!older||!stage;$('#again').hidden=older||!stage;$('#grownLbl').textContent=older?'For parents':'For grown-ups';$('#another').textContent=older?'Choose another guide':'Choose another story';
   reader.style.setProperty('--c1',b.c1);reader.style.setProperty('--c2',b.c2);$('#bookTitle').textContent=b.title;
   const dots=$('#dots');dots.textContent='';st.pages.forEach((p,k)=>{const d=el('button');d.type='button';d.setAttribute('aria-label','Page '+(k+1));d.addEventListener('click',()=>go(k));dots.appendChild(d)});
   view('reader');show();if(!st.raf)st.raf=requestAnimationFrame(frame)}
 function view(v){for(const id of['shelf','reader','practice','plan'])$('#'+id).hidden=id!==v;if(v!=='practice'&&typeof practiceStop==='function')practiceStop()}
 function close(){st.book=null;hush();view('shelf');if(st.raf){cancelAnimationFrame(st.raf);st.raf=0}}
-function frame(now){st.raf=requestAnimationFrame(frame);if(!stage||!st.book||document.hidden)return;const p=st.pages[st.i];stage.draw(p,st.fixed!==null?st.fixed:(now-st.t0)/1000)}
+function frame(now){st.raf=requestAnimationFrame(frame);if(!stage||!st.book||document.hidden)return;const p=st.pages[st.i],t=st.fixed!==null?st.fixed:(now-st.t0)/1000;stage.draw(p,t);syncLabels();if(st.fixed===null&&!$('#scrub').hidden)$('#seek').value=Math.min(t,+$('#seek').max)}
 function route(){const id=location.hash.slice(1);if(byId[id]){if(!st.book||st.book.id!==id)open(id)}else{if(st.book)close();if(id==='older')setBand('older');else if(id==='shelf')setBand('young');view(id==='practice'||id==='plan'?id:'shelf')}}
 const home=()=>{location.hash=band==='older'?'older':'shelf'};
 addEventListener('hashchange',route);
@@ -116,7 +126,7 @@ $('#stopHand').addEventListener('click',()=>{const h=$('#stopHand'),on=h.classLi
 
 /* ---------- today's plan: pick the steps, then show them as a now-and-next row that gets ticked off ---------- */
 const ICON={wave:'<path d="M7 13V6.500a1.500 1.500 0 0 1 3 0V11V4.500a1.500 1.500 0 0 1 3 0V11V5.500a1.500 1.500 0 0 1 3 0V12V8.500a1.500 1.500 0 0 1 3 0V15c0 4-2.500 6.500-6.500 6.500-2.500 0-4-1-5.500-3L4 14.500c-.8-1.300.8-2.600 2-1.500z"/>',chair:'<path d="M7 4v9h9M7 13l-1 7M16 13l2 7M5 20h3M16 20h4M7 8h6"/>',brush:'<path d="M4 20l9-9M12 8l4 4M14 6l4 4 2-2-4-4z"/>',pause:'<path d="M8 5v14M16 5v14"/>',star:'<path d="M12 3l2.700 5.600 6.100.9-4.400 4.300 1 6.100L12 17l-5.400 2.900 1-6.100L3.200 9.500l6.100-.9z"/>'};
-const STEPS=[['hello','Say hello','Arrive and say hello','wave'],['chair','Sit in the big chair','Sit in the chair','chair',0,'first-visit'],['count','Count your teeth','Check-up',0,'fox','first-visit'],['xray','Tooth photos','X-rays',0,'dog','x-rays'],['clean','Tickly clean','Clean and polish','brush'],['varnish','Tooth paint','Fluoride varnish',0,'tiger','varnish'],['seal','Tooth raincoats','Fissure sealants',0,'rabbit','sealants'],['air','Happy air','Inhalation sedation',0,'koala','happy-air'],['numb','Sleepy tooth','Numbing',0,'lion','numbing'],['filling','Mend a tooth','Filling',0,'croc','filling'],['hall','Shiny helmet','Hall crown',0,'hippo','hall-crown'],['out','Tooth comes out','Tooth out',0,'monkey','tooth-out'],['rest','Have a rest','Take a break','pause'],['done','Sticker time','All finished','star']];
+const STEPS=[['hello','Say hello','Arrive and say hello','wave'],['chair','Sit in the big chair','Sit in the chair','chair',0,'first-visit'],['count','Count your teeth','Check-up',0,'fox','first-visit'],['xray','Tooth photos','X-rays',0,'dog','x-rays'],['clean','Tickly clean','Clean and polish','brush'],['varnish','Tooth paint','Fluoride varnish',0,'tiger','varnish'],['seal','Tooth raincoats','Fissure sealants',0,'rabbit','sealants'],['air','Happy air','Inhalation sedation',0,'koala','happy-air'],['numb','Sleepy tooth','Numbing',0,'lion','numbing'],['filling','Mend a tooth','Filling',0,'croc','filling'],['hall','Shiny helmet','Hall crown',0,'hippo','hall-crown'],['sdf','Special drops','Silver diamine fluoride',0,'penguin','silver-fluoride'],['dam','Tooth trampoline','Rubber dam',0,'frog','rubber-dam'],['pulp','Deep-down clean','Pulp treatment',0,'mouse','pulp-treatment'],['out','Tooth comes out','Tooth out',0,'monkey','tooth-out'],['splint','Tooth brace','Splint',0,'cat','tooth-splint'],['mould','Squishy mould','Impressions',0,'pig','impressions'],['rest','Have a rest','Take a break','pause'],['done','Sticker time','All finished','star']];
 const stepOf=id=>STEPS.find(s=>s[0]===id),stepName=s=>band==='older'?s[2]:s[1],plan={steps:[],at:0};
 function stepPic(s){const d=el('span','pic');d.dataset.kind=s[4]||'';if(s[4]){const b=books.find(b=>b.kind===s[4]);d.style.setProperty('--c1',b.c1);if(coverUrl[s[4]]){const i=new Image();i.alt='';i.src=coverUrl[s[4]];d.appendChild(i)}else d.appendChild(el('span','',b.emoji))}else d.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICON[s[3]]+'</svg>';return d}
 function planSetup(){const pal=$('#planPalette');pal.textContent='';STEPS.forEach(s=>{const b=el('button','pill',stepName(s));b.type='button';b.dataset.step=s[0];b.addEventListener('click',()=>{if(plan.steps.length<10){plan.steps.push(s[0]);planSetup()}});pal.appendChild(b)});
@@ -132,6 +142,6 @@ $('#planDone').addEventListener('click',()=>{plan.at=Math.min(plan.steps.length,
 planSetup();
 
 /* for tests: open a book, jump to a page and draw one still frame */
-window.storyCard={books,state:st,plan,open:id=>{location.hash=id;open(id)},go:i=>go(i,true),still:t=>{if(st.raf){cancelAnimationFrame(st.raf);st.raf=0}st.fixed=t;if(stage)stage.draw(st.pages[st.i],t)},has3D:!!stage};
+window.storyCard={books,state:st,plan,open:id=>{location.hash=id;open(id)},go:i=>go(i,true),still:t=>{if(st.raf){cancelAnimationFrame(st.raf);st.raf=0}st.fixed=t;if(stage){stage.draw(st.pages[st.i],t);syncLabels();ppSync()}},has3D:!!stage};
 route();
 })();

@@ -6,7 +6,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Story Card</title>
-<meta name="claude:search" content="Story Card is a children's dental storybook app with animated 3D cartoon animals. A dentist and child pick a picture book and turn its pages to see what happens at a first visit, X-rays, numbing, fluoride varnish, fissure sealants, a filling, a Hall crown, a tooth extraction, inhalation sedation (happy air) or a general anaesthetic. Pastel storybook look with animal characters and an owl dentist. Also has balloon breathing and counting practice and a now-and-next plan for the visit. Two shelves: storybooks for under 9s and plainer step-by-step guides for ages 9 to 12. Paediatric dentistry patient education, anxiety reduction, tell-show-do.">
+<meta name="claude:search" content="Story Card is a children's dental storybook app with animated 3D cartoon animals. A dentist and child pick a picture book and turn its pages to see what happens at a first visit, X-rays, numbing, fluoride varnish, fissure sealants, silver diamine fluoride, a filling, rubber dam, pulp treatment, a Hall crown, a tooth extraction, a splint after an injury, impressions, inhalation sedation (happy air) or a general anaesthetic. Pastel storybook look with animal characters and an owl dentist. Also has balloon breathing and counting practice and a now-and-next plan for the visit. Two shelves: storybooks for under 9s and plainer step-by-step guides for ages 9 to 12. Paediatric dentistry patient education, anxiety reduction, tell-show-do.">
 <meta name="description" content="Animated storybooks that show children what happens at the dentist: Hall crown, fissure sealants, fillings, fluoride varnish, happy air and a general anaesthetic.">
 <meta name="theme-color" content="#DDF1EE">
 <meta name="apple-mobile-web-app-title" content="Story Card">
@@ -50,10 +50,12 @@
         <div class="page pic">
           <div class="scene" id="scene" data-bg="meadow">
             <canvas id="gl" role="img" aria-label="Animated picture for this page. Tap it to make the character jump."></canvas>
+            <div class="labels" id="labels" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"></svg></div>
             <div class="nogl" id="nogl" hidden></div>
           </div>
           <span class="handle" aria-hidden="true"></span>
           <button class="again" id="again" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg><span>Watch again</span></button>
+          <div class="scrub" id="scrub" hidden><button class="pill icon" id="ppBtn" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="ppIcon" d="M8 5v14M16 5v14"/></svg></button><input type="range" id="seek" min="0" max="8" step="0.02" value="0" aria-label="Move through the animation"></div>
         </div>
         <div class="page words">
           <h3 class="ph" id="ph" hidden></h3>
