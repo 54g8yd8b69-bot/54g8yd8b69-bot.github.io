@@ -17,7 +17,7 @@
 <style>
 /* Letter Card — Notile suite. Paste a note on the left, live A4 letter on the right (stacks on phone with a sticky copy bar). */
 :root{
-  --navy:#0B2E4A; --teal:#1C7293; --teal2:#3FA9A0;
+  --navy:#0B2E4A; --teal:#1C7293; --teal2:#3FA9A0; --tealt:#25786F;
   --bg:#F3F7F9; --surface:#FFFFFF; --fg:#10273A; --muted:#566C7D; --line:#D5E0E7;
   --sel:#1C7293; --sel-fg:#FFFFFF; --note-hi:#E8F2F6; --shadow:0 1px 2px rgba(34,52,61,.04);
   --warn-bg:#FEF3C7; --warn-fg:#7C2D12; --warn-line:#D97706;
@@ -26,12 +26,12 @@
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --navy:#E3ECF2; --teal:#4FB3C9; --teal2:#5CC3B7;
+  --navy:#E3ECF2; --teal:#4FB3C9; --teal2:#5CC3B7; --tealt:#5CC3B7;
   --bg:#08141D; --surface:#0F2130; --fg:#E3ECF2; --muted:#93A9B9; --line:#24394A;
   --sel:#4FB3C9; --sel-fg:#08141D; --note-hi:#13324A; --shadow:0 1px 3px rgba(0,0,0,.5);
   --warn-bg:#3A2A0C; --warn-fg:#F5D68A; --warn-line:#B7791F; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --navy:#E3ECF2; --teal:#4FB3C9; --teal2:#5CC3B7;
+  --navy:#E3ECF2; --teal:#4FB3C9; --teal2:#5CC3B7; --tealt:#5CC3B7;
   --bg:#08141D; --surface:#0F2130; --fg:#E3ECF2; --muted:#93A9B9; --line:#24394A;
   --sel:#4FB3C9; --sel-fg:#08141D; --note-hi:#13324A; --shadow:0 1px 3px rgba(0,0,0,.5);
   --warn-bg:#3A2A0C; --warn-fg:#F5D68A; --warn-line:#B7791F; color-scheme:dark}
@@ -44,7 +44,7 @@ header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px
 .htxt{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;flex:1;min-width:0}
 header .btn{flex:none}
 h1{font-family:var(--display);font-size:1.75rem;margin:0;color:var(--navy);text-wrap:balance}
-h1 span{color:var(--teal2)}
+h1 span{color:var(--tealt)}
 a.homelink{color:inherit;text-decoration:none}
 a.homelink:hover{opacity:.85}
 .sub{color:var(--muted);font-size:.95rem;margin:0}
@@ -182,7 +182,7 @@ dialog.poldlg::backdrop{background:rgba(8,20,30,.55)}
 .page:focus{outline:none}
 .page:focus-visible{outline:2px solid var(--teal2);outline-offset:3px}
 .page .ph{background:#FFF1B8;box-shadow:inset 0 0 0 1px #E9CF6A;border-radius:2px;padding:0 2px}
-.page .empty-body{color:#6B7B88;font-style:italic}
+.page .empty-body{color:#5F6F7C;font-style:italic}
 .pvfoot{font-size:.72rem;line-height:1.35;color:var(--muted);padding:7px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
 .pvfoot label{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--fg);cursor:pointer}
 .pvfoot input{accent-color:var(--teal);width:16px;height:16px;margin:0}

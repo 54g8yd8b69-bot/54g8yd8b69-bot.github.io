@@ -18,7 +18,7 @@
    A snip (paste or clipboard) is read whole straight away; screen captures and image files are read by dragging over the text.
    The OCR engine and English model are ImplantRef's (/implantref/src/vendor/tesseract, /implantref/data/ocr), shared so they download once. */
 :root{
-  --navy:#0B2E4A; --teal:#1C7293; --mint:#3FA9A0; --warn:#8A5A00;
+  --navy:#0B2E4A; --teal:#1C7293; --mint:#3FA9A0; --tealt:#25786F; --warn:#8A5A00;
   --bg:#F3F6F8; --panel:#FFFFFF; --fg:#132433; --muted:#5C6E7D; --line:#DCE4EA; --chip:#EAF1F4; --stage:#E3EAEE; --live:#B3261E;
   --f-display:"Caladea", Cambria, Georgia, serif;
   --f-body:"Source Sans 3", "Carlito", Calibri, "Segoe UI", system-ui, sans-serif;
@@ -26,7 +26,7 @@
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root{
-  --navy:#CFE2EE; --teal:#4FB3C9; --mint:#5CC3B7; --warn:#F3D9A4;
+  --navy:#CFE2EE; --teal:#4FB3C9; --mint:#5CC3B7; --tealt:#5CC3B7; --warn:#F3D9A4;
   --bg:#0C151D; --panel:#111D27; --fg:#E2EAF0; --muted:#8FA3B3; --line:#223442; --chip:#182836; --stage:#0A1118; --live:#F2B8B5; color-scheme:dark }}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -34,7 +34,7 @@ body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--f-body);min-height
 [hidden]{display:none!important}
 header{display:flex;align-items:center;gap:14px;padding:12px max(18px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--panel)}
 a.brand{display:flex;align-items:center;gap:10px;color:var(--navy);text-decoration:none;font-family:var(--f-display);font-size:1.35rem;font-weight:700}
-a.brand em{font-style:normal;color:var(--mint)}
+a.brand em{font-style:normal;color:var(--tealt)}
 .brand-dot{width:32px;height:32px;border-radius:9px;background:#0B2E4A;display:grid;place-items:center;flex:none}
 .brand-dot svg{width:20px;height:20px}
 .pill{margin-left:auto;font-size:.82rem;color:var(--muted);background:var(--chip);border:1px solid var(--line);padding:3px 10px;border-radius:99px}

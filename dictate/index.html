@@ -16,7 +16,7 @@
 <style>
 /* Dictate: one mic button, one text box. The speech engine is Notile's (/notile/dictate-worker.js), shared so the model downloads once. */
 :root{
-  --navy:#0B2E4A; --teal:#1C7293; --mint:#3FA9A0; --rec:#B83A3A;
+  --navy:#0B2E4A; --teal:#1C7293; --mint:#3FA9A0; --tealt:#25786F; --rec:#B83A3A;
   --bg:#F3F6F8; --panel:#FFFFFF; --fg:#132433; --muted:#5C6E7D; --line:#DCE4EA; --chip:#EAF1F4;
   --f-display:"Caladea", Cambria, Georgia, serif;
   --f-body:"Source Sans 3", "Carlito", Calibri, "Segoe UI", system-ui, sans-serif;
@@ -24,14 +24,14 @@
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root{
-  --navy:#CFE2EE; --teal:#4FB3C9; --mint:#5CC3B7; --rec:#E06262;
+  --navy:#CFE2EE; --teal:#4FB3C9; --mint:#5CC3B7; --tealt:#5CC3B7; --rec:#E06262;
   --bg:#0C151D; --panel:#111D27; --fg:#E2EAF0; --muted:#8FA3B3; --line:#223442; --chip:#182836; color-scheme:dark }}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--fg);font:16px/1.5 var(--f-body);min-height:100vh}
 header{display:flex;align-items:center;gap:14px;padding:12px max(18px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--panel)}
 a.brand{display:flex;align-items:center;gap:10px;color:var(--navy);text-decoration:none;font-family:var(--f-display);font-size:1.35rem;font-weight:700}
-a.brand em{font-style:normal;color:var(--mint)}
+a.brand em{font-style:normal;color:var(--tealt)}
 .brand-dot{width:32px;height:32px;border-radius:9px;background:#0B2E4A;display:grid;place-items:center}
 .brand-dot svg{width:18px;height:18px}
 .pill{margin-left:auto;font-size:.82rem;color:var(--muted);background:var(--chip);border:1px solid var(--line);padding:3px 10px;border-radius:99px}

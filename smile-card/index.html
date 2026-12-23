@@ -347,7 +347,7 @@ canvas#cv{display:block;width:100%;height:100%;touch-action:none;cursor:default}
       </section>
     </aside>
     <div class="stage" id="stage">
-      <canvas id="cv"></canvas>
+      <canvas id="cv" role="img" aria-label="The photo with the smile design drawn over it"></canvas>
       <div class="prompt" id="prompt"></div>
       <div class="bl"><div class="badge" id="badge">Sample photo</div><select id="photoSel" aria-label="Photo shown"></select></div>
       <button class="layers-toggle" id="layersBtn" aria-expanded="true">Layers</button>
@@ -1288,7 +1288,7 @@ function stylePreview(cv2,key){const W=cv2.width,H=cv2.height,x=cv2.getContext('
     x.lineWidth=1;x.strokeStyle='rgba(90,70,55,.6)';x.stroke();m+=w;}}}
 function buildStyles(){const g=$('styleGrid');g.innerHTML='';$('styleOpts').innerHTML=Object.entries(STYLES).map(([k,v])=>`<option value="${k}">${v.name} style</option>`).join('');
   for(const k in STYLES){const b=document.createElement('button');b.dataset.k=k;b.setAttribute('aria-label',STYLES[k].name+' style');
-    const c2=document.createElement('canvas');c2.width=180;c2.height=84;stylePreview(c2,k);const sp=document.createElement('span');sp.textContent=STYLES[k].name;b.append(c2,sp);g.append(b);}}
+    const c2=document.createElement('canvas');c2.width=180;c2.height=84;stylePreview(c2,k);c2.setAttribute('aria-hidden','true');const sp=document.createElement('span');sp.textContent=STYLES[k].name;b.append(c2,sp);g.append(b);}}
 $('styleGrid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.d.lib=b.dataset.k;S.d.mix=null;if(S.d.prop!=='detected')S.d.prop='natural';S.d.edits={};commit();draw();toast(STYLES[b.dataset.k].name+' style applied');});
 function syncStyle(){$('styleGrid').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===S.d.lib)));
   const st=STYLES[S.d.lib];$('libDesc').textContent=st?st.desc:'Basic shape: '+LIB_LABEL[S.d.lib]+'. Pick a smile style above for a complete look.';}

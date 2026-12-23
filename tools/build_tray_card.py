@@ -84,6 +84,10 @@ doc = sub1(r'<input type="text" id="tText" placeholder="e\.g\. PATIENT ID / U">'
            '<input type="text" id="tText" maxlength="4" autocomplete="off" spellcheck="false" placeholder="e.g. U or L2" title="A short label only (up to 4 letters or numbers): no patient names or numbers">', doc)
 doc = doc.replace('</body>', '<script>document.addEventListener("DOMContentLoaded",()=>{const t=document.getElementById("tText");if(t)t.addEventListener("input",e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g,"").slice(0,4);if(v!==e.target.value)e.target.value=v;});});</script>\n</body>', 1)
 
+# keyboard, screen reader and contrast fixes (tools/page_access.py)
+import page_access
+doc = page_access.tray(doc)
+
 out = site / 'tray-card'
 out.mkdir(exist_ok=True)
 (out / 'index.html').write_text(doc)

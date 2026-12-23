@@ -23,7 +23,7 @@
    they were taken and every photo after a slate is filed under that case until the next slate. The QR carries everything about the case,
    so a case made on the phone is recreated on the PC when its slate turns up in an import. Nothing is sent anywhere. */
 :root{
-  --navy:#0B2E4A; --teal:#1C7293; --mint:#3FA9A0;
+  --navy:#0B2E4A; --teal:#1C7293; --mint:#3FA9A0; --tealt:#25786F;
   --bg:#F3F6F8; --panel:#FFFFFF; --fg:#132433; --muted:#5C6E7D; --line:#DCE4EA; --chip:#EAF1F4; --sel:#E2F1F1;
   --bad:#B3261E; --badbg:#FCE9E7; --warn:#7A4F00; --warnbg:#FFF2CF; --ok:#1E6B3A; --okbg:#E3F3E8; --stage:#E3EAEE;
   --f-display:"Caladea", Cambria, Georgia, serif;
@@ -31,7 +31,7 @@
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root{
-  --navy:#CFE2EE; --teal:#4FB3C9; --mint:#5CC3B7;
+  --navy:#CFE2EE; --teal:#4FB3C9; --mint:#5CC3B7; --tealt:#5CC3B7;
   --bg:#0C151D; --panel:#111D27; --fg:#E2EAF0; --muted:#93A7B6; --line:#223442; --chip:#182836; --sel:#153337;
   --bad:#FFB4AB; --badbg:#3B1A18; --warn:#F3D9A4; --warnbg:#3A2C0C; --ok:#9DD9B1; --okbg:#14301F; --stage:#0A1118; color-scheme:dark }}
 *{box-sizing:border-box}
@@ -43,7 +43,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 header{position:sticky;top:0;z-index:4;background:var(--panel);border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 8px max(14px,env(safe-area-inset-left,0px))}
 .hrow{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:10px}
 a.brand{display:flex;align-items:center;gap:10px;color:var(--navy);text-decoration:none;font-family:var(--f-display);font-size:1.3rem;font-weight:700;flex:none}
-a.brand em{font-style:normal;color:var(--mint)}
+a.brand em{font-style:normal;color:var(--tealt)}
 .brand-dot{width:32px;height:32px;border-radius:9px;background:#0B2E4A;display:grid;place-items:center;flex:none}
 .brand-dot svg{width:20px;height:20px}
 .priv{margin-left:auto;font-size:.8rem;color:var(--muted);display:flex;align-items:center;gap:6px}

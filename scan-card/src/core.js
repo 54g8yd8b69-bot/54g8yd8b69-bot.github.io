@@ -55,7 +55,7 @@ export function el(tag, attrs = {}, html = '') {
 //   .row (label + control)  .btn / .btn.pri / .btn.on  .btns  .seg  .note / .note.warn  .drop  .slot
 //   .h4  .lead  .tip (shown when the step's ? is on)  .kv (numbers)  table.tbl
 export const CSS = `
-:root{--navy:#0f2a44;--navy2:#16365a;--navy3:#1e4772;--teal:#14b8a6;--teal2:#0d9488;--tealsoft:#ccfbf1;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f4f7fa;--warn:#f59e0b;--bad:#ef4444}
+:root{--navy:#0f2a44;--navy2:#16365a;--navy3:#1e4772;--teal:#14b8a6;--teal2:#0f766e;--tealsoft:#ccfbf1;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f4f7fa;--warn:#f59e0b;--bad:#ef4444}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);overflow:hidden;font-size:14px}
 button{font:inherit;cursor:pointer}
@@ -92,7 +92,7 @@ button{font:inherit;cursor:pointer}
 .btn{background:#fff;border:1px solid #cbd5e1;border-radius:7px;padding:6px 10px;font-size:12px;color:var(--navy)}
 .btn:hover{border-color:var(--teal)}
 .btn.pri{background:var(--teal2);color:#fff;border-color:var(--teal2);font-weight:600}
-.btn.pri:hover{background:var(--teal)}
+.btn.pri:hover{background:#115e59}
 .btn.on{background:var(--navy);color:#fff;border-color:var(--navy)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
@@ -110,7 +110,7 @@ hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 .step.help .tip{display:block}
 .qb{margin-left:auto;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--muted);font:700 11px/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center;flex:none;padding:0}
 .step.help .qb{background:var(--teal);color:#fff;border-color:var(--teal)}
-.opt{font-size:9.5px;font-weight:600;color:var(--muted);background:#f1f5f9;border-radius:9px;padding:2px 7px;text-transform:uppercase;letter-spacing:.3px}
+.opt{font-size:9.5px;font-weight:600;color:#475569;background:#f1f5f9;border-radius:9px;padding:2px 7px;text-transform:uppercase;letter-spacing:.3px}
 .slot{display:flex;align-items:center;gap:8px;border:1px dashed #cbd5e1;border-radius:8px;padding:7px 9px;margin:6px 0}
 .slot b{width:64px;color:var(--navy);font-size:12.5px;flex:none}
 .slot .fn{flex:1;font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -204,10 +204,12 @@ export function createShell(cfg) {
   document.body.appendChild(root);
   const stepsEl = $('steps'), steps = cfg.steps || [];
   steps.forEach((s, i) => {
-    const d = el('div', { class: 'step', 'data-i': i, 'data-id': s.id }, `<h3><span class="n">${i + 1}</span><span>${esc(s.title)}</span>${s.optional ? '<span class="opt">optional</span>' : ''}<button class="qb" title="Show tips" type="button">?</button></h3><div class="body">${s.html || ''}</div>`);
+    const d = el('div', { class: 'step', 'data-i': i, 'data-id': s.id }, `<h3><span class="n">${i + 1}</span><span class="st" role="button" tabindex="0">${esc(s.title)}</span>${s.optional ? '<span class="opt">optional</span>' : ''}<button class="qb" title="Show tips" type="button">?</button></h3><div class="body">${s.html || ''}</div>`);
     stepsEl.appendChild(d);
     d.querySelector('h3').addEventListener('click', (e) => { if (e.target.closest('.qb')) { d.classList.toggle('help'); return; } shell.goto(i); });
+    d.querySelector('.st').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); shell.goto(i); } });
   });
+  nameControls(stepsEl); new MutationObserver(() => nameControls(root)).observe(root, { childList: true, subtree: true });
   const idx = (k) => (typeof k === 'number' ? k : steps.findIndex((s) => s.id === k));
   let statusTimer = 0; const stepFns = [], gone = new Set(), shown = (i) => i >= 0 && i < steps.length && !gone.has(i);
   const nextShown = (i, dir) => { for (let j = i + dir; j >= 0 && j < steps.length; j += dir) if (shown(j)) return j; return -1; };
@@ -219,7 +221,7 @@ export function createShell(cfg) {
       if (!shown(i)) { const f = nextShown(i, 1); i = f >= 0 ? f : nextShown(i, -1); if (i < 0) return; }   // a hidden step: go to the nearest one that is shown
       if (shell.canLeave && prev >= 0 && i !== prev && shell.canLeave(prev, i) === false) return;
       shell.current = i;
-      [...stepsEl.children].forEach((c, j) => c.classList.toggle('active', j === i));
+      [...stepsEl.children].forEach((c, j) => { c.classList.toggle('active', j === i); const t = c.querySelector('.st'); if (t) t.setAttribute('aria-expanded', String(j === i)); });
       const nx = nextShown(i, 1);
       $('bBack').disabled = nextShown(i, -1) < 0;
       $('bNext').textContent = nx >= 0 ? `Next: ${steps[nx].title} →` : (cfg.lastLabel || 'Done');
@@ -297,11 +299,22 @@ export const materials = {
  *  viewer.marker(vec3, {color, px}) → Sprite (a round dot `px` screen pixels across, whatever the zoom; change sprite.userData.px to resize)     viewer.line(points, {color, width, closed, depthTest}) → Line2 (line.setPoints(pts))
  *  viewer.snapshot() → PNG data URL          viewer.onRender(fn)
  */
+/** Gives every control without a name the words beside it, for screen readers (pages add rows as they go). */
+export function nameControls(root) {
+  root.querySelectorAll('input:not([type=hidden]),select,textarea').forEach((i) => {
+    if (i.getAttribute('aria-label') || i.title || (i.labels && i.labels.length)) return;
+    const box = i.closest('.row,.slot,.drop') || i.parentElement; if (!box) return;
+    const own = [...box.querySelectorAll('label,.lab,.k')].find((l) => !l.querySelector('input,select')), c = (own || box).cloneNode(true);
+    c.querySelectorAll('select,input,textarea,button,.kv').forEach((x) => x.remove());
+    const t = (c.textContent || i.placeholder || '').replace(/\s+/g, ' ').trim(); if (t) i.setAttribute('aria-label', t.slice(0, 80));
+  });
+}
+
 export function createViewer(container, opts = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0x000000, 0);
-  const dom = renderer.domElement; dom.tabIndex = 0;
+  const dom = renderer.domElement; dom.tabIndex = 0; dom.setAttribute('role', 'img'); dom.setAttribute('aria-label', '3D view of the scans. Drag to turn, pinch or scroll to zoom.');
   container.insertBefore(dom, container.firstChild);
   const scene = new THREE.Scene();
   const camera = opts.ortho ? new THREE.OrthographicCamera(-50, 50, 50, -50, -2000, 4000) : new THREE.PerspectiveCamera(26, 1, 1, 5000);
