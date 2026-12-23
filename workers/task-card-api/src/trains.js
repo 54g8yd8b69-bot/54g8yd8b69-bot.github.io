@@ -35,7 +35,7 @@ export function shapeBoard(raw, toCrs) {
 
 // Returns {status, body}. Upstream trouble is a 5xx, never a 4xx: the iPhone refuses a widget whose GET gets a 4xx.
 export async function board(env, dir, fetchImpl = fetch) {
-  if (!ROUTES[dir]) return { status: 400, body: { error: 'dir must be out or back' } };
+  if (!Object.hasOwn(ROUTES, dir)) return { status: 400, body: { error: 'dir must be out or back' } };
   if (!env.RDM_KEY) return { status: 503, body: { error: 'No National Rail key yet (Worker secret RDM_KEY)' } };
   const [from, to] = ROUTES[dir];
   let r;

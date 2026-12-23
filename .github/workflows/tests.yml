@@ -30,7 +30,7 @@ jobs:
       - name: Task Card sync, categories and reminders
         run: NODE_PATH=$PWD/node_modules BASE=http://localhost:8765 node site/tests/task-card-sync.js
       - name: Task Card API logic (merge, reminders, dictation, push encryption)
-        run: node site/workers/task-card-api/test/core.test.mjs
+        run: node site/workers/task-card-api/test/core.test.mjs && node site/workers/task-card-api/test/limits.test.mjs
       - name: Guide Card catalogue, search and feature tests
         run: node site/guide-card/tests/check.mjs site/guide-card/index.html
   safari:

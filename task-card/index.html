@@ -339,6 +339,13 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
   <div class="dbtns"><button class="btn" id="setClose" type="button">Done</button></div>
 </dialog>
 
+<dialog id="cdlg" aria-labelledby="cdT" aria-describedby="cdWho cdWhat">
+  <div class="dlg"><h2 id="cdT">Connect Task Card to this server?</h2>
+    <p id="cdWho" style="overflow-wrap:anywhere"></p><p id="cdWhat"></p>
+    <p class="hint">Only connect if you made this link or code yourself. If someone sent it to you, or a page opened it, cancel.</p></div>
+  <div class="dbtns"><button class="btn ghost" id="cdYes" type="button">Connect and send my list</button><button class="btn" id="cdNo" type="button" autofocus>Cancel</button></div>
+</dialog>
+
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastUndo" type="button" hidden>Undo</button></div>
 
 <script>
@@ -347,7 +354,6 @@ footer{font-size:.85rem;color:var(--muted);max-width:75ch}
 const $=id=>document.getElementById(id);
 const KEY='notile:taskCard:v1',SEEN='notile:taskCard:seen',TIPKEY='notile:taskCard:iosTip',APIKEY='notile:taskCard:api';
 const DAYN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-const DEF_ROTA={1:['B Burns Treatment'],2:['Restorative A+E'],3:['A Asuni NP clinic','A Asuni Tx clinic'],4:['Restorative A+E'],5:['G Calvert Treatment']};
 const DEF_CATS=['Clinical admin','Teaching','Research & audit','Training & CPD','Apps & projects','Personal'],INBOX='Inbox';
 const TYPES=['Clinic letter to GDP','Referral','Discharge to GDP','Patient letter','Treatment plan','Results letter','MDT / case summary'];
 const STATUS=[['todo','To do'],['drafted','Drafted / dictated'],['checking','With supervisor'],['sent','Sent']],SNAME=Object.fromEntries(STATUS);
@@ -373,7 +379,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const str=(v,n)=>typeof v==='string'?v.slice(0,n||300):'';
 
 /* ------------------------------------------------------------ data */
-function blank(){return {v:1,rota:JSON.parse(JSON.stringify(DEF_ROTA)),dueDays:7,cats:DEF_CATS.slice(),digestAt:'07:45',setUpdated:0,letters:[],misc:[],del:{}}}
+function blank(){return {v:1,rota:{},dueDays:7,cats:DEF_CATS.slice(),digestAt:'07:45',setUpdated:0,letters:[],misc:[],del:{}}}
 function norm(o){const b=blank();if(!o||typeof o!=='object')return b;
   if(o.rota&&typeof o.rota==='object'){b.rota={};for(let d=0;d<7;d++){const a=Array.isArray(o.rota[d])?o.rota[d].map(x=>str(x,80).trim()).filter(Boolean):[];if(a.length)b.rota[d]=a}}
   if(Number.isFinite(+o.dueDays)&&+o.dueDays>=0&&+o.dueDays<=60)b.dueDays=Math.round(+o.dueDays);
@@ -386,7 +392,8 @@ function norm(o){const b=blank();if(!o||typeof o!=='object')return b;
   return b}
 // Same merge as the Task Card API (workers/task-card-api/src/core.js): newest version of each item wins,
 // a deletion beats older edits, settings come from whichever copy changed them last.
-function merge(a,b,now){a=norm(a);b=norm(b);now=now||Date.now();const o=a.setUpdated>b.setUpdated?a:b;
+function merge(a,b,now){a=norm(a);b=norm(b);now=now||Date.now();const has=x=>Object.keys(x.rota).length;
+  const o=a.setUpdated===b.setUpdated?(has(b)||!has(a)?b:a):a.setUpdated>b.setUpdated?a:b; // neither changed: the one that has a rota
   const m={v:1,rota:o.rota,dueDays:o.dueDays,cats:o.cats,digestAt:o.digestAt,setUpdated:Math.max(a.setUpdated,b.setUpdated),letters:[],misc:[],del:{}},cut=now-90*864e5;
   for(const src of [a.del,b.del])for(const [k,v] of Object.entries(src))if(v>cut&&(!m.del[k]||m.del[k]<v))m.del[k]=v;
   for(const key of ['letters','misc']){const map=new Map(),order=[];
@@ -468,7 +475,7 @@ function renderDash(){const t=today(),cl=clinicsOn(t);
   $('wkLabel').textContent=`${pd(days[0]).getDate()} ${pd(days[0]).getMonth()!==pd(days[4]).getMonth()?pd(days[0]).toLocaleDateString('en-GB',{month:'short'})+' ':''}– ${fmt(days[4],{day:'numeric',month:'short'})}`;
   $('week').innerHTML=days.map(d=>{const cs=clinicsOn(d),extra=[...new Set(out.filter(l=>l.date===d&&!cs.includes(l.clinic)).map(l=>l.clinic))],all=cs.concat(extra);
     const lines=all.map(c=>{const ls=out.filter(l=>l.date===d&&l.clinic===c),o=ls.some(isOver);return `<div class="cl"><span>${esc(c)}</span><span class="cnt${ls.length?(o?' bad':''):' zero'}">${ls.length||'–'}</span></div>`}).join('');
-    return `<button type="button" class="day${d===t?' now':''}" data-day="${d}" aria-label="${esc(fmt(d,{weekday:'long',day:'numeric',month:'long'}))}: ${esc(all.join(', ')||'no clinic')}"><span class="dh">${fmt(d,{weekday:'short'})} <small>${fmt(d,{day:'numeric',month:'short'})}</small></span><span class="cls">${lines||'<span class="none">No clinic</span>'}</span></button>`}).join('');
+    return `<button type="button" class="day${d===t?' now':''}" data-day="${d}" aria-label="${esc(fmt(d,{weekday:'long',day:'numeric',month:'long'}))}: ${esc(all.join(', ')||'no clinic')}"><span class="dh">${fmt(d,{weekday:'short'})} <small>${fmt(d,{day:'numeric',month:'short'})}</small></span><span class="cls">${lines||`<span class="none">${Object.keys(D.rota).length?'No clinic':'Add clinics in Settings'}</span>`}</span></button>`}).join('');
   // attention: overdue or due within 2 days
   const at=out.filter(l=>l.due&&diff(l.due,t)<=2).sort(byDue).slice(0,8);
   $('attn').innerHTML=at.map(l=>letterItem(l,true)).join('');$('attnEmpty').hidden=at.length>0;
@@ -653,8 +660,17 @@ function drawSync(){$('syncOff').hidden=!!API;$('syncOn').hidden=!API;
   const pushOK='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
   $('pushOn').disabled=!pushOK;if(!pushOK)$('pushOn').title='On iPhone, open Task Card from its Home Screen icon to turn on notifications';
   if(pushOK&&Notification.permission==='granted')navigator.serviceWorker.getRegistration('/').then(r=>r&&r.pushManager.getSubscription()).then(s=>{$('pushOn').textContent=s?'Notifications on ✓':'Turn on notifications here'}).catch(()=>{})}
-function connect(code){const a=parseCode(code);if(!a)return false;API=a;try{localStorage.setItem(APIKEY,JSON.stringify(a))}catch(e){}syncState='';drawHead();sync();return true}
-$('connGo').addEventListener('click',()=>{if(connect($('connCode').value)){$('connCode').value='';drawSync();$('syncMsg').textContent='Connected. Your list is merged with the server copy.'}else $('syncMsg').textContent='That isn’t a Task Card connect code.'});
+// A connect link could come from anyone and would send the whole list to their server, so ask first. Resolves true once connected.
+const host=a=>a.u.replace('https://','');
+function askConnect(a){return new Promise(done=>{const d=$('cdlg'),n=(k,w)=>`${k} ${w}${k===1?'':'s'}`;
+  $('cdWho').innerHTML=`<b>${esc(host(a))}</b>${API?`<br>This would replace your current server, ${esc(host(API))}.`:''}`;
+  $('cdWhat').textContent=`Your whole list will be sent there: ${n(D.letters.length,'letter')}, ${n(D.misc.length,'to-do')} and your clinic rota.`;
+  let ok=false;$('cdYes').onclick=()=>{ok=true;d.close()};$('cdNo').onclick=()=>d.close();d.onclose=()=>done(ok);if(d.open)d.close();d.showModal();$('cdNo').focus()})}
+async function connectAsk(code){const a=parseCode(code);if(!a)return null;if(API&&API.u===a.u&&API.t===a.t){sync();return true}return await askConnect(a)?connect(a):false}
+async function fromLink(){if(!/^#connect=/.test(location.hash))return;const code=location.hash;try{history.replaceState(null,'',location.pathname)}catch(e){}
+  const r=await connectAsk(code);toast(r?'Connected: your list now syncs, and dictated tasks appear here':r===null?'That connect link isn’t valid':'Not connected. Nothing was sent.')}
+function connect(a){API=a;try{localStorage.setItem(APIKEY,JSON.stringify(a))}catch(e){}syncState='';drawHead();sync();return true}
+$('connGo').addEventListener('click',async()=>{const r=await connectAsk($('connCode').value);if(r){$('connCode').value='';drawSync();$('syncMsg').textContent='Connected. Your list is merged with the server copy.'}else $('syncMsg').textContent=r===null?'That isn’t a Task Card connect code.':'Not connected. Nothing was sent.'});
 $('disconnect').addEventListener('click',()=>{const was=API;API=null;try{localStorage.removeItem(APIKEY)}catch(e){}drawHead();drawSync();$('syncMsg').textContent='Disconnected. The list stays on this device.';
   // stop this device's notifications too
   (async()=>{try{const r=await navigator.serviceWorker.getRegistration('/'),s=r&&await r.pushManager.getSubscription();if(s){await fetch(was.u+'/subscribe',{method:'DELETE',headers:{Authorization:'Bearer '+was.t,'Content-Type':'application/json'},body:JSON.stringify({endpoint:s.endpoint})}).catch(()=>{});await s.unsubscribe()}}catch(e){}})()});
@@ -676,10 +692,10 @@ let tipSeen=false;try{tipSeen=!!localStorage.getItem(TIPKEY)}catch(e){}
 $('iosTip').hidden=!(ios&&!standalone&&!tipSeen);
 $('iosTipX').addEventListener('click',()=>{$('iosTip').hidden=true;try{localStorage.setItem(TIPKEY,'1')}catch(e){}});
 if(!storageOK)toast('This browser is blocking storage, so nothing will be kept. Try a normal (not private) window.',8000);
-if(/^#connect=/.test(location.hash)){const ok=connect(location.hash);try{history.replaceState(null,'',location.pathname)}catch(e){}toast(ok?'Connected: your list now syncs, and dictated tasks appear here':'That connect link isn’t valid')}
+fromLink();
 setTab((location.hash||'').slice(1),false);drawHead();if(API)sync();
 setInterval(()=>{if(API&&!document.hidden)sync()},60000);
-addEventListener('hashchange',()=>{if(/^#connect=/.test(location.hash)){const ok=connect(location.hash);try{history.replaceState(null,'',location.pathname)}catch(e){}toast(ok?'Connected: your list now syncs, and dictated tasks appear here':'That connect link isn’t valid')}});
+addEventListener('hashchange',fromLink);
 // keep "today" right if the page is left open overnight
 let lastDay=today();setInterval(()=>{if(today()!==lastDay){lastDay=today();S.wk=monday(lastDay);render()}},60000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(API)sync();if(today()!==lastDay){lastDay=today();S.wk=monday(lastDay);render()}});

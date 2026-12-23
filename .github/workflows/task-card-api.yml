@@ -20,6 +20,7 @@ jobs:
           npm i --no-save --prefix /tmp/deps http_ece@1 >/dev/null
           NODE_PATH=/tmp/deps/node_modules node workers/task-card-api/test/core.test.mjs
           node workers/task-card-api/test/trains.test.mjs
+          node workers/task-card-api/test/limits.test.mjs
       - name: Deploy to Cloudflare
         if: env.HAS_TOKEN == 'true'
         env:

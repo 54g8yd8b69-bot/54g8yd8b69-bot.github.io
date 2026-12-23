@@ -2,7 +2,8 @@
 // The list itself is the same shape Task Card keeps on the phone: {v, rota, dueDays, cats, digestAt, setUpdated, letters, misc, del}.
 // Every letter and to-do carries `updated` (ms); deletions are kept for a while in `del` (id -> ms) so devices can merge.
 
-export const DEF_ROTA = { 1: ['B Burns Treatment'], 2: ['Restorative A+E'], 3: ['A Asuni NP clinic', 'A Asuni Tx clinic'], 4: ['Restorative A+E'], 5: ['G Calvert Treatment'] };
+// The rota starts empty and is typed in Settings: this code is public, so no clinics or colleagues' names in it.
+export const AI_PER_DAY = 100; // dictations the AI sorts per day; any more go to Inbox as said, so a leaked code or a looping Shortcut can't run up a bill
 export const TYPES = ['Clinic letter to GDP', 'Referral', 'Discharge to GDP', 'Patient letter', 'Treatment plan', 'Results letter', 'MDT / case summary'];
 export const DEF_CATS = ['Clinical admin', 'Teaching', 'Research & audit', 'Training & CPD', 'Apps & projects', 'Personal'];
 export const INBOX = 'Inbox';
@@ -21,7 +22,7 @@ export const weekday = s => new Date(s + 'T12:00:00Z').getUTCDay();
 let idn = 0;
 export const uid = () => Date.now().toString(36) + (idn++).toString(36) + Math.random().toString(36).slice(2, 7);
 
-export function blank() { return { v: 1, rota: JSON.parse(JSON.stringify(DEF_ROTA)), dueDays: 7, cats: DEF_CATS.slice(), digestAt: '07:45', setUpdated: 0, letters: [], misc: [], del: {} }; }
+export function blank() { return { v: 1, rota: {}, dueDays: 7, cats: DEF_CATS.slice(), digestAt: '07:45', setUpdated: 0, letters: [], misc: [], del: {} }; }
 
 export function norm(o) {
   const b = blank(); if (!o || typeof o !== 'object') return b;
@@ -47,7 +48,8 @@ export function norm(o) {
 // settings (rota, due days, categories, digest time) come from whichever copy changed them last.
 export function merge(a, b, now) {
   a = norm(a); b = norm(b); now = now || Date.now();
-  const out = (a.setUpdated > b.setUpdated) ? a : b;
+  // neither changed: the one that has a rota, so a new or cleared device can't blank it
+  const out = a.setUpdated === b.setUpdated ? (Object.keys(b.rota).length || !Object.keys(a.rota).length ? b : a) : a.setUpdated > b.setUpdated ? a : b;
   const m = { v: 1, rota: out.rota, dueDays: out.dueDays, cats: out.cats, digestAt: out.digestAt, setUpdated: Math.max(a.setUpdated, b.setUpdated), letters: [], misc: [], del: {} };
   const cut = now - TOMB_DAYS * 864e5;
   for (const src of [a.del, b.del]) for (const [k, v] of Object.entries(src)) if (v > cut && (!m.del[k] || m.del[k] < v)) m.del[k] = v;

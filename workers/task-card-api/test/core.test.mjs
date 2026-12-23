@@ -21,6 +21,12 @@ await t('merge is the same whichever side goes first', () => {
   const a = { misc: [{ id: 'p', text: '1', created: 1, updated: 4 }], setUpdated: 9, cats: ['A'] }, b = { misc: [{ id: 'p', text: '2', created: 1, updated: 7 }], setUpdated: 3, cats: ['B'] };
   assert.deepEqual(merge(a, b, 100), merge(b, a, 100)); assert.deepEqual(merge(a, b).cats, ['A']);
 });
+await t('a new or cleared device never wipes the clinic rota, whichever side it is on', () => {
+  assert.deepEqual(blank().rota, {}); // no clinics or colleagues' names in the code: the rota is typed in Settings
+  const mine = { rota: { 1: ['Consultant A Treatment'] }, dueDays: 9 };
+  for (const m of [merge(mine, blank()), merge(blank(), mine)]) { assert.deepEqual(m.rota, { 1: ['Consultant A Treatment'] }); assert.equal(m.dueDays, 9); }
+  assert.deepEqual(merge(mine, { rota: {}, setUpdated: 5 }).rota, {}); // but emptying it in Settings still counts
+});
 await t('old tombstones are dropped', () => { const now = Date.now(); assert.deepEqual(merge({ del: { q: now - 100 * 864e5 } }, {}, now).del, {}); });
 await t('legacy items (no updated) merge using created', () => { const m = norm({ misc: [{ id: 'a', text: 'x', created: 50 }] }); assert.equal(m.misc[0].updated, 50); });
 
@@ -40,17 +46,18 @@ await t('reminders fire once due, not early, not if done, not when stale', () =>
 });
 
 await t('digest lists overdue and due today, and is empty otherwise', () => {
-  const D = norm({ letters: [{ id: 'l', date: '2026-12-07', clinic: 'B Burns Treatment', type: 'Referral', ref: '10:30 UR1', due: '2026-12-13' }, { id: 's', date: '2026-12-07', clinic: 'X', status: 'sent', due: '2026-12-01' }],
+  const D = norm({ letters: [{ id: 'l', date: '2026-12-07', clinic: 'Consultant A Treatment', type: 'Referral', ref: '10:30 UR1', due: '2026-12-13' }, { id: 's', date: '2026-12-07', clinic: 'X', status: 'sent', due: '2026-12-01' }],
     misc: [{ id: 'm', text: 'Mark logbooks', due: '2026-12-14' }, { id: 'f', text: 'Future', due: '2026-12-20' }] });
   const d = digest(D, '2026-12-14');
   assert.match(d.body, /1 letter overdue · 1 to-do due today/); assert.match(d.body, /Mark logbooks/); assert.match(d.body, /Referral \(10:30 UR1\)/);
   assert.equal(digest(norm({ misc: [{ id: 'f', text: 'x', due: '2026-12-20' }] }), '2026-12-14'), null);
 });
 
+const withRota = () => norm({ rota: { 1: ['Consultant A Treatment'], 2: ['Restorative A+E'], 3: ['Consultant B NP clinic', 'Consultant B Tx clinic'] } });
 const NOW = Date.UTC(2026, 11, 14, 13, 0); // Mon 14 Dec 2026, 13:00 London
 await t('prompt carries the calendar with clinics and today', () => {
-  const r = aiRequest('x', blank(), NOW); const s = r.messages[0].content;
-  assert.match(s, /2026-12-14 Mon \(TODAY\) — clinics: B Burns Treatment/); assert.match(s, /2026-12-16 Wed — clinics: A Asuni NP clinic, A Asuni Tx clinic/);
+  const r = aiRequest('x', withRota(), NOW); const s = r.messages[0].content;
+  assert.match(s, /2026-12-14 Mon \(TODAY\) — clinics: Consultant A Treatment/); assert.match(s, /2026-12-16 Wed — clinics: Consultant B NP clinic, Consultant B Tx clinic/);
   assert.ok(r.response_format.json_schema.properties.category.enum.includes('Inbox'));
 });
 await t('todo from model answer is checked and filed', () => {
@@ -63,8 +70,8 @@ await t('unknown category goes to Inbox; past reminder dropped', () => {
   assert.equal(r.item.cat, 'Inbox'); assert.equal(r.item.remind, ''); assert.equal(r.item.star, true);
 });
 await t('letter: clinic snapped to the rota for that date, due from due days', () => {
-  const r = toItem('letter for JS from Asuni new patient clinic Wednesday', { kind: 'letter', title: '', category: 'Inbox', due: '', remind: '', star: false, letter_clinic_date: '2026-12-09', letter_clinic: 'Asuni NP', letter_type: 'clinic letter to gdp', letter_ref: 'JS' }, blank(), NOW);
-  assert.equal(r.kind, 'letter'); assert.equal(r.item.clinic, 'A Asuni NP clinic'); assert.equal(r.item.type, 'Clinic letter to GDP'); assert.equal(r.item.due, '2026-12-16'); assert.equal(r.item.ref, 'JS');
+  const r = toItem('letter for JS from Consultant B new patient clinic Wednesday', { kind: 'letter', title: '', category: 'Inbox', due: '', remind: '', star: false, letter_clinic_date: '2026-12-09', letter_clinic: 'Consultant B NP', letter_type: 'clinic letter to gdp', letter_ref: 'JS' }, withRota(), NOW);
+  assert.equal(r.kind, 'letter'); assert.equal(r.item.clinic, 'Consultant B NP clinic'); assert.equal(r.item.type, 'Clinic letter to GDP'); assert.equal(r.item.due, '2026-12-16'); assert.equal(r.item.ref, 'JS');
 });
 await t('model failure falls back to Inbox with the words as said', () => {
   const r = toItem('  order more alginate.  ', null, blank(), NOW); assert.equal(r.item.cat, 'Inbox'); assert.equal(r.item.text, 'Order more alginate');

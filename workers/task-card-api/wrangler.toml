@@ -12,6 +12,17 @@ database_id = "c7d43fa5-edaa-4088-a340-c5b4655849e4"
 [ai]
 binding = "AI"
 
+# Requests allowed per minute, in each Cloudflare location (approximate). RL_ALL is per address; RL_AI is all dictation.
+[[ratelimits]]
+name = "RL_ALL"
+namespace_id = "2601"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "RL_AI"
+namespace_id = "2602"
+simple = { limit = 10, period = 60 }
+
 [triggers]
 crons = ["*/5 * * * *"]
 

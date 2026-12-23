@@ -41,9 +41,9 @@ run({name:'Task Card sync, categories and reminders',fn:async()=>{
     const ctxPage=await page('/task-card/');
     const now=Date.now();
     const {srv}=await fakeServer(ctxPage,{misc:[{id:'v1',text:'Email lab about UL6 crown',cat:'Clinical admin',src:'voice',created:now,updated:now}],
-      letters:[{id:'v2',date:'2026-12-14',clinic:'B Burns Treatment',type:'Clinic letter to GDP',ref:'JS',due:'2026-12-21',src:'voice',created:now,updated:now}]});
+      letters:[{id:'v2',date:'2026-12-14',clinic:'Consultant A Treatment',type:'Clinic letter to GDP',ref:'JS',due:'2026-12-21',src:'voice',created:now,updated:now}]});
     await ctxPage.click('[data-tab="misc"]');await ctxPage.fill('#miscText','Local only task');await ctxPage.press('#miscText','Enter');
-    await ctxPage.goto(BASE+'/task-card/#connect='+code);await ctxPage.waitForFunction(()=>taskCard.data().misc.some(m=>m.id==='v1'),null,{timeout:5000});
+    await ctxPage.goto(BASE+'/task-card/#connect='+code);await ctxPage.click('#cdYes');await ctxPage.waitForFunction(()=>taskCard.data().misc.some(m=>m.id==='v1'),null,{timeout:5000});
     expect(!/connect=/.test(ctxPage.url()),'connect code should be removed from the address bar');
     expect(await ctxPage.innerText('#privText')==='Synced','badge should say Synced');
     const d=await ctxPage.evaluate(()=>taskCard.data());expect(d.letters.some(l=>l.id==='v2'),'dictated letter not pulled in');
@@ -69,7 +69,26 @@ run({name:'Task Card sync, categories and reminders',fn:async()=>{
   await test('a pasted connect code works too (the iPhone Home Screen app has its own storage), and a bad one is refused',async()=>{
     const pg=await page('/task-card/');await fakeServer(pg,{});
     await pg.click('#setBtn');await pg.fill('#connCode','nonsense');await pg.click('#connGo');expect(/isn’t a Task Card connect code/.test(await pg.innerText('#syncMsg')),'bad code accepted');
-    await pg.fill('#connCode',code);await pg.click('#connGo');await pg.waitForTimeout(500);expect(/Connected/.test(await pg.innerText('#syncState')),'pasted code did not connect');await noErrors(pg)});
+    await pg.fill('#connCode',code);await pg.click('#connGo');await pg.click('#cdYes');await pg.waitForTimeout(500);expect(/Connected/.test(await pg.innerText('#syncState')),'pasted code did not connect');await noErrors(pg)});
+
+  await test('a connect link asks first, names the server, and sends nothing unless it is accepted',async()=>{
+    const pg=await page('/task-card/');const {srv}=await fakeServer(pg,{});const other='https://someone-else.test.workers.dev',bad=Buffer.from(JSON.stringify({u:other,t:'z'.repeat(32)})).toString('base64url');let leaked=0;
+    await pg.context().route(other+'/**',r=>{leaked++;r.fulfill({status:200,headers:{'Access-Control-Allow-Origin':BASE,'Access-Control-Allow-Headers':'*','Content-Type':'application/json'},body:'{"data":{}}'})});
+    await pg.click('[data-tab="misc"]');await pg.fill('#miscText','Private task');await pg.press('#miscText','Enter');
+    const open=async c=>{await pg.goto(BASE+'/task-card/');await pg.goto(BASE+'/task-card/#connect='+c);await pg.waitForTimeout(500)};
+    await open(bad);const txt=await pg.innerText('#cdlg');expect(/someone-else\.test\.workers\.dev/.test(txt)&&/1 to-do/.test(txt),'server or what would be sent not shown: '+txt);
+    expect(await pg.evaluate(()=>document.activeElement.id)==='cdNo','Cancel should be the default button');expect(!/connect=/.test(pg.url()),'code left in the address bar');
+    expect(leaked===0,'list sent before anyone agreed');await pg.keyboard.press('Escape');await pg.waitForTimeout(400);expect(leaked===0&&await pg.innerText('#privText')==='Only on this device','dismissing the question still connected');
+    await open(code);await pg.click('#cdYes');await pg.waitForTimeout(500);expect(await pg.innerText('#privText')==='Synced'&&srv.state.misc.length===1,'accepting did not connect');
+    await open(bad);expect(/replace.*task-card-api\.test\.workers\.dev/is.test(await pg.innerText('#cdlg')),'should say which server it would replace');await pg.click('#cdNo');await pg.evaluate(()=>taskCard.sync());await pg.waitForTimeout(300);
+    expect(leaked===0&&await pg.innerText('#privText')==='Synced','cancelling should keep the old server');
+    const n=srv.calls.length;await open(code);expect(!(await pg.isVisible('#cdlg')),'opening your own link again should not ask');expect(srv.calls.length>=n,'');await noErrors(pg)});
+
+  await test('a device with no clinics yet picks up the rota from the server and never clears it',async()=>{
+    const pg=await page('/task-card/');const {srv}=await fakeServer(pg,{rota:{1:['Consultant A Treatment']}});
+    expect(await pg.evaluate(()=>Object.keys(taskCard.data().rota).length)===0,'a new device should start with no clinics');expect(/Settings/.test(await pg.innerText('#week')),'an empty rota should say where to add clinics');
+    await pg.goto(BASE+'/task-card/#connect='+code);await pg.click('#cdYes');await pg.waitForTimeout(600);
+    expect(await pg.evaluate(()=>(taskCard.data().rota[1]||[]).join())==='Consultant A Treatment'&&(srv.state.rota[1]||[]).join()==='Consultant A Treatment','rota lost on connecting: '+JSON.stringify(srv.state.rota));await noErrors(pg)});
 
   await test('old lists (before categories) still load, and two devices editing the same to-do keep the later edit',async()=>{
     const pg=await page('/task-card/');
