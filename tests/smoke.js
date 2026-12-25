@@ -106,6 +106,20 @@ run({name:'Landing page',fn:async()=>{
     pg=await page('/wax-card/');await pg.waitForTimeout(700);bad=await pg.evaluate(unnamed);expect(!bad.length,'Wax Card controls without a name: '+bad.join(', '));expect(await pg.getAttribute('#upOp','aria-label')==='Upper scan opacity','slider name: '+await pg.getAttribute('#upOp','aria-label'));await noErrors(pg);await pg.context().close();
     for(const u of ['/scan-card/','/scan-card/splint/','/hypodontia-card/space/']){pg=await page(u);await pg.waitForTimeout(700);const t=pg.locator('#steps .st').nth(1);await t.focus();await pg.keyboard.press('Enter');expect(await t.getAttribute('aria-expanded')==='true',u+': step title did not open from the keyboard');
       expect(await pg.evaluate(()=>[...document.querySelectorAll('#view canvas')].every(c=>c.getAttribute('aria-label'))),u+': 3D view has no name');bad=await pg.evaluate(unnamed);expect(!bad.length,u+' controls without a name: '+bad.join(', '));await noErrors(pg);await pg.context().close()}});
+  await test('The landing page says what leaves the device, and does not call the tools anything they are not',async()=>{
+    const pg=await page('/');const lead=await pg.innerText('.lead'),foot=await pg.innerText('footer');
+    expect(!/nothing you enter is sent/i.test(lead)&&!/with one exception/i.test(lead),'the old claim is back: '+lead);
+    await pg.click('.lead a[href="#leaves"]');expect(await pg.evaluate(()=>location.hash)==='#leaves','the lead does not link to the list');
+    const li=await pg.$$eval('#leaves li',a=>a.map(x=>x.textContent));
+    for(const [w,re] of [['sign-in',/^Signing in.*Cloudflare.*email/],['Task Card',/^Task Card.*Cloudflare.*AI/],['Photo Card',/^Photo Card.*Google Drive/],['DentalAudit',/^DentalAudit.*AI assistant.*report text/],['Letter Card',/^Letter Card.*Hugging Face.*letter is not sent/]])
+      expect(li.filter(x=>re.test(x)).length===1,w+' is not explained: '+li.join(' | '));
+    expect(!/not clinical decision tools/.test(foot)&&/registered as a medical device/.test(foot)&&/Do not enter patient names, CHI or hospital numbers/.test(foot),'footer: '+foot.slice(0,400));
+    // the pages allowed to talk to another server must be the ones the list names
+    const urls=[...new Set((await pg.$$eval('a.app',x=>x.map(y=>y.getAttribute('href')))).concat(['/task-card/','/photo-card/']))],off=[];
+    for(const u of urls){const r=await fetch(BASE+u);if(r.ok&&/connect-src[^;"]*https?:/.test(await r.text()))off.push(u)}
+    expect(off.includes('/task-card/'),'the check for pages that can reach another server found nothing');
+    expect(off.every(a=>['/task-card/','/dentalaudit/'].includes(a)),'a page can reach another server but the list does not say so: '+off.join(', '));
+    await noErrors(pg)});
   await test('Task Card keeps letters tied to the clinic rota and a misc list on this device only, and its tile shows only where it has been used',async()=>{
     const lp=await page('/');expect(!(await lp.$$eval('a.app',a=>a.map(x=>x.getAttribute('href')))).includes('/task-card/'),'Task Card tile should not show on a device that has not used it');
     const pg=await lp.context().newPage();pg._errors=[];pg.on('pageerror',e=>pg._errors.push(e.message));await pg.goto(BASE+'/task-card/');await pg.waitForTimeout(500);

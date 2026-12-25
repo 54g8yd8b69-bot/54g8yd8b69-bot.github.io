@@ -126,8 +126,8 @@ run({ name: 'DentalAudit AI disclosure (F12)', fn: async () => {
   await test('on, narrative off: section text, approved actions and instructions go; the narrative does not; the button box matches', () => enabledCase(false));
   await test('on, narrative on: the narrative and the QI aim go too, and the button box says so', () => enabledCase(true));
   await test('the launcher states the opt-in exception', async () => {
-    const pg = await page('/'); const lead = await pg.$eval('.lead', (e) => e.textContent);
-    expect(!/Nothing is sent anywhere:/.test(lead) && /DentalAudit’s optional AI assistant/.test(lead) && /switch on yourself/.test(lead), 'launcher: ' + lead);
+    const pg = await page('/'); const lead = await pg.$eval('#leaves', (e) => e.textContent);
+    expect(!/Nothing is sent anywhere:/.test(lead) && /DentalAudit’s optional AI assistant/.test(lead) && /switch it on yourself/.test(lead), 'launcher: ' + lead);
     if (process.env.BUNDLE) { const h = fs.readFileSync(process.env.BUNDLE, 'utf8'); expect(!h.includes('Nothing is sent anywhere:') && h.includes('DentalAudit’s optional AI assistant sends report text') && h.includes('apart from DentalAudit’s optional AI assistant'), 'the offline copy still has the old wording'); console.log('      offline copy checked too'); }
     await pg.context().close();
   });
