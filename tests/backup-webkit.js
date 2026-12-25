@@ -20,6 +20,8 @@ async function save(pg,pass){if(pass){if(!(await pg.isVisible('#p1')))await pg.c
   const dl=pg.waitForEvent('download');await pg.click('#saveBtn');const d=await dl;await pg.waitForSelector('#saveMsg.ok');const p=path.join(os.tmpdir(),'bk-'+Math.random().toString(36).slice(2)+'.notilebackup');await d.saveAs(p);return {path:p,name:d.suggestedFilename(),size:fs.statSync(p).size}}
 async function restore(pg,file,pass){await pg.setInputFiles('#fileIn',file);await pg.waitForSelector('#restBox:not([hidden])');if(pass)await pg.fill('#rp',pass);await pg.click('#restBtn');await pg.click('#restBtn');
   await pg.waitForFunction(()=>{const m=document.getElementById('restMsg');return !m.hidden&&/\b(ok|bad)\b/.test(m.className)},null,{timeout:60000});return {cls:await pg.getAttribute('#restMsg','class'),text:await pg.innerText('#restMsg')}}
+// (the page looks through what is stored before it says so, which on a slow machine takes longer than any fixed wait)
+const scanned=pg=>pg.waitForFunction(()=>{const m=document.getElementById('scanMsg');return m&&!/Looking at what is saved/.test(m.textContent)},null,{timeout:60000});
 const digest=(pg,what)=>within(pg.evaluate(BACKUP_DIGEST),45000,'reading back what is stored ('+what+')');
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const lsSame=(before,after)=>Object.keys(before.ls).every(k=>NOT_COPIED.includes(k)?!(k in after.ls):after.ls[k]===before.ls[k]);
@@ -37,7 +39,7 @@ async function step(name,fn){try{await fn()}catch(e){ok(false,name+': '+String(e
   const c1=await device(pw.chromium);await c1.evaluate(BACKUP_SEED);await c1.reload();await c1.waitForSelector('#saveBox:not([hidden])');const dC=await digest(c1,'chromium');
   const F1=await save(c1),F2=await save(c1,'correct horse battery');console.log('chromium backups',F1.size,F2.size);
   // B. restored in WebKit
-  await step('B1',async()=>{let w1=await device(WK);ok(/Nothing is saved on this device yet/.test(await w1.innerText('#scanMsg')),'webkit: empty device message');
+  await step('B1',async()=>{let w1=await device(WK);await scanned(w1);ok(/Nothing is saved on this device yet/.test(await w1.innerText('#scanMsg')),'webkit: empty device message');
     ok(same(await w1.evaluate(()=>indexedDB.databases()),[]),'webkit: looking at an empty device creates no databases');
     let r=await restore(w1,F1.path);console.log('   webkit restore of a chromium backup says:',r.text.slice(0,300));w1=await reopen(w1);const dW=await digest(w1,'webkit after restoring a chromium backup');
     ok(lsSame(dC,dW),'webkit: every setting from the chromium backup is restored, and nothing that should not be');

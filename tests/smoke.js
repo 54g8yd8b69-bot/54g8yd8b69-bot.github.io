@@ -243,7 +243,7 @@ run({name:'Landing page',fn:async()=>{
     expect(/Last backup saved from this device/.test(await old.innerText('#lastMsg')),'last backup date not shown');
     const lp=await old.context().newPage();await lp.goto(BASE+'/');await lp.waitForTimeout(300);expect(/Back up or restore this device \(last backup \d+ \w+ \d{4}\)/.test(await lp.innerText('.signout')),'launcher should say when this device was last backed up: '+await lp.innerText('.signout'));await lp.close();
     // "new device": a fresh browser with nothing saved
-    const pg=await page('/');expect(!/last backup/.test(await pg.innerText('.signout')),'a device never backed up should not show a last backup date');await pg.goto(BASE+'/backup/');await pg.waitForTimeout(500);
+    const pg=await page('/');expect(!/last backup/.test(await pg.innerText('.signout')),'a device never backed up should not show a last backup date');await pg.goto(BASE+'/backup/');await pg.waitForFunction(()=>!/Looking at what is saved/.test(document.getElementById('scanMsg').textContent),null,{timeout:60000});
     expect(/Nothing is saved on this device yet/.test(await pg.innerText('#scanMsg')),'empty device message missing');
     await backupRestore(pg,f.path);expect(/Backup made on .* from localhost:\d+: 12 apps/.test(await pg.innerText('#restInfo')),'backup summary: '+await pg.innerText('#restInfo'));
     expect((await pg.$$eval('#restList .item b',a=>a.map(x=>x.textContent))).join()==='Notile,Letter Card,Task Card,Dictate,Guide Card,DentalAudit,Smile Card,Photo Card,Scan Card,Tray Card,Appearance,Other','apps in the backup listed out of order');
